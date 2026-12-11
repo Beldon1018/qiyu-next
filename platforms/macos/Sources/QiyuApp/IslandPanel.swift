@@ -6,6 +6,7 @@ final class IslandPanel: NSPanel {
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
     private var isDragging = false
+    private var freePlacement = false
 
     init() {
         let frame = NSRect(
@@ -69,7 +70,7 @@ final class IslandPanel: NSPanel {
     func startScreenTracking() {
         screenTimer?.invalidate()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self, !self.isDragging else { return }
+            guard let self, !self.isDragging, !self.freePlacement else { return }
             self.updateActiveScreen(at: NSEvent.mouseLocation)
         }
         screenTimer = timer
@@ -101,7 +102,9 @@ final class IslandPanel: NSPanel {
 
     private func beginDrag() {
         isDragging = true
+        freePlacement = false
         ignoresMouseEvents = false
+        islandView.collapseForDrag()
     }
 
     private func drag(by delta: NSPoint) {
@@ -132,16 +135,22 @@ final class IslandPanel: NSPanel {
         isDragging = false
         guard let screen = screen(at: screenPoint) ?? activeScreen else { return }
         let work = screen.visibleFrame
-        let newDock = PanelBridge.nearestDock(
+        let nearest = PanelBridge.nearestDock(
             workX: work.minX,
             workY: screen.frame.maxY - work.maxY,
             workWidth: work.width,
             workHeight: work.height,
             pointerX: screenPoint.x,
-            pointerY: screen.frame.maxY - screenPoint.y,
-            current: dock
+            pointerY: screen.frame.maxY - screenPoint.y
         )
-        setDock(newDock)
+        if let nearest {
+            freePlacement = false
+            setDock(nearest)
+        } else {
+            // Keep the manually dropped window position instead of snapping it
+            // back to an edge. This is the free-placement mode.
+            freePlacement = true
+        }
         updateMousePassthrough(at: screenPoint)
     }
 
@@ -152,7 +161,7 @@ final class IslandPanel: NSPanel {
     }
 
     private func updateActiveScreen(at screenPoint: NSPoint) {
-        guard !isDragging, let screen = screen(at: screenPoint) else { return }
+        guard !isDragging, !freePlacement, let screen = screen(at: screenPoint) else { return }
         if activeScreen?.frame != screen.frame {
             position(on: screen)
         }
@@ -280,6 +289,14 @@ final class IslandView: NSView {
         dragStart = nil
         dragLast = nil
         isDragging = false
+    }
+
+    func collapseForDrag() {
+        animation?.invalidate()
+        animation = nil
+        targetProgress = 0
+        progress = 0
+        needsDisplay = true
     }
 
     func setExpanded(_ expanded: Bool) {

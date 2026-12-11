@@ -62,19 +62,18 @@ enum PanelBridge {
         workWidth: Double,
         workHeight: Double,
         pointerX: Double,
-        pointerY: Double,
-        current: QiyuDock
-    ) -> QiyuDock {
-        let value = qiyu_nearest_dock(
+        pointerY: Double
+    ) -> QiyuDock? {
+        let value = qiyu_nearest_dock_optional(
             Float(workX),
             Float(workY),
             Float(workWidth),
             Float(workHeight),
             Float(pointerX),
-            Float(pointerY),
-            current.rawValue
+            Float(pointerY)
         )
-        return QiyuDock(rawValue: value) ?? .top
+        guard value != UInt32.max else { return nil }
+        return QiyuDock(rawValue: value)
     }
 
     static func clampWindow(

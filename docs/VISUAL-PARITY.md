@@ -14,8 +14,8 @@ Both shells use the same logical canvas:
 
 ```text
 760 × 480 logical points
-collapsed island: centered at top, 360 × 42
-expanded island: centered at top, 720 × 440
+collapsed island: top/bottom horizontal 360 × 42; left/right vertical 42 × 360
+expanded island: horizontal 720 × 440, anchored to the selected edge
 ```
 
 ## Forbidden

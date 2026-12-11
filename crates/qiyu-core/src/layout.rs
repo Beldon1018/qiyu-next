@@ -39,6 +39,9 @@ pub fn scene(mode: IslandMode) -> Scene {
 /// placement changes. A future vertical side-rail layout can be introduced
 /// without changing the placement contract.
 pub fn scene_for_dock(mode: IslandMode, dock: Dock) -> Scene {
+    if mode == IslandMode::Collapsed && matches!(dock, Dock::Left | Dock::Right) {
+        return side_collapsed(dock);
+    }
     let mut scene = scene(mode);
     let base = island_rect(mode);
     let target =
@@ -50,6 +53,86 @@ pub fn scene_for_dock(mode: IslandMode, dock: Dock) -> Scene {
         element.y += dy;
     }
     scene
+}
+
+fn side_collapsed(dock: Dock) -> Scene {
+    let r = panel_placement(
+        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
+        dock,
+        IslandMode::Collapsed,
+    )
+    .island;
+    let cx = r.x + r.width / 2.0;
+    Scene {
+        width: CANVAS_WIDTH,
+        height: CANVAS_HEIGHT,
+        mode: IslandMode::Collapsed,
+        elements: vec![
+            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0),
+            Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 21.0).with_stroke(1.0),
+            Element::text(
+                "side-brand",
+                "text.secondary",
+                r.x + 5.0,
+                r.y + 14.0,
+                r.width - 10.0,
+                16.0,
+                "Q",
+                11.0,
+                Align::Center,
+            ),
+            Element::line(
+                "side-divider",
+                "rim",
+                r.x + 10.0,
+                r.y + 40.0,
+                r.width - 20.0,
+                1.0,
+                1.0,
+            ),
+            Element::text(
+                "side-hour",
+                "text.primary",
+                r.x + 5.0,
+                r.y + 56.0,
+                r.width - 10.0,
+                18.0,
+                "09",
+                13.0,
+                Align::Center,
+            ),
+            Element::text(
+                "side-minute",
+                "text.primary",
+                r.x + 5.0,
+                r.y + 76.0,
+                r.width - 10.0,
+                18.0,
+                "41",
+                13.0,
+                Align::Center,
+            ),
+            Element::circle("side-status", "success", cx - 2.5, r.y + 112.0, 5.0),
+            Element::text(
+                "side-state",
+                "text.secondary",
+                r.x + 4.0,
+                r.y + 126.0,
+                r.width - 8.0,
+                16.0,
+                "READY",
+                9.0,
+                Align::Center,
+            ),
+            Element::circle(
+                "side-status-dot",
+                "accent",
+                cx - 2.5,
+                r.y + r.height - 24.0,
+                5.0,
+            ),
+        ],
+    }
 }
 
 fn collapsed() -> Scene {

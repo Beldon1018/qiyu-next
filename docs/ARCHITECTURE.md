@@ -64,8 +64,10 @@ renderer contract.
 
 ## Window rule
 
-The island is a fixed transparent canvas. Do not resize a top-level window for
-each animation frame. The platform shell is responsible for:
+The island is a fixed transparent canvas. Dragging collapses the island
+immediately, follows the pointer, snaps to an edge when near one, and otherwise
+keeps a free-floating window position. Do not resize a top-level window for each
+animation frame. The platform shell is responsible for:
 
 - non-activating behavior
 - topmost/status-bar level

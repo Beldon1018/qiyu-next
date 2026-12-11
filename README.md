@@ -25,7 +25,8 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Shared top/bottom/left/right placement geometry
 - macOS multi-display following and display-change handling
 - Top, bottom, left, and right dock rendering on macOS
-- Shared drag clamping and nearest-edge dock snapping
+- Vertical side-dock states with horizontal expanded panels
+- Drag-time collapse, edge snapping, and free-floating placement
 - Eight deterministic Rust scene snapshots
 - GitHub Actions CI for Rust, Swift, and .NET builds
 

@@ -5,7 +5,8 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 
 use qiyu_core::{
-    clamp_window, nearest_dock, panel_placement, scene, scene_for_dock, Dock, IslandMode, Rect,
+    clamp_window, nearest_dock, nearest_dock_optional, panel_placement, scene, scene_for_dock,
+    Dock, IslandMode, Rect,
 };
 
 fn dock(value: u32) -> Dock {
@@ -80,6 +81,32 @@ pub extern "C" fn qiyu_scene_for_dock_json(mode_value: u32, dock_value: u32) -> 
         .into_raw()
 }
 
+fn dock_number(dock: Dock) -> u32 {
+    match dock {
+        Dock::Top => 0,
+        Dock::Bottom => 1,
+        Dock::Left => 2,
+        Dock::Right => 3,
+    }
+}
+
+/// Returns the nearest dock, or `UINT32_MAX` when the pointer is not near an edge.
+#[no_mangle]
+pub extern "C" fn qiyu_nearest_dock_optional(
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+    pointer_x: f32,
+    pointer_y: f32,
+) -> u32 {
+    nearest_dock_optional(
+        Rect::new(work_x, work_y, work_width, work_height),
+        [pointer_x, pointer_y],
+    )
+    .map_or(u32::MAX, dock_number)
+}
+
 /// Returns the nearest dock for a pointer inside a top-left work area.
 #[no_mangle]
 pub extern "C" fn qiyu_nearest_dock(
@@ -96,12 +123,7 @@ pub extern "C" fn qiyu_nearest_dock(
         [pointer_x, pointer_y],
         dock(current_dock),
     );
-    match dock {
-        Dock::Top => 0,
-        Dock::Bottom => 1,
-        Dock::Left => 2,
-        Dock::Right => 3,
-    }
+    dock_number(dock)
 }
 
 /// Returns a window rectangle clamped to a top-left work area.
@@ -189,6 +211,14 @@ mod tests {
     #[test]
     fn abi_version_is_stable() {
         assert_eq!(qiyu_abi_version(), 1);
+    }
+
+    #[test]
+    fn free_placement_reports_no_dock() {
+        assert_eq!(
+            qiyu_nearest_dock_optional(0.0, 0.0, 1600.0, 900.0, 800.0, 450.0),
+            u32::MAX
+        );
     }
 
     #[test]

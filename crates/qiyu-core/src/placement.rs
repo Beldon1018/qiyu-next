@@ -39,9 +39,10 @@ pub const SNAP_THRESHOLD: f32 = 72.0;
 /// the horizontal HUD orientation and align the island to the left/right edge;
 /// the shared scene translation uses the returned island rectangle.
 pub fn panel_placement(work: Rect, dock: Dock, mode: IslandMode) -> PanelPlacement {
-    let (width, height) = match mode {
-        IslandMode::Collapsed => (COLLAPSED_WIDTH, COLLAPSED_HEIGHT),
-        IslandMode::Expanded => (EXPANDED_WIDTH, EXPANDED_HEIGHT),
+    let (width, height) = match (mode, dock) {
+        (IslandMode::Collapsed, Dock::Left | Dock::Right) => (COLLAPSED_HEIGHT, COLLAPSED_WIDTH),
+        (IslandMode::Collapsed, _) => (COLLAPSED_WIDTH, COLLAPSED_HEIGHT),
+        (IslandMode::Expanded, _) => (EXPANDED_WIDTH, EXPANDED_HEIGHT),
     };
     let (window, island) = match dock {
         Dock::Top => (
@@ -101,21 +102,26 @@ pub fn panel_placement(work: Rect, dock: Dock, mode: IslandMode) -> PanelPlaceme
 /// Returns the nearest edge when the pointer is inside the snap threshold.
 /// Otherwise the current dock is preserved.
 pub fn nearest_dock(work: Rect, pointer: [f32; 2], current: Dock) -> Dock {
+    nearest_dock_optional(work, pointer).unwrap_or(current)
+}
+
+/// Returns `None` when the pointer is away from every snap edge. Native shells
+/// use this to support free-floating placement while retaining edge snapping.
+pub fn nearest_dock_optional(work: Rect, pointer: [f32; 2]) -> Option<Dock> {
     let top = (pointer[1] - work.y).abs();
     let bottom = (work.y + work.height - pointer[1]).abs();
     let left = (pointer[0] - work.x).abs();
     let right = (work.x + work.width - pointer[0]).abs();
-    let candidates = [
+    [
         (Dock::Top, top),
         (Dock::Bottom, bottom),
         (Dock::Left, left),
         (Dock::Right, right),
-    ];
-    candidates
-        .into_iter()
-        .filter(|(_, distance)| *distance <= SNAP_THRESHOLD)
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map_or(current, |(dock, _)| dock)
+    ]
+    .into_iter()
+    .filter(|(_, distance)| *distance <= SNAP_THRESHOLD)
+    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .map(|(dock, _)| dock)
 }
 
 /// Keeps a window inside the usable screen bounds while dragging.
@@ -173,6 +179,24 @@ mod tests {
         assert_eq!(nearest_dock(work, [120.0, 200.0], Dock::Top), Dock::Left);
         assert_eq!(nearest_dock(work, [900.0, 80.0], Dock::Left), Dock::Top);
         assert_eq!(nearest_dock(work, [900.0, 500.0], Dock::Top), Dock::Top);
+    }
+
+    #[test]
+    fn free_placement_is_returned_when_no_edge_is_near() {
+        assert_eq!(nearest_dock_optional(work(), [900.0, 500.0]), None);
+        assert_eq!(
+            nearest_dock_optional(work(), [900.0, 80.0]),
+            Some(Dock::Top)
+        );
+    }
+
+    #[test]
+    fn side_collapsed_island_is_vertical() {
+        for dock in [Dock::Left, Dock::Right] {
+            let p = panel_placement(work(), dock, IslandMode::Collapsed);
+            assert_eq!(p.island.width, COLLAPSED_HEIGHT);
+            assert_eq!(p.island.height, COLLAPSED_WIDTH);
+        }
     }
 
     #[test]
