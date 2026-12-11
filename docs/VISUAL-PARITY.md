@@ -6,6 +6,7 @@
 - Both shells bundle the same Inter variable font; system fonts are fallback only.
 - Island surfaces use one centered rounded rectangle with equal corner radii and no outer shoulder flare.
 - Surface shadow and rim are semantic Scene properties, not renderer-specific defaults.
+- macOS offscreen golden captures are stored in `tests/visual/golden/` and checked by `scripts/macos-visual-regression.sh`.
 - Native shells receive a selected theme and never hard-code palette values.
 - `crates/qiyu-core` owns island rectangles, element geometry, ordering, panel placement,
   dock translation, drag clamping, and nearest-edge snapping.

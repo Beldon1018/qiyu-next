@@ -1,0 +1,23 @@
+#!/bin/zsh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${1:-$ROOT/tests/visual/golden/default}"
+cd "$ROOT"
+platforms/macos/scripts/build-app.sh >/tmp/qiyu-visual-build.log 2>&1
+pkill -x QiyuNext 2>/dev/null || true
+mkdir -p "$OUT"
+QIYU_VISUAL_DIR="$OUT" platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext >/tmp/qiyu-visual.log 2>&1 &
+pid=$!
+for _ in {1..100}; do
+  if rg -q 'QIYU_VISUAL_OK' /tmp/qiyu-visual.log; then
+    echo "QIYU_VISUAL_OK $OUT"
+    exit 0
+  fi
+  if ! kill -0 "$pid" 2>/dev/null; then
+    cat /tmp/qiyu-visual.log
+    exit 1
+  fi
+  sleep 0.1
+done
+cat /tmp/qiyu-visual.log
+exit 1

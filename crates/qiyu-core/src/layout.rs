@@ -68,7 +68,9 @@ fn side_collapsed(dock: Dock) -> Scene {
         height: CANVAS_HEIGHT,
         mode: IslandMode::Collapsed,
         elements: vec![
-            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0).with_shadow(),
+            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0)
+                .with_shadow()
+                .with_opacity(0.94),
             Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 21.0).with_stroke(1.0),
             Element::text(
                 "side-brand",
@@ -142,7 +144,9 @@ fn collapsed() -> Scene {
         height: CANVAS_HEIGHT,
         mode: IslandMode::Collapsed,
         elements: vec![
-            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0).with_shadow(),
+            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0)
+                .with_shadow()
+                .with_opacity(0.94),
             Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 21.0).with_stroke(1.0),
             Element::text(
                 "brand",
@@ -191,7 +195,9 @@ fn collapsed() -> Scene {
 fn expanded() -> Scene {
     let r = island_rect(IslandMode::Expanded);
     let elements = vec![
-        Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0).with_shadow(),
+        Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0)
+            .with_shadow()
+            .with_opacity(0.94),
         Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 30.0).with_stroke(1.0),
         Element::text(
             "title",

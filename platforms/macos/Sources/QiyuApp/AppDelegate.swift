@@ -31,6 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
                 NSApplication.shared.terminate(nil)
             }
+        } else if let directory = ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                let ok = self?.panel?.exportVisualFixtures(
+                    to: URL(fileURLWithPath: directory)
+                ) ?? false
+                print(ok ? "QIYU_VISUAL_OK" : "QIYU_VISUAL_FAIL")
+                NSApplication.shared.terminate(nil)
+            }
         }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,

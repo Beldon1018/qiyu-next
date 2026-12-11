@@ -247,6 +247,11 @@ impl Element {
         self.shadow = true;
         self
     }
+
+    pub fn with_opacity(mut self, opacity: f32) -> Self {
+        self.opacity = opacity.clamp(0.0, 1.0);
+        self
+    }
 }
 
 fn is_false(value: &bool) -> bool {

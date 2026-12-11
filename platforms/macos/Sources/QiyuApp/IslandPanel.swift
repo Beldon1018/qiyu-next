@@ -2,6 +2,7 @@ import AppKit
 
 final class IslandPanel: NSPanel {
     private let islandView: IslandView
+    private let backdrop: MaterialBackdropView
     private(set) var dock: QiyuDock
     private(set) var theme: QiyuTheme
     private let scale: CGFloat
@@ -29,6 +30,7 @@ final class IslandPanel: NSPanel {
         theme = initialTheme
         self.scale = scale
         islandView = IslandView(frame: frame, dock: initialDock, scale: scale, theme: initialTheme)
+        backdrop = MaterialBackdropView(frame: frame)
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -46,7 +48,13 @@ final class IslandPanel: NSPanel {
         isReleasedWhenClosed = false
         acceptsMouseMovedEvents = true
         ignoresMouseEvents = true
-        contentView = islandView
+        let container = NSView(frame: frame)
+        container.addSubview(backdrop)
+        container.addSubview(islandView)
+        contentView = container
+        islandView.onVisualUpdate = { [weak self] rect, radius in
+            self?.backdrop.updateMask(rect: rect, radius: radius)
+        }
         islandView.onDragBegan = { [weak self] in self?.beginDrag() }
         islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
         islandView.onDragEnded = { [weak self] point in self?.endDrag(at: point) }
@@ -224,6 +232,22 @@ final class IslandPanel: NSPanel {
         return true
     }
 
+    func exportVisualFixtures(to directory: URL) -> Bool {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            islandView.setProgressForVisual(0)
+            guard let collapsed = islandView.pngData() else { return false }
+            try collapsed.write(to: directory.appendingPathComponent("collapsed.png"))
+            islandView.setProgressForVisual(1)
+            guard let expanded = islandView.pngData() else { return false }
+            try expanded.write(to: directory.appendingPathComponent("expanded.png"))
+            return true
+        } catch {
+            print("QIYU_VISUAL_ERROR: \(error)")
+            return false
+        }
+    }
+
     func suspend() {
         stopScreenTracking()
         ignoresMouseEvents = true
@@ -291,6 +315,7 @@ final class IslandView: NSView {
     var onDragBegan: (() -> Void)?
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
+    var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuTheme) {
         self.dock = dock
@@ -432,6 +457,20 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func setProgressForVisual(_ value: CGFloat) {
+        animation?.invalidate()
+        animation = nil
+        progress = value
+        targetProgress = value
+        needsDisplay = true
+    }
+
+    func pngData() -> Data? {
+        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
+    }
+
     func setOledOffset(_ offset: QiyuOffset) {
         guard offset.x != oledOffset.x || offset.y != oledOffset.y else { return }
         oledOffset = offset
@@ -475,6 +514,10 @@ final class IslandView: NSView {
         )
     }
 
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
+        a + (b - a) * t
+    }
+
     private func nsRect(_ rect: QiyuRect) -> NSRect {
         NSRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
     }
@@ -504,6 +547,11 @@ final class IslandView: NSView {
             draw(scene: expandedScene, alpha: progress)
         }
         context.restoreGState()
+        onVisualUpdate?(currentIslandRect, currentIslandCornerRadius)
+    }
+
+    private var currentIslandCornerRadius: CGFloat {
+        lerp(QiyuTokens.collapsedRadius * scale, QiyuTokens.expandedRadius * scale, progress)
     }
 
     private func draw(scene: QiyuScene, alpha: CGFloat) {
