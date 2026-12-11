@@ -31,6 +31,7 @@ enum QiyuTokens {
     static let islandTop: CGFloat = 8
     static let collapsedRadius: CGFloat = 21
     static let expandedRadius: CGFloat = 30
+    static let fontFamily: String = "Inter"
     static let spacingXs: CGFloat = 4
     static let spacingSm: CGFloat = 8
     static let spacingMd: CGFloat = 12

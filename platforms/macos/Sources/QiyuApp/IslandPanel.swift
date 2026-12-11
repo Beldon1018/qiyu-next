@@ -176,6 +176,9 @@ final class IslandPanel: NSPanel {
             return false
         }
         guard let screen = activeScreen else { return fail("no active screen") }
+        guard QiyuFonts.font(size: 12).fontName.lowercased().contains("inter") else {
+            return fail("Inter font is not registered")
+        }
         let island = islandView.islandRectInScreen(window: self)
         updateMousePassthrough(at: NSPoint(x: island.midX, y: island.midY))
         guard !ignoresMouseEvents else { return fail("inside hit region ignored") }
@@ -530,7 +533,7 @@ final class IslandView: NSView {
                 guard let text = element.text else { continue }
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.alignment = element.align == "center" ? .center : (element.align == "right" ? .right : .left)
-                let font = NSFont.systemFont(ofSize: element.fontSize, weight: .medium)
+                let font = QiyuFonts.font(size: element.fontSize, weight: .medium)
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: font,
                     .foregroundColor: color,

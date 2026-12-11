@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fullscreenMonitor: FullscreenMonitor?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        QiyuFonts.register()
         let panel = IslandPanel()
         self.panel = panel
         panel.orderFrontRegardless()

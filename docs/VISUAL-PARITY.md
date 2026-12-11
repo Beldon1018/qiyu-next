@@ -2,7 +2,9 @@
 
 ## Source of truth
 
-- `design/tokens.json` owns colors, spacing, radii, theme palettes, and motion timing.
+- `design/tokens.json` owns colors, typography, spacing, radii, theme palettes, and motion timing.
+- Both shells bundle the same Inter variable font; system fonts are fallback only.
+- Island surfaces use one centered rounded rectangle with equal corner radii and no outer shoulder flare.
 - Native shells receive a selected theme and never hard-code palette values.
 - `crates/qiyu-core` owns island rectangles, element geometry, ordering, panel placement,
   dock translation, drag clamping, and nearest-edge snapping.

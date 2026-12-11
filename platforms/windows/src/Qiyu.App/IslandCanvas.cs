@@ -172,7 +172,7 @@ public sealed class IslandCanvas : FrameworkElement
             element.Text,
             CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"),
+            QiyuFonts.Typeface,
             element.FontSize,
             brush,
             VisualTreeHelper.GetDpi(new DrawingVisual()).PixelsPerDip)

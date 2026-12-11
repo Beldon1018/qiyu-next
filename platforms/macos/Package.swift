@@ -17,6 +17,7 @@ let package = Package(
             name: "QiyuApp",
             dependencies: ["CQiyuFFI"],
             path: "Sources/QiyuApp",
+            resources: [.process("Resources")],
             linkerSettings: [
                 .unsafeFlags(["-L", "Vendor/QiyuCore", "-lqiyu_ffi"])
             ]

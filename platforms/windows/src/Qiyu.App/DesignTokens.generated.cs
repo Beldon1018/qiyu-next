@@ -55,6 +55,7 @@ internal static class QiyuTokens {
     public const double IslandTop = 8;
     public const double CollapsedRadius = 21;
     public const double ExpandedRadius = 30;
+    public const string FontFamilyName = "Inter";
     public const double SpacingXs = 4;
     public const double SpacingSm = 8;
     public const double SpacingMd = 12;

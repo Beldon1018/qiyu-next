@@ -442,6 +442,21 @@ mod tests {
     }
 
     #[test]
+    fn surface_has_no_outer_shoulder_flare() {
+        for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
+            let scene = scene(mode);
+            let surface = scene.elements.iter().find(|e| e.id == "surface").unwrap();
+            let expected = island_rect(mode);
+            assert_eq!(surface.x, expected.x);
+            assert_eq!(surface.y, expected.y);
+            assert_eq!(surface.width, expected.width);
+            assert_eq!(surface.height, expected.height);
+            assert!(surface.radius > 0.0);
+            assert!(surface.radius <= surface.width.min(surface.height) / 2.0);
+        }
+    }
+
+    #[test]
     fn surface_is_the_first_painter_element() {
         for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
             assert_eq!(scene(mode).elements.first().unwrap().id, "surface");

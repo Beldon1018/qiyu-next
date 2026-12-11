@@ -59,6 +59,7 @@ def swift(tokens: dict) -> str:
         f"    static let islandTop: CGFloat = {tokens['geometry']['islandTop']}",
         f"    static let collapsedRadius: CGFloat = {tokens['geometry']['collapsedRadius']}",
         f"    static let expandedRadius: CGFloat = {tokens['geometry']['expandedRadius']}",
+        f"    static let fontFamily: String = \"{tokens['typography']['family']}\"",
     ]
     for name in ["xs", "sm", "md", "lg", "xl"]:
         lines.append(f"    static let spacing{name[:1].upper() + name[1:]}: CGFloat = {tokens['spacing'][name]}")
@@ -123,6 +124,7 @@ def cs(tokens: dict) -> str:
         f"    public const double IslandTop = {tokens['geometry']['islandTop']};",
         f"    public const double CollapsedRadius = {tokens['geometry']['collapsedRadius']};",
         f"    public const double ExpandedRadius = {tokens['geometry']['expandedRadius']};",
+        f"    public const string FontFamilyName = \"{tokens['typography']['family']}\";",
     ]
     for name in ["xs", "sm", "md", "lg", "xl"]:
         lines.append(f"    public const double Spacing{name[:1].upper() + name[1:]} = {tokens['spacing'][name]};")

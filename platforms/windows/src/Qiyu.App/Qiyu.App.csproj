@@ -13,6 +13,7 @@
     <RootNamespace>Qiyu.Next</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Assets\Fonts\InterVariable.ttf" />
     <Content Include="runtime\win-x64\qiyu_ffi.dll" Link="qiyu_ffi.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
