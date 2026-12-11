@@ -28,7 +28,9 @@ core, new native shells, new design tokens, and a new release pipeline.
 - GitHub Actions CI for Rust, Swift, and .NET builds
 
 This is an early foundation, not feature parity yet. See
-[`REWRITE-CHECKLIST.md`](REWRITE-CHECKLIST.md) for the current state.
+[`REWRITE-CHECKLIST.md`](REWRITE-CHECKLIST.md) for the full implementation list.
+After each batch, run `python3 scripts/update_checklist_progress.py` to refresh
+the progress block. CI verifies that the block is current.
 
 ## Repository layout
 

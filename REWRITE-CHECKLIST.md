@@ -1,68 +1,201 @@
-# Qiyu Next Rewrite Checklist
+# Qiyu Next 完整实现清单
 
-This checklist is the execution ledger for the clean-room rebuild. A checked
-item means the code exists and has been verified locally or in CI.
+状态标记：
 
-## 0. New repository and boundaries
+- `[x]` 已完成，并经过本地或 CI 验证
+- `[~]` 代码已实现，等待平台编译、实机或自动化回归验证
+- `[ ]` 尚未开始
 
-- [x] New Git repository, independent of the old Qiyu repository
-- [x] Rust workspace with platform-independent core
-- [x] C ABI contract for native shells
-- [x] Shared design-token source
-- [x] macOS AppKit shell skeleton
-- [x] Windows WPF/Win32 shell skeleton
-- [x] CI jobs for Rust, Swift, and .NET
+<!-- progress:start -->
+## 当前进度
 
-## 1. Window and interaction foundation
+- 已完成：24
+- 待验证：12
+- 未开始：105
+- 总项目：141
+- 加权进度：21.3%（待验证按 0.5 计）
 
-- [x] Fixed transparent canvas model
-- [x] macOS non-activating floating panel
-- [x] Windows `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW`
-- [x] Windows `WM_NCHITTEST` island-only hit region
-- [x] macOS pointer-monitor click-through adapter
-- [ ] Automated macOS click-through regression
-- [x] macOS multi-monitor positioning and display-change handling
-- [ ] Windows multi-monitor positioning
-- [x] Shared top/bottom/left/right panel placement geometry
-- [ ] Native side-dock scene rotation and hit testing
-- [ ] Drag and snap behavior
+| 阶段 | 已完成 | 待验证 | 未开始 |
+| --- | ---: | ---: | ---: |
+| A. 项目基座 | 8 | 1 | 1 |
+| B. 核心领域与协议 | 5 | 1 | 8 |
+| C. 原生窗口与多屏 | 5 | 5 | 13 |
+| D. 视觉系统 | 2 | 2 | 11 |
+| E. 壳层与导航 | 2 | 2 | 9 |
+| F. 媒体与通知 | 0 | 0 | 16 |
+| G. 日常模块与无线设备 | 0 | 0 | 14 |
+| H. 数据、安全与隐私 | 0 | 0 | 10 |
+| I. 打包、签名与发布 | 0 | 0 | 12 |
+| J. 开源、测试与发布门槛 | 2 | 1 | 11 |
+<!-- progress:end -->
 
-## 2. Shared scene and visual parity
+## A. 项目基座
 
-- [x] Rust produces collapsed and expanded scenes
-- [x] Both shells consume the same scene contract
-- [x] Deterministic JSON scene snapshots
-- [ ] macOS renderer consumes every scene element kind
-- [ ] Windows renderer consumes every scene element kind
-- [ ] Golden screenshots at 1x, 1.25x, 1.5x, and 2x
-- [ ] Light/dark and four built-in themes
-- [ ] Geometry contract tests for symmetric shoulders
-- [ ] Frame-time and static-idle tests
+- [x] A01 建立独立 Git 仓库，与旧 Qiyu/Jarvis 工程完全分离
+- [x] A02 建立 clean-room 规则，不复制旧项目源码
+- [x] A03 加入 MIT OR Apache-2.0 双许可证与 NOTICE
+- [x] A04 建立 Rust workspace
+- [x] A05 `qiyu-core` 不依赖 AppKit、WPF、Win32 或网络
+- [x] A06 建立稳定的 C ABI
+- [x] A07 建立版本化 Scene JSON 契约
+- [x] A08 建立共享 Design Token 与 Swift/C# 生成器
+- [~] A09 建立 Rust、Swift、.NET GitHub Actions CI（尚未在远端首次运行）
+- [ ] A10 建立最终 GitHub 仓库、版本标签和发布通道
 
-## 3. Product modules
+## B. 核心领域与协议
 
-- [ ] Media session and playback controls
-- [ ] Apple Music, Spotify, QQ Music, NetEase, Kugou, Kuwo adapters
-- [ ] WeChat/QQ/WeCom notifications
-- [ ] Bluetooth and AirPods battery parts
-- [ ] Weather, calendar, mail, tasks, focus, health
-- [ ] Clipboard shelf
-- [ ] System performance telemetry
-- [ ] Tray menu and settings
+- [ ] B01 定义应用领域模型、模块枚举和运行状态
+- [ ] B02 实现平台无关的应用状态机
+- [ ] B03 实现 Command、Event、Snapshot 三层数据流
+- [ ] B04 建立完整 AppSnapshot 与增量更新协议
+- [x] B05 建立收起态与展开态 Scene
+- [x] B06 固定绘制顺序与 painter order
+- [x] B07 建立顶部、底部、左侧、右侧共享放置几何
+- [x] B08 建立 Scene 快照、居中和画布边界测试
+- [~] B09 建立基础展开/收起动画状态
+- [ ] B10 建立统一设置模型、存储契约和默认值迁移
+- [x] B11 建立 ABI 版本与 Scene/Placement 跨语言契约
+- [ ] B12 建立跨语言错误码、命令返回值和取消协议
+- [ ] B13 建立模块生命周期、暂停、恢复和销毁规则
+- [ ] B14 建立 Core contract tests 与 fuzz/边界测试
 
-## 4. Storage and migration
+## C. 原生窗口与多屏
 
-- [ ] SQLite schema and migrations
-- [ ] Settings import from the old app
-- [ ] Secret storage through Keychain/Credential Manager
-- [ ] Reset and backup flows
-- [ ] No dependence on old data directories at runtime
+- [x] C01 macOS 固定透明画布
+- [x] C02 macOS 非激活 NSPanel
+- [x] C03 macOS statusBar level、全空间和全屏辅助行为
+- [~] C04 macOS 精确区域点击穿透适配器（需要自动化点击回归）
+- [x] C05 macOS 多屏跟随
+- [x] C06 macOS 显示器参数变化自动重定位
+- [~] C07 Windows `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW`
+- [~] C08 Windows 透明窗口和分层合成
+- [~] C09 Windows `WM_NCHITTEST` 岛体命中
+- [ ] C10 Windows 多屏跟随
+- [ ] C11 Windows 每屏 DPI 与物理像素/DIP 转换
+- [~] C12 顶部停靠完整渲染
+- [ ] C13 底部停靠完整渲染
+- [ ] C14 左侧停靠旋转、布局和命中
+- [ ] C15 右侧停靠旋转、布局和命中
+- [ ] C16 岛体拖拽
+- [ ] C17 边缘吸附与重新停靠
+- [ ] C18 全屏应用、Spaces、虚拟桌面行为
+- [ ] C19 锁屏、睡眠和唤醒处理
+- [ ] C20 指定屏幕与固定屏幕模式
+- [ ] C21 80%–140% 缩放
+- [ ] C22 OLED 防烧屏位移
+- [ ] C23 多屏热插拔和分辨率切换回归矩阵
 
-## 5. Packaging and open source
+## D. 视觉系统
 
-- [ ] macOS app bundle, DMG, code signing, notarization
-- [ ] Windows MSIX/NSIS installer and portable ZIP
-- [ ] GitHub Actions release workflow
-- [ ] Contributor guide, RFC process, security policy
-- [ ] Signed release checklist
-- [ ] Public v0.1.0 of the new project
+- [x] D01 四套内置主题色板定义
+- [ ] D02 运行时主题切换
+- [ ] D03 自定义主题 Token 编辑器
+- [ ] D04 双端统一字体资源和字体回退
+- [ ] D05 统一 SVG 图标集
+- [ ] D06 毛玻璃、材质、阴影和边框系统
+- [ ] D07 左右肩角对称与 0.5px 几何约束
+- [x] D08 macOS Scene 渲染器覆盖 rect/text/circle/line
+- [~] D09 Windows Scene 渲染器覆盖 rect/text/circle/line
+- [~] D10 基础展开/收起动画
+- [ ] D11 统一 easing、spring、时长和中断规则
+- [ ] D12 减少动态效果与系统无障碍偏好
+- [ ] D13 1x/1.25x/1.5x/2x 截图回归
+- [ ] D14 静止零重绘和帧时间基线
+- [ ] D15 吉祥物、表情和待机动作系统
+
+## E. 壳层与导航
+
+- [x] E01 macOS 收起态小岛
+- [x] E02 macOS 悬浮展开和移出收起
+- [~] E03 展开 Deck 页面骨架
+- [~] E04 左侧模块导航骨架
+- [ ] E05 模块切换动画和状态保持
+- [ ] E06 Space、Tab、数字键等键盘操作
+- [ ] E07 Esc 收起和焦点释放
+- [ ] E08 托盘菜单、显示/隐藏和退出
+- [ ] E09 独立设置窗口
+- [ ] E10 首次启动和权限引导
+- [ ] E11 简体中文/英文完整本地化
+- [ ] E12 VoiceOver/Narrator 无障碍语义
+- [ ] E13 关于、更新、诊断和重启入口
+
+## F. 媒体与通知
+
+- [ ] F01 统一 MediaSession 协议
+- [ ] F02 Apple Music、Spotify 适配
+- [ ] F03 QQ 音乐、网易云、酷狗、酷我、汽水音乐适配
+- [ ] F04 播放、暂停、上一首、下一首
+- [ ] F05 系统音量、静音和播放器音量
+- [ ] F06 封面、标题、歌手、时长和进度
+- [ ] F07 拖动进度和跳转
+- [ ] F08 歌词源、缓存和失败重试
+- [ ] F09 歌词时间轴与播放位置同步
+- [ ] F10 媒体错误、失效和播放器退出处理
+- [ ] F11 统一通知模型
+- [ ] F12 macOS Notification Center 读取
+- [ ] F13 Windows Notification Listener/Toast
+- [ ] F14 微信、QQ、企业微信消息
+- [ ] F15 未读保持、点击清除和跳转应用
+- [ ] F16 通知队列、优先级、隐私预览和勿扰
+
+## G. 日常模块与无线设备
+
+- [ ] G01 天气与逐小时预报
+- [ ] G02 本机日历和 CalDAV
+- [ ] G03 IMAP/Exchange 邮件与验证码
+- [ ] G04 待办与提醒
+- [ ] G05 番茄专注与休息
+- [ ] G06 喝水和久坐提醒
+- [ ] G07 剪贴板和历史置物架
+- [ ] G08 CPU、GPU、内存、网络和温度
+- [ ] G09 日期、农历和节气
+- [ ] G10 模块开关、排序和独立设置
+- [ ] G11 macOS/Windows 蓝牙设备模型
+- [ ] G12 AirPods 左耳、右耳、充电盒独立电量
+- [ ] G13 蓝牙动态部件和连接事件
+- [ ] G14 GATT 电量、USB 接收器和更多设备兼容
+
+## H. 数据、安全与隐私
+
+- [ ] H01 SQLite schema 和数据库初始化
+- [ ] H02 设置、待办、日历、置物架和缓存迁移
+- [ ] H03 缓存大小、过期和清理策略
+- [ ] H04 备份、导出和导入
+- [ ] H05 从旧 Qiyu 数据目录的一次性迁移
+- [ ] H06 macOS Keychain 和 Windows Credential Manager
+- [ ] H07 辅助功能、通知、日历、邮件权限流程
+- [ ] H08 网络域名 allowlist 和 TLS 校验
+- [ ] H09 诊断包脱敏和日志大小限制
+- [ ] H10 `cargo deny`、依赖审计、SBOM 和更新包校验
+
+## I. 打包、签名与发布
+
+- [ ] I01 macOS Universal App
+- [ ] I02 macOS Developer ID 签名
+- [ ] I03 macOS notarization 和 stapling
+- [ ] I04 macOS DMG
+- [ ] I05 Windows x64 主程序
+- [ ] I06 Windows portable ZIP
+- [ ] I07 Windows MSIX/NSIS 安装器
+- [ ] I08 Windows 代码签名
+- [ ] I09 自动更新检查、下载、校验和安装
+- [ ] I10 GitHub Actions 双平台 Release
+- [ ] I11 版本号、Tag 和 Cargo 版本一致性
+- [ ] I12 Release Notes、SHA256 和签名检查清单
+
+## J. 开源、测试与发布门槛
+
+- [x] J01 README、架构文档、视觉一致性文档
+- [~] J02 CONTRIBUTING、CODE_OF_CONDUCT、SECURITY
+- [ ] J03 Issue/PR 模板
+- [ ] J04 RFC 流程和架构决策记录流程
+- [ ] J05 DCO/CLA 决策
+- [ ] J06 Roadmap、维护者名单和发布负责人
+- [x] J07 Rust 单元测试、快照测试和 clippy
+- [ ] J08 Swift/.NET 单元测试与集成测试
+- [ ] J09 截图差分、帧性能、内存和长稳测试
+- [ ] J10 双平台、多屏、DPI、安装器回归矩阵
+- [ ] J11 权限无循环弹窗、启动失败和崩溃恢复
+- [ ] J12 无障碍、本地化和真实用户验收
+- [ ] J13 Beta 计划、反馈模板和崩溃上报开关
+- [ ] J14 新项目公开 v0.1.0 发布门槛
