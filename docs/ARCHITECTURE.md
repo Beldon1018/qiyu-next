@@ -76,6 +76,7 @@ animation frame. The platform shell is responsible for:
 - multi-monitor coordinate conversion
 - PerMonitorV2 DPI conversion through `GetDpiForWindow`
 - display-change and DPI-change re-placement
+- session/sleep/wake suspension and restoration
 
 ## Native UI rule
 

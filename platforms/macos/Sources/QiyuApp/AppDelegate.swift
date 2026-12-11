@@ -5,6 +5,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var screenObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var fullscreenMonitor: FullscreenMonitor?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let panel = IslandPanel()
@@ -12,12 +14,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.orderFrontRegardless()
         panel.startScreenTracking()
         installPointerMonitors()
+        let fullscreen = FullscreenMonitor()
+        fullscreen.onChange = { [weak self] active in
+            if active {
+                self?.panel?.suspend()
+            } else {
+                self?.panel?.resume()
+            }
+        }
+        fullscreen.start()
+        fullscreenMonitor = fullscreen
+        if ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                let ok = self?.panel?.runSmokeTest() ?? false
+                print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
+                NSApplication.shared.terminate(nil)
+            }
+        }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
             self?.panel?.repositionForCurrentScreen()
+        }
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
+            workspaceObservers.append(workspaceCenter.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.panel?.suspend()
+            })
+        }
+        for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.didWakeNotification] {
+            workspaceObservers.append(workspaceCenter.addObserver(
+                forName: name,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.panel?.resume()
+            })
         }
     }
 
@@ -31,7 +69,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
         }
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
         panel?.stopScreenTracking()
+        fullscreenMonitor?.stop()
     }
 
     private func installPointerMonitors() {

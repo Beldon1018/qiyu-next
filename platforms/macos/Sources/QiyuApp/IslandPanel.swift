@@ -7,6 +7,11 @@ final class IslandPanel: NSPanel {
     private var screenTimer: Timer?
     private var isDragging = false
     private var freePlacement = false
+    private let pinnedScreenIndex: Int? = {
+        guard let raw = ProcessInfo.processInfo.environment["QIYU_SCREEN"],
+              let index = Int(raw) else { return nil }
+        return index
+    }()
 
     init() {
         let frame = NSRect(
@@ -155,6 +160,57 @@ final class IslandPanel: NSPanel {
         updateMousePassthrough(at: screenPoint)
     }
 
+    /// Deterministic shell smoke test used by scripts/macos-smoke.sh.
+    /// It exercises the same hit-region and drag/snap code paths as the UI.
+    func runSmokeTest() -> Bool {
+        guard let screen = activeScreen else { return false }
+        let island = islandView.islandRectInScreen(window: self)
+        updateMousePassthrough(at: NSPoint(x: island.midX, y: island.midY))
+        guard !ignoresMouseEvents else { return false }
+
+        let outside = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+        updateMousePassthrough(at: outside)
+        guard ignoresMouseEvents else { return false }
+
+        let work = screen.visibleFrame
+        let original = frame.origin
+        beginDrag()
+        drag(by: NSPoint(x: 90, y: -70))
+        endDrag(at: NSPoint(x: work.midX, y: work.midY))
+        guard frame.origin != original else { return false }
+
+        beginDrag()
+        endDrag(at: NSPoint(x: work.midX, y: work.maxY - 12))
+        guard dock == .top else { return false }
+        let placement = PanelBridge.placement(
+            workX: work.minX,
+            workY: screen.frame.maxY - work.maxY,
+            workWidth: work.width,
+            workHeight: work.height,
+            dock: .top
+        )
+        let expectedY = screen.frame.maxY - (placement.window.y + placement.window.height)
+        guard abs(frame.minX - placement.window.x) < 1.0,
+              abs(frame.minY - expectedY) < 1.0 else { return false }
+        suspend()
+        guard !isVisible else { return false }
+        resume()
+        guard isVisible else { return false }
+        return true
+    }
+
+    func suspend() {
+        stopScreenTracking()
+        ignoresMouseEvents = true
+        orderOut(nil)
+    }
+
+    func resume() {
+        orderFrontRegardless()
+        startScreenTracking()
+        position(on: activeScreen ?? preferredScreen())
+    }
+
     private func setDock(_ newDock: QiyuDock) {
         dock = newDock
         islandView.setDock(newDock)
@@ -162,7 +218,8 @@ final class IslandPanel: NSPanel {
     }
 
     private func updateActiveScreen(at screenPoint: NSPoint) {
-        guard !isDragging, !freePlacement, let screen = screen(at: screenPoint) else { return }
+        guard pinnedScreenIndex == nil, !isDragging, !freePlacement,
+              let screen = screen(at: screenPoint) else { return }
         if activeScreen?.frame != screen.frame {
             position(on: screen)
         }
@@ -173,7 +230,10 @@ final class IslandPanel: NSPanel {
     }
 
     private func preferredScreen() -> NSScreen? {
-        screen(at: NSEvent.mouseLocation)
+        if let index = pinnedScreenIndex, NSScreen.screens.indices.contains(index) {
+            return NSScreen.screens[index]
+        }
+        return screen(at: NSEvent.mouseLocation)
             ?? NSScreen.screens.first { $0.frame.origin == .zero }
             ?? NSScreen.main
     }

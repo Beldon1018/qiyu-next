@@ -60,6 +60,13 @@ internal static class MonitorService
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetDpiForWindow(IntPtr hwnd);
 
+    [DllImport("shcore.dll", SetLastError = true)]
+    private static extern int GetDpiForMonitor(
+        IntPtr monitor,
+        int dpiType,
+        out uint dpiX,
+        out uint dpiY);
+
     public static (int X, int Y) CursorPixels()
     {
         if (!GetCursorPos(out var point))
@@ -83,7 +90,21 @@ internal static class MonitorService
         }
 
         uint dpi = 96;
-        if (hwnd != IntPtr.Zero)
+        try
+        {
+            // MDT_EFFECTIVE_DPI = 0. This queries the target monitor, not the
+            // currently attached window, which matters when crossing displays.
+            if (GetDpiForMonitor(monitor, 0, out var dpiX, out _) == 0 && dpiX > 0)
+            {
+                dpi = dpiX;
+            }
+        }
+        catch (DllNotFoundException)
+        {
+            // Older systems: fall back to the window DPI below.
+        }
+
+        if (dpi == 96 && hwnd != IntPtr.Zero)
         {
             try
             {

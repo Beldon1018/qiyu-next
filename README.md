@@ -86,7 +86,19 @@ QIYU_DOCK=left platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
 QIYU_DOCK=right platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
 ```
 
-The final settings UI will replace this debug switch.
+Run the deterministic macOS shell smoke test with:
+
+```bash
+./scripts/macos-smoke.sh
+```
+
+A display can be pinned by zero-based screen index:
+
+```bash
+QIYU_SCREEN=0 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
+```
+
+The final settings UI will replace these debug switches.
 
 ## Design and visual parity
 
