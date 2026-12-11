@@ -2,8 +2,10 @@ import AppKit
 
 final class IslandPanel: NSPanel {
     private let islandView: IslandView
+    private(set) var dock: QiyuDock
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
+    private var isDragging = false
 
     init() {
         let frame = NSRect(
@@ -12,7 +14,9 @@ final class IslandPanel: NSPanel {
             width: QiyuTokens.canvasWidth,
             height: QiyuTokens.canvasHeight
         )
-        islandView = IslandView(frame: frame)
+        let initialDock = QiyuDock.fromEnvironment()
+        dock = initialDock
+        islandView = IslandView(frame: frame, dock: initialDock)
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -31,6 +35,9 @@ final class IslandPanel: NSPanel {
         acceptsMouseMovedEvents = true
         ignoresMouseEvents = true
         contentView = islandView
+        islandView.onDragBegan = { [weak self] in self?.beginDrag() }
+        islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
+        islandView.onDragEnded = { [weak self] point in self?.endDrag(at: point) }
         let initialScreen = preferredScreen()
         activeScreen = initialScreen
         position(on: initialScreen)
@@ -47,7 +54,8 @@ final class IslandPanel: NSPanel {
             workX: work.minX,
             workY: screen.frame.maxY - work.maxY,
             workWidth: work.width,
-            workHeight: work.height
+            workHeight: work.height,
+            dock: dock
         )
         let target = NSRect(
             x: placement.window.x,
@@ -61,7 +69,7 @@ final class IslandPanel: NSPanel {
     func startScreenTracking() {
         screenTimer?.invalidate()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self else { return }
+            guard let self, !self.isDragging else { return }
             self.updateActiveScreen(at: NSEvent.mouseLocation)
         }
         screenTimer = timer
@@ -78,20 +86,73 @@ final class IslandPanel: NSPanel {
     }
 
     func updateMousePassthrough(at screenPoint: NSPoint) {
+        guard !isDragging else { return }
         updateActiveScreen(at: screenPoint)
         let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
         ignoresMouseEvents = !inside
     }
 
     func updateHover(at screenPoint: NSPoint) {
-        guard !ignoresMouseEvents else { return }
+        guard !isDragging, !ignoresMouseEvents else { return }
         updateActiveScreen(at: screenPoint)
         let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
         islandView.setExpanded(inside)
     }
 
+    private func beginDrag() {
+        isDragging = true
+        ignoresMouseEvents = false
+    }
+
+    private func drag(by delta: NSPoint) {
+        guard isDragging, let screen = activeScreen else { return }
+        let work = screen.visibleFrame
+        let proposedX = frame.minX + delta.x
+        let proposedBottomY = frame.minY + delta.y
+        let workTop = screen.frame.maxY - work.maxY
+        let proposedTopY = screen.frame.maxY - (proposedBottomY + frame.height)
+        let clamped = PanelBridge.clampWindow(
+            windowX: proposedX,
+            windowY: proposedTopY,
+            windowWidth: frame.width,
+            windowHeight: frame.height,
+            workX: work.minX,
+            workY: workTop,
+            workWidth: work.width,
+            workHeight: work.height
+        )
+        setFrameOrigin(NSPoint(
+            x: clamped.x,
+            y: screen.frame.maxY - (clamped.y + clamped.height)
+        ))
+    }
+
+    private func endDrag(at screenPoint: NSPoint) {
+        guard isDragging else { return }
+        isDragging = false
+        guard let screen = screen(at: screenPoint) ?? activeScreen else { return }
+        let work = screen.visibleFrame
+        let newDock = PanelBridge.nearestDock(
+            workX: work.minX,
+            workY: screen.frame.maxY - work.maxY,
+            workWidth: work.width,
+            workHeight: work.height,
+            pointerX: screenPoint.x,
+            pointerY: screen.frame.maxY - screenPoint.y,
+            current: dock
+        )
+        setDock(newDock)
+        updateMousePassthrough(at: screenPoint)
+    }
+
+    private func setDock(_ newDock: QiyuDock) {
+        dock = newDock
+        islandView.setDock(newDock)
+        position(on: activeScreen ?? preferredScreen())
+    }
+
     private func updateActiveScreen(at screenPoint: NSPoint) {
-        guard let screen = screen(at: screenPoint) else { return }
+        guard !isDragging, let screen = screen(at: screenPoint) else { return }
         if activeScreen?.frame != screen.frame {
             position(on: screen)
         }
@@ -109,30 +170,53 @@ final class IslandPanel: NSPanel {
 }
 
 final class IslandView: NSView {
-    private let collapsedScene = SceneBridge.scene(.collapsed)
-    private let expandedScene = SceneBridge.scene(.expanded)
-    private let collapsedPlacement = PanelBridge.placement(
-        workX: 0,
-        workY: 0,
-        workWidth: QiyuTokens.canvasWidth,
-        workHeight: QiyuTokens.canvasHeight,
-        mode: .collapsed
-    )
-    private let expandedPlacement = PanelBridge.placement(
-        workX: 0,
-        workY: 0,
-        workWidth: QiyuTokens.canvasWidth,
-        workHeight: QiyuTokens.canvasHeight,
-        mode: .expanded
-    )
+    private var dock: QiyuDock
+    private var collapsedScene: QiyuScene
+    private var expandedScene: QiyuScene
+    private var collapsedPlacement: QiyuPanelPlacement
+    private var expandedPlacement: QiyuPanelPlacement
     private var progress: CGFloat = 0
     private var targetProgress: CGFloat = 0
     private var animation: Timer?
     private var animationStartedAt = Date()
     private var animationStartProgress: CGFloat = 0
     private var trackingArea: NSTrackingArea?
+    private var dragStart: NSPoint?
+    private var dragLast: NSPoint?
+    private var isDragging = false
+    var onDragBegan: (() -> Void)?
+    var onDragMoved: ((NSPoint) -> Void)?
+    var onDragEnded: ((NSPoint) -> Void)?
+
+    init(frame: NSRect, dock: QiyuDock) {
+        self.dock = dock
+        collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
+        expandedScene = SceneBridge.scene(.expanded, dock: dock)
+        collapsedPlacement = PanelBridge.placement(
+            workX: 0,
+            workY: 0,
+            workWidth: QiyuTokens.canvasWidth,
+            workHeight: QiyuTokens.canvasHeight,
+            dock: dock,
+            mode: .collapsed
+        )
+        expandedPlacement = PanelBridge.placement(
+            workX: 0,
+            workY: 0,
+            workWidth: QiyuTokens.canvasWidth,
+            workHeight: QiyuTokens.canvasHeight,
+            dock: dock,
+            mode: .expanded
+        )
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -155,19 +239,51 @@ final class IslandView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        setExpanded(true)
+        if !isDragging { setExpanded(true) }
     }
 
     override func mouseExited(with event: NSEvent) {
-        setExpanded(false)
+        if !isDragging { setExpanded(false) }
     }
 
     override func mouseMoved(with event: NSEvent) {
+        guard !isDragging else { return }
         let local = convert(event.locationInWindow, from: nil)
         setExpanded(currentIslandRect.contains(local))
     }
 
+    override func mouseDown(with event: NSEvent) {
+        let local = convert(event.locationInWindow, from: nil)
+        guard currentIslandRect.contains(local) else { return }
+        dragStart = local
+        dragLast = local
+        isDragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = dragStart, let last = dragLast else { return }
+        let local = convert(event.locationInWindow, from: nil)
+        if !isDragging && hypot(local.x - start.x, local.y - start.y) > 4 {
+            isDragging = true
+            onDragBegan?()
+        }
+        guard isDragging else { return }
+        let delta = NSPoint(x: local.x - last.x, y: -(local.y - last.y))
+        dragLast = local
+        onDragMoved?(delta)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if isDragging {
+            onDragEnded?(NSEvent.mouseLocation)
+        }
+        dragStart = nil
+        dragLast = nil
+        isDragging = false
+    }
+
     func setExpanded(_ expanded: Bool) {
+        guard !isDragging else { return }
         let target: CGFloat = expanded ? 1 : 0
         guard target != targetProgress else { return }
         targetProgress = target
@@ -192,6 +308,30 @@ final class IslandView: NSView {
         }
         animation = timer
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func setDock(_ newDock: QiyuDock) {
+        guard newDock != dock else { return }
+        dock = newDock
+        collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
+        expandedScene = SceneBridge.scene(.expanded, dock: dock)
+        collapsedPlacement = PanelBridge.placement(
+            workX: 0,
+            workY: 0,
+            workWidth: QiyuTokens.canvasWidth,
+            workHeight: QiyuTokens.canvasHeight,
+            dock: dock,
+            mode: .collapsed
+        )
+        expandedPlacement = PanelBridge.placement(
+            workX: 0,
+            workY: 0,
+            workWidth: QiyuTokens.canvasWidth,
+            workHeight: QiyuTokens.canvasHeight,
+            dock: dock,
+            mode: .expanded
+        )
+        needsDisplay = true
     }
 
     var currentIslandRect: NSRect {

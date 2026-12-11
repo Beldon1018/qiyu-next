@@ -1,3 +1,4 @@
+use crate::placement::{panel_placement, Dock};
 use crate::scene::{Align, Element, IslandMode, Rect, Scene};
 
 pub const CANVAS_WIDTH: f32 = 760.0;
@@ -31,6 +32,24 @@ pub fn scene(mode: IslandMode) -> Scene {
         IslandMode::Collapsed => collapsed(),
         IslandMode::Expanded => expanded(),
     }
+}
+
+/// Translates the canonical scene so the island body sits on another dock.
+/// Side docks keep the horizontal HUD orientation in this milestone; only the
+/// placement changes. A future vertical side-rail layout can be introduced
+/// without changing the placement contract.
+pub fn scene_for_dock(mode: IslandMode, dock: Dock) -> Scene {
+    let mut scene = scene(mode);
+    let base = island_rect(mode);
+    let target =
+        panel_placement(Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT), dock, mode).island;
+    let dx = target.x - base.x;
+    let dy = target.y - base.y;
+    for element in &mut scene.elements {
+        element.x += dx;
+        element.y += dy;
+    }
+    scene
 }
 
 fn collapsed() -> Scene {
@@ -320,6 +339,26 @@ mod tests {
     }
 
     #[test]
+    fn scene_for_each_dock_matches_the_shared_island_rect() {
+        for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
+            for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+                let scene = scene_for_dock(mode, dock);
+                let surface = scene.elements.iter().find(|e| e.id == "surface").unwrap();
+                let expected = crate::placement::panel_placement(
+                    Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
+                    dock,
+                    mode,
+                )
+                .island;
+                assert_eq!(surface.x, expected.x, "{mode:?} {dock:?}");
+                assert_eq!(surface.y, expected.y, "{mode:?} {dock:?}");
+                assert_eq!(surface.width, expected.width, "{mode:?} {dock:?}");
+                assert_eq!(surface.height, expected.height, "{mode:?} {dock:?}");
+            }
+        }
+    }
+
+    #[test]
     fn surface_is_the_first_painter_element() {
         for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
             assert_eq!(scene(mode).elements.first().unwrap().id, "surface");
@@ -328,18 +367,26 @@ mod tests {
 
     #[test]
     fn checked_in_scene_snapshots_match_the_contract() {
-        for (mode, expected) in [
-            (
-                IslandMode::Collapsed,
-                include_str!("../../../tests/visual/scenes/collapsed.json"),
-            ),
-            (
-                IslandMode::Expanded,
-                include_str!("../../../tests/visual/scenes/expanded.json"),
-            ),
+        for (mode, dock, file) in [
+            (IslandMode::Collapsed, Dock::Top, "collapsed-top.json"),
+            (IslandMode::Collapsed, Dock::Bottom, "collapsed-bottom.json"),
+            (IslandMode::Collapsed, Dock::Left, "collapsed-left.json"),
+            (IslandMode::Collapsed, Dock::Right, "collapsed-right.json"),
+            (IslandMode::Expanded, Dock::Top, "expanded-top.json"),
+            (IslandMode::Expanded, Dock::Bottom, "expanded-bottom.json"),
+            (IslandMode::Expanded, Dock::Left, "expanded-left.json"),
+            (IslandMode::Expanded, Dock::Right, "expanded-right.json"),
         ] {
-            let actual = serde_json::to_string_pretty(&scene(mode)).unwrap() + "\n";
-            assert_eq!(actual, expected, "scene snapshot drifted for {mode:?}");
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/visual/scenes")
+                .join(file);
+            let expected = std::fs::read_to_string(&path)
+                .unwrap_or_else(|_| panic!("missing visual snapshot {}", path.display()));
+            let actual = serde_json::to_string_pretty(&scene_for_dock(mode, dock)).unwrap() + "\n";
+            assert_eq!(
+                actual, expected,
+                "scene snapshot drifted for {mode:?} {dock:?}"
+            );
         }
     }
 

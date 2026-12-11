@@ -24,7 +24,9 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
 - macOS multi-display following and display-change handling
-- Deterministic Rust scene snapshots
+- Top, bottom, left, and right dock rendering on macOS
+- Shared drag clamping and nearest-edge dock snapping
+- Eight deterministic Rust scene snapshots
 - GitHub Actions CI for Rust, Swift, and .NET builds
 
 This is an early foundation, not feature parity yet. See
@@ -69,6 +71,18 @@ Requires Windows 10/11, Rust MSVC, and .NET 8 SDK.
 ```powershell
 platforms\windows\scripts\build-app.ps1
 ```
+
+## Dock smoke test
+
+The native shell currently accepts a debug environment selection:
+
+```bash
+QIYU_DOCK=bottom platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
+QIYU_DOCK=left platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
+QIYU_DOCK=right platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
+```
+
+The final settings UI will replace this debug switch.
 
 ## Design and visual parity
 

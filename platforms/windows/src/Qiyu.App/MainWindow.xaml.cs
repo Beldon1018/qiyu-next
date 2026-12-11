@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         var work = SystemParameters.WorkArea;
-        var placement = PanelBridge.Load(work.Left, work.Top, work.Width, work.Height);
+        var placement = PanelBridge.Load(work.Left, work.Top, work.Width, work.Height, DockSelection.Value);
         Left = placement.Window.X;
         Top = placement.Window.Y;
     }

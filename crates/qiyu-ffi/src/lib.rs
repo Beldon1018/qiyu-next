@@ -4,7 +4,9 @@
 use std::ffi::CString;
 use std::os::raw::c_char;
 
-use qiyu_core::{panel_placement, scene, Dock, IslandMode, Rect};
+use qiyu_core::{
+    clamp_window, nearest_dock, panel_placement, scene, scene_for_dock, Dock, IslandMode, Rect,
+};
 
 fn dock(value: u32) -> Dock {
     match value {
@@ -40,12 +42,93 @@ fn scene_json(mode_value: u32) -> String {
     serde_json::to_string(&scene(mode(mode_value))).expect("scene serialization cannot fail")
 }
 
+fn scene_for_dock_json(mode_value: u32, dock_value: u32) -> String {
+    serde_json::to_string(&scene_for_dock(mode(mode_value), dock(dock_value)))
+        .expect("docked scene serialization cannot fail")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn clamp_window_json(
+    window_x: f32,
+    window_y: f32,
+    window_width: f32,
+    window_height: f32,
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+) -> String {
+    let window = Rect::new(window_x, window_y, window_width, window_height);
+    let work = Rect::new(work_x, work_y, work_width, work_height);
+    serde_json::to_string(&clamp_window(window, work))
+        .expect("clamped window serialization cannot fail")
+}
+
 /// Returns an owned NUL-terminated JSON string. `mode`: 0 collapsed, 1 expanded.
 #[no_mangle]
 pub extern "C" fn qiyu_scene_json(mode: u32) -> *mut c_char {
     CString::new(scene_json(mode))
         .expect("scene JSON cannot contain NUL")
         .into_raw()
+}
+
+/// Returns a scene translated to the requested dock.
+#[no_mangle]
+pub extern "C" fn qiyu_scene_for_dock_json(mode_value: u32, dock_value: u32) -> *mut c_char {
+    CString::new(scene_for_dock_json(mode_value, dock_value))
+        .expect("docked scene JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Returns the nearest dock for a pointer inside a top-left work area.
+#[no_mangle]
+pub extern "C" fn qiyu_nearest_dock(
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+    pointer_x: f32,
+    pointer_y: f32,
+    current_dock: u32,
+) -> u32 {
+    let dock = nearest_dock(
+        Rect::new(work_x, work_y, work_width, work_height),
+        [pointer_x, pointer_y],
+        dock(current_dock),
+    );
+    match dock {
+        Dock::Top => 0,
+        Dock::Bottom => 1,
+        Dock::Left => 2,
+        Dock::Right => 3,
+    }
+}
+
+/// Returns a window rectangle clamped to a top-left work area.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn qiyu_clamp_window_json(
+    window_x: f32,
+    window_y: f32,
+    window_width: f32,
+    window_height: f32,
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+) -> *mut c_char {
+    CString::new(clamp_window_json(
+        window_x,
+        window_y,
+        window_width,
+        window_height,
+        work_x,
+        work_y,
+        work_width,
+        work_height,
+    ))
+    .expect("clamped window JSON cannot contain NUL")
+    .into_raw()
 }
 
 /// Returns the shared panel placement for a top-left screen work area.
@@ -106,6 +189,21 @@ mod tests {
     #[test]
     fn abi_version_is_stable() {
         assert_eq!(qiyu_abi_version(), 1);
+    }
+
+    #[test]
+    fn docked_scene_json_matches_the_dock() {
+        let json = scene_for_dock_json(0, 1);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["elements"][0]["y"], 430.0);
+    }
+
+    #[test]
+    fn window_clamp_json_keeps_window_inside_work_area() {
+        let json = clamp_window_json(-20.0, -20.0, 760.0, 480.0, 0.0, 0.0, 1920.0, 1080.0);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["x"], 0.0);
+        assert_eq!(value["y"], 0.0);
     }
 
     #[test]

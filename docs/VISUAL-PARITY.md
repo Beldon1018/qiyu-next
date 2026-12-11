@@ -3,8 +3,9 @@
 ## Source of truth
 
 - `design/tokens.json` owns colors, spacing, radii, and motion timing.
-- `crates/qiyu-core` owns island rectangles, element geometry, ordering, and panel placement.
-- `tests/visual/scenes` contains reviewed deterministic scene snapshots.
+- `crates/qiyu-core` owns island rectangles, element geometry, ordering, panel placement,
+  dock translation, drag clamping, and nearest-edge snapping.
+- `tests/visual/scenes` contains reviewed deterministic snapshots for every mode and dock.
 - Native shells own only drawing and native system behavior.
 
 ## Canvas

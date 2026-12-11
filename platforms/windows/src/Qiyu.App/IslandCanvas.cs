@@ -6,10 +6,11 @@ namespace Qiyu.Next;
 
 public sealed class IslandCanvas : FrameworkElement
 {
-    private readonly QiyuScene _collapsed = SceneBridge.Load(false);
-    private readonly QiyuScene _expanded = SceneBridge.Load(true);
-    private readonly QiyuPanelPlacement _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, 0, 0);
-    private readonly QiyuPanelPlacement _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, 0, 1);
+    private readonly uint _dock = DockSelection.Value;
+    private readonly QiyuScene _collapsed;
+    private readonly QiyuScene _expanded;
+    private readonly QiyuPanelPlacement _collapsedPlacement;
+    private readonly QiyuPanelPlacement _expandedPlacement;
     private double _progress;
     private double _target;
     private DateTime _animationStarted;
@@ -18,6 +19,10 @@ public sealed class IslandCanvas : FrameworkElement
 
     public IslandCanvas()
     {
+        _collapsed = SceneBridge.Load(false, _dock);
+        _expanded = SceneBridge.Load(true, _dock);
+        _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, _dock, 0);
+        _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, _dock, 1);
         IsHitTestVisible = true;
     }
 

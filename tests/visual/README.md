@@ -13,9 +13,10 @@ Required initial fixtures:
 - four built-in themes
 
 Each fixture records the scene hash and the rendered PNG for macOS and Windows.
-The deterministic scene snapshots live in `tests/visual/scenes`. Regenerate them
-with `./scripts/export_scenes.sh`; `cargo test --workspace` fails when the shared
-scene contract drifts without a reviewed snapshot update.
+The deterministic scene snapshots live in `tests/visual/scenes`. There are
+eight snapshots: collapsed/expanded for top, bottom, left, and right docks.
+Regenerate them with `./scripts/export_scenes.sh`; `cargo test --workspace`
+fails when the shared scene contract drifts without a reviewed snapshot update.
 
 Rendered PNG comparisons are the next step. They must consume these snapshots
 rather than keeping separate layout definitions per platform.

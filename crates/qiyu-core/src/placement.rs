@@ -30,12 +30,14 @@ pub struct PanelPlacement {
     pub island: Rect,
 }
 
+/// The distance from a screen edge that requests a dock change.
+pub const SNAP_THRESHOLD: f32 = 72.0;
+
 /// Places the fixed transparent canvas inside a screen work area.
 ///
-/// The canvas is centered along the axis of the dock. The island body is
-/// centered inside the canvas for top/bottom docks. Side-dock content will be
-/// rotated by the UI layer in a later milestone; this function already reserves
-/// the stable hit rectangle and window origin.
+/// The canvas is centered along the axis of the dock. Side docks currently keep
+/// the horizontal HUD orientation and align the island to the left/right edge;
+/// the shared scene translation uses the returned island rectangle.
 pub fn panel_placement(work: Rect, dock: Dock, mode: IslandMode) -> PanelPlacement {
     let (width, height) = match mode {
         IslandMode::Collapsed => (COLLAPSED_WIDTH, COLLAPSED_HEIGHT),
@@ -96,6 +98,38 @@ pub fn panel_placement(work: Rect, dock: Dock, mode: IslandMode) -> PanelPlaceme
     }
 }
 
+/// Returns the nearest edge when the pointer is inside the snap threshold.
+/// Otherwise the current dock is preserved.
+pub fn nearest_dock(work: Rect, pointer: [f32; 2], current: Dock) -> Dock {
+    let top = (pointer[1] - work.y).abs();
+    let bottom = (work.y + work.height - pointer[1]).abs();
+    let left = (pointer[0] - work.x).abs();
+    let right = (work.x + work.width - pointer[0]).abs();
+    let candidates = [
+        (Dock::Top, top),
+        (Dock::Bottom, bottom),
+        (Dock::Left, left),
+        (Dock::Right, right),
+    ];
+    candidates
+        .into_iter()
+        .filter(|(_, distance)| *distance <= SNAP_THRESHOLD)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(current, |(dock, _)| dock)
+}
+
+/// Keeps a window inside the usable screen bounds while dragging.
+pub fn clamp_window(window: Rect, work: Rect) -> Rect {
+    let max_x = (work.x + work.width - window.width).max(work.x);
+    let max_y = (work.y + work.height - window.height).max(work.y);
+    Rect::new(
+        window.x.clamp(work.x, max_x),
+        window.y.clamp(work.y, max_y),
+        window.width,
+        window.height,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +165,22 @@ mod tests {
             assert!(p.island.x >= 0.0);
             assert!(p.island.x + p.island.width <= CANVAS_WIDTH);
         }
+    }
+
+    #[test]
+    fn nearest_dock_uses_the_closest_edge_and_respects_threshold() {
+        let work = work();
+        assert_eq!(nearest_dock(work, [120.0, 200.0], Dock::Top), Dock::Left);
+        assert_eq!(nearest_dock(work, [900.0, 80.0], Dock::Left), Dock::Top);
+        assert_eq!(nearest_dock(work, [900.0, 500.0], Dock::Top), Dock::Top);
+    }
+
+    #[test]
+    fn clamped_window_stays_inside_work_area() {
+        let work = work();
+        let clamped = clamp_window(Rect::new(-200.0, 1000.0, CANVAS_WIDTH, CANVAS_HEIGHT), work);
+        assert_eq!(clamped.x, work.x);
+        assert_eq!(clamped.y, work.y + work.height - CANVAS_HEIGHT);
     }
 
     #[test]

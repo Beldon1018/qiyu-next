@@ -8,3 +8,10 @@ This is a .NET 8 WPF application with Win32 interop for the island window.
 
 The Rust `qiyu_ffi.dll` must be built and copied to `runtime/win-x64` before the
 WPF build.
+
+## Dock smoke test
+
+```powershell
+$env:QIYU_DOCK = "bottom"
+.\Qiyu.App.exe
+```
