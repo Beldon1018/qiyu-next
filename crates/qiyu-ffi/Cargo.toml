@@ -1,0 +1,12 @@
+[package]
+name = "qiyu-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+qiyu-core = { path = "../qiyu-core" }
+serde_json = "1"

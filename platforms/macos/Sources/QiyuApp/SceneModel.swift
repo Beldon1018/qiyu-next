@@ -1,0 +1,29 @@
+import Foundation
+
+struct QiyuScene: Decodable {
+    let width: Double
+    let height: Double
+    let mode: String
+    let elements: [QiyuElement]
+}
+
+struct QiyuElement: Decodable {
+    let id: String
+    let kind: String
+    let role: String
+    let x: Double
+    let y: Double
+    let width: Double
+    let height: Double
+    let radius: Double
+    let opacity: Double
+    let strokeWidth: Double
+    let text: String?
+    let fontSize: Double
+    let align: String
+}
+
+enum QiyuMode: UInt32 {
+    case collapsed = 0
+    case expanded = 1
+}

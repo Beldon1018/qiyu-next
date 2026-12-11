@@ -1,0 +1,10 @@
+# Windows Shell
+
+This is a .NET 8 WPF application with Win32 interop for the island window.
+
+```powershell
+.\scripts\build-app.ps1
+```
+
+The Rust `qiyu_ffi.dll` must be built and copied to `runtime/win-x64` before the
+WPF build.

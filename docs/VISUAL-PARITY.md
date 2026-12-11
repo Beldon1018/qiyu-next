@@ -1,0 +1,40 @@
+# Visual Parity Rules
+
+## Source of truth
+
+- `design/tokens.json` owns colors, spacing, radii, and motion timing.
+- `crates/qiyu-core` owns island rectangles, element geometry, and ordering.
+- Native shells own only drawing and native system behavior.
+
+## Canvas
+
+Both shells use the same logical canvas:
+
+```text
+760 × 480 logical points
+collapsed island: centered at top, 360 × 42
+expanded island: centered at top, 720 × 440
+```
+
+## Forbidden
+
+- Shell-specific hard-coded island widths
+- Shell-specific shadows or rim widths
+- Platform default spring animations
+- Different font sizes or spacing values
+- A Windows-only or macOS-only layout branch for product content
+
+## Required visual fixtures
+
+Each fixture must render in both shells:
+
+- collapsed idle
+- expanded music
+- expanded focus
+- notification banner
+- wireless device state
+- four themes
+- top, bottom, left, and right dock
+
+The comparison tolerance is `1 logical pixel`; shoulder symmetry tolerance is
+`0.5 physical pixel`.

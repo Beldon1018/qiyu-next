@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Test
+        run: cargo test --workspace
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  design:
+    name: Design tokens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate generated tokens
+        run: python3 scripts/generate_tokens.py --check
+
+  macos:
+    name: macOS shell
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build app bundle
+        run: ./platforms/macos/scripts/build-app.sh
+      - name: Verify signature
+        run: codesign --verify --deep --strict --verbose=2 platforms/macos/.build/QiyuNext.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qiyu-next-macos
+          if-no-files-found: error
+          path: platforms/macos/.build/QiyuNext.app
+
+  windows:
+    name: Windows shell
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Build app
+        shell: pwsh
+        run: ./platforms/windows/scripts/build-app.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qiyu-next-windows
+          if-no-files-found: error
+          path: platforms/windows/src/Qiyu.App/bin/Release/net8.0-windows

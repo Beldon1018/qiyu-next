@@ -1,0 +1,79 @@
+# Architecture
+
+## Product rule
+
+The old repository is a compatibility reference only. This repository is a
+clean-room implementation with new code, new history, new bundle identifiers,
+and new data paths.
+
+## Layers
+
+```text
+native UI shells
+    macOS: Swift + AppKit
+    Windows: C# + WPF/Win32
+        │
+        │ JSON scene + future command ABI
+        ▼
+qiyu-ffi
+        │
+        ▼
+qiyu-core
+    domain state
+    layout engine
+    scene model
+```
+
+`qiyu-core` must not depend on AppKit, Win32, WPF, web views, network services,
+or the filesystem. Native shells must not calculate island geometry themselves.
+
+## Scene contract
+
+Rust returns a scene containing primitive elements:
+
+- rounded rectangle
+- circle
+- line
+- text
+
+Each element carries a semantic role, not a platform color. The native shell
+maps the role through generated design tokens. This gives both platforms the
+same layout while preserving native text input, accessibility, and system
+window behavior.
+
+## FFI rule
+
+The first ABI version exposes:
+
+```c
+uint32_t qiyu_abi_version(void);
+char *qiyu_scene_json(uint32_t mode);
+void qiyu_string_free(char *ptr);
+```
+
+The scene is UTF-8 JSON in the foundation. If profiling shows serialization is
+a bottleneck, switch to a compact binary format without changing the native
+renderer contract.
+
+## Window rule
+
+The island is a fixed transparent canvas. Do not resize a top-level window for
+each animation frame. The platform shell is responsible for:
+
+- non-activating behavior
+- topmost/status-bar level
+- transparent composition
+- per-region hit testing
+- multi-monitor coordinate conversion
+
+## Native UI rule
+
+Core product surfaces use custom components and shared geometry. Avoid native
+form controls inside the island and HUD. Native controls are reserved for
+settings, permissions, file pickers, and system dialogs.
+
+## Open-source rule
+
+Do not copy source from the old project into this repository. Implement behavior
+from written specifications and tests. Third-party dependencies are tracked with
+their own licenses.

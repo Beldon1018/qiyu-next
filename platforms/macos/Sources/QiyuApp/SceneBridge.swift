@@ -1,0 +1,21 @@
+import CQiyuFFI
+import Foundation
+
+enum SceneBridge {
+    static func scene(_ mode: QiyuMode) -> QiyuScene {
+        guard let raw = qiyu_scene_json(mode.rawValue) else {
+            fatalError("qiyu_scene_json returned null")
+        }
+        defer { qiyu_string_free(raw) }
+        let json = String(cString: raw)
+        do {
+            return try JSONDecoder().decode(QiyuScene.self, from: Data(json.utf8))
+        } catch {
+            fatalError("invalid scene from Rust: \(error)")
+        }
+    }
+
+    static var abiVersion: UInt32 {
+        qiyu_abi_version()
+    }
+}

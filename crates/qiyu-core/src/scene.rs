@@ -1,0 +1,196 @@
+use serde::{Deserialize, Serialize};
+
+/// A logical rectangle shared by the layout engine and native scene renderers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Rect {
+    pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    pub fn center_x(self) -> f32 {
+        self.x + self.width / 2.0
+    }
+}
+
+/// The two states rendered by both native shells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IslandMode {
+    #[default]
+    Collapsed,
+    Expanded,
+}
+
+/// A primitive scene consumed by the macOS and Windows renderers.
+///
+/// The native shells decide how to draw these primitives, but they never decide
+/// their geometry or ordering. That keeps the island visually identical across
+/// platforms.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Scene {
+    pub width: f32,
+    pub height: f32,
+    pub mode: IslandMode,
+    pub elements: Vec<Element>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ElementKind {
+    Rect,
+    Text,
+    Circle,
+    Line,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Element {
+    pub id: String,
+    pub kind: ElementKind,
+    /// Semantic color/material role. Values map to shared design tokens.
+    pub role: String,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(default)]
+    pub radius: f32,
+    #[serde(default = "one")]
+    pub opacity: f32,
+    #[serde(default)]
+    pub stroke_width: f32,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub font_size: f32,
+    #[serde(default)]
+    pub align: Align,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+impl Element {
+    pub fn rect(
+        id: &str,
+        role: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        radius: f32,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            kind: ElementKind::Rect,
+            role: role.into(),
+            x,
+            y,
+            width,
+            height,
+            radius,
+            opacity: 1.0,
+            stroke_width: 0.0,
+            text: None,
+            font_size: 0.0,
+            align: Align::Left,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn text(
+        id: &str,
+        role: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        value: &str,
+        size: f32,
+        align: Align,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            kind: ElementKind::Text,
+            role: role.into(),
+            x,
+            y,
+            width,
+            height,
+            radius: 0.0,
+            opacity: 1.0,
+            stroke_width: 0.0,
+            text: Some(value.into()),
+            font_size: size,
+            align,
+        }
+    }
+
+    pub fn line(
+        id: &str,
+        role: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        stroke_width: f32,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            kind: ElementKind::Line,
+            role: role.into(),
+            x,
+            y,
+            width,
+            height,
+            radius: 0.0,
+            opacity: 1.0,
+            stroke_width,
+            text: None,
+            font_size: 0.0,
+            align: Align::Left,
+        }
+    }
+
+    pub fn circle(id: &str, role: &str, x: f32, y: f32, diameter: f32) -> Self {
+        Self {
+            id: id.into(),
+            kind: ElementKind::Circle,
+            role: role.into(),
+            x,
+            y,
+            width: diameter,
+            height: diameter,
+            radius: diameter / 2.0,
+            opacity: 1.0,
+            stroke_width: 0.0,
+            text: None,
+            font_size: 0.0,
+            align: Align::Left,
+        }
+    }
+}

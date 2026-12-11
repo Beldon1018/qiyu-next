@@ -1,0 +1,16 @@
+/target/
+**/target/
+/.build/
+**/.build/
+/platforms/macos/.build/
+/platforms/macos/Vendor/QiyuCore/*.a
+/platforms/macos/Vendor/QiyuCore/*.dylib
+/platforms/windows/.vs/
+/platforms/windows/**/bin/
+/platforms/windows/**/obj/
+/.swiftpm/
+**/xcuserdata/
+*.swp
+*.log
+.DS_Store
+/platforms/windows/src/Qiyu.App/runtime/
