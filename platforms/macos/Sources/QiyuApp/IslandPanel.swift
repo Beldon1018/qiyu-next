@@ -529,6 +529,22 @@ final class IslandView: NSView {
                 let rect = NSRect(x: element.x, y: element.y, width: element.width, height: max(element.height, element.strokeWidth))
                 color.setFill()
                 rect.fill()
+            case "path":
+                guard let points = element.points, let first = points.first else { continue }
+                let path = NSBezierPath()
+                path.move(to: NSPoint(x: element.x + first[0], y: element.y + first[1]))
+                for point in points.dropFirst() {
+                    path.line(to: NSPoint(x: element.x + point[0], y: element.y + point[1]))
+                }
+                if element.closed == true { path.close() }
+                if element.strokeWidth > 0 {
+                    color.setStroke()
+                    path.lineWidth = element.strokeWidth
+                    path.stroke()
+                } else {
+                    color.setFill()
+                    path.fill()
+                }
             case "text":
                 guard let text = element.text else { continue }
                 let paragraph = NSMutableParagraphStyle()

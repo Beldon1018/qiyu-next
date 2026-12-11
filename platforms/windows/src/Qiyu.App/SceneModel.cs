@@ -19,7 +19,9 @@ internal sealed record QiyuElement(
     double StrokeWidth,
     string? Text,
     double FontSize,
-    string Align);
+    string Align,
+    List<double[]>? Points = null,
+    bool Closed = false);
 
 internal sealed record QiyuRect(double X, double Y, double Width, double Height);
 

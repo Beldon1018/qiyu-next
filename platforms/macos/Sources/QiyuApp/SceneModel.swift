@@ -21,6 +21,8 @@ struct QiyuElement: Decodable {
     let text: String?
     let fontSize: Double
     let align: String
+    let points: [[Double]]?
+    let closed: Bool?
 }
 
 enum QiyuMode: UInt32 {

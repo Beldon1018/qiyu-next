@@ -199,6 +199,36 @@
       "align": "left"
     },
     {
+      "id": "main-play",
+      "kind": "path",
+      "role": "accent",
+      "x": 564.0,
+      "y": 146.0,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left",
+      "points": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          10.0
+        ],
+        [
+          8.0,
+          5.0
+        ]
+      ],
+      "closed": true
+    },
+    {
       "id": "main-artist",
       "kind": "text",
       "role": "text.secondary",

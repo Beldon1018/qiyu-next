@@ -55,6 +55,7 @@ pub enum ElementKind {
     Text,
     Circle,
     Line,
+    Path,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +90,10 @@ pub struct Element {
     pub font_size: f32,
     #[serde(default)]
     pub align: Align,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub closed: bool,
 }
 
 fn one() -> f32 {
@@ -119,6 +124,8 @@ impl Element {
             text: None,
             font_size: 0.0,
             align: Align::Left,
+            points: Vec::new(),
+            closed: false,
         }
     }
 
@@ -148,6 +155,8 @@ impl Element {
             text: Some(value.into()),
             font_size: size,
             align,
+            points: Vec::new(),
+            closed: false,
         }
     }
 
@@ -174,6 +183,8 @@ impl Element {
             text: None,
             font_size: 0.0,
             align: Align::Left,
+            points: Vec::new(),
+            closed: false,
         }
     }
 
@@ -192,6 +203,40 @@ impl Element {
             text: None,
             font_size: 0.0,
             align: Align::Left,
+            points: Vec::new(),
+            closed: false,
         }
     }
+
+    pub fn path(
+        id: &str,
+        role: &str,
+        x: f32,
+        y: f32,
+        points: Vec<[f32; 2]>,
+        stroke_width: f32,
+        closed: bool,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            kind: ElementKind::Path,
+            role: role.into(),
+            x,
+            y,
+            width: 0.0,
+            height: 0.0,
+            radius: 0.0,
+            opacity: 1.0,
+            stroke_width,
+            text: None,
+            font_size: 0.0,
+            align: Align::Left,
+            points,
+            closed,
+        }
+    }
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }

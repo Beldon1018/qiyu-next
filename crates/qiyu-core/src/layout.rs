@@ -306,6 +306,15 @@ fn expanded() -> Scene {
             16.0,
             Align::Left,
         ),
+        Element::path(
+            "main-play",
+            "accent",
+            r.x + 532.0,
+            r.y + 126.0,
+            vec![[0.0, 0.0], [0.0, 10.0], [8.0, 5.0]],
+            0.0,
+            true,
+        ),
         Element::text(
             "main-artist",
             "text.secondary",
@@ -439,6 +448,15 @@ mod tests {
                 assert_eq!(surface.height, expected.height, "{mode:?} {dock:?}");
             }
         }
+    }
+
+    #[test]
+    fn shared_path_icons_are_closed_and_nonempty() {
+        let scene = scene(IslandMode::Expanded);
+        let icon = scene.elements.iter().find(|e| e.id == "main-play").unwrap();
+        assert_eq!(icon.kind, crate::scene::ElementKind::Path);
+        assert!(icon.closed);
+        assert!(icon.points.len() >= 3);
     }
 
     #[test]

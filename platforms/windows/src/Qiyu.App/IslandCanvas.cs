@@ -157,6 +157,28 @@ public sealed class IslandCanvas : FrameworkElement
                     dc.DrawRectangle(brush, null,
                         new Rect(element.X, element.Y, element.Width, Math.Max(element.Height, element.StrokeWidth)));
                     break;
+                case "path":
+                    if (element.Points is { Count: > 0 } points)
+                    {
+                        var geometry = new StreamGeometry();
+                        using (var context = geometry.Open())
+                        {
+                            context.BeginFigure(
+                                new Point(element.X + points[0][0], element.Y + points[0][1]),
+                                element.StrokeWidth <= 0,
+                                element.Closed);
+                            for (var i = 1; i < points.Count; i++)
+                            {
+                                context.LineTo(
+                                    new Point(element.X + points[i][0], element.Y + points[i][1]),
+                                    true,
+                                    false);
+                            }
+                        }
+                        var pen = element.StrokeWidth > 0 ? new Pen(brush, element.StrokeWidth) : null;
+                        dc.DrawGeometry(element.StrokeWidth <= 0 ? brush : null, pen, geometry);
+                    }
+                    break;
                 case "text":
                     DrawText(dc, element, brush);
                     break;
