@@ -99,6 +99,8 @@ scaled from 80% to 140%:
 QIYU_SCREEN=0 QIYU_SCALE=1.2 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
 ```
 
+Set `QIYU_OLED_SHIFT=0` to disable the small OLED burn-in displacement.
+
 The final settings UI will replace these debug switches.
 
 ## Design and visual parity

@@ -7,6 +7,7 @@ namespace Qiyu.Next;
 public sealed class IslandCanvas : FrameworkElement
 {
     private readonly double _scale = QiyuScale.Value;
+    private QiyuOffset _oledOffset = new(0, 0);
     private uint _dock;
     private QiyuScene _collapsed = null!;
     private QiyuScene _expanded = null!;
@@ -34,14 +35,25 @@ public sealed class IslandCanvas : FrameworkElement
             var collapsed = ToRect(_collapsedPlacement.Island);
             var expanded = ToRect(_expandedPlacement.Island);
             return new Rect(
-                Lerp(collapsed.X, expanded.X, _progress),
-                Lerp(collapsed.Y, expanded.Y, _progress),
+                Lerp(collapsed.X, expanded.X, _progress) + _oledOffset.X * _scale,
+                Lerp(collapsed.Y, expanded.Y, _progress) + _oledOffset.Y * _scale,
                 Lerp(collapsed.Width, expanded.Width, _progress),
                 Lerp(collapsed.Height, expanded.Height, _progress));
         }
     }
 
     public bool ContainsPoint(Point point) => CurrentIslandRect.Contains(point);
+
+    internal void SetOledOffset(QiyuOffset offset)
+    {
+        if (Math.Abs(offset.X - _oledOffset.X) < 0.0001 &&
+            Math.Abs(offset.Y - _oledOffset.Y) < 0.0001)
+        {
+            return;
+        }
+        _oledOffset = offset;
+        InvalidateVisual();
+    }
 
     public void SetDock(uint dock)
     {
@@ -97,6 +109,7 @@ public sealed class IslandCanvas : FrameworkElement
     {
         base.OnRender(drawingContext);
         drawingContext.PushTransform(new ScaleTransform(_scale, _scale));
+        drawingContext.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
         if (_progress < 0.999)
         {
             DrawScene(drawingContext, _collapsed, 1 - _progress);
@@ -105,6 +118,7 @@ public sealed class IslandCanvas : FrameworkElement
         {
             DrawScene(drawingContext, _expanded, _progress);
         }
+        drawingContext.Pop();
         drawingContext.Pop();
     }
 

@@ -30,7 +30,11 @@ public partial class MainWindow : Window
         {
             Interval = TimeSpan.FromMilliseconds(500)
         };
-        _monitorTimer.Tick += (_, _) => RefreshMonitorIfNeeded();
+        _monitorTimer.Tick += (_, _) =>
+        {
+            RefreshMonitorIfNeeded();
+            RefreshOled();
+        };
         _monitorTimer.Start();
     }
 
@@ -156,6 +160,17 @@ public partial class MainWindow : Window
         }
         _dragArmed = false;
         _dragging = false;
+    }
+
+    private void RefreshOled()
+    {
+        if (Environment.GetEnvironmentVariable("QIYU_OLED_SHIFT") == "0")
+        {
+            Island.SetOledOffset(new QiyuOffset(0, 0));
+            return;
+        }
+        var seconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+        Island.SetOledOffset(PanelBridge.OledOffset(seconds));
     }
 
     private void RefreshMonitorIfNeeded()

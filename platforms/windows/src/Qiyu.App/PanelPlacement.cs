@@ -36,6 +36,9 @@ internal static class PanelBridge
         float workHeight);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_oled_offset_json(double seconds);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_panel_scaled_json(
         float workX,
         float workY,
@@ -105,6 +108,26 @@ internal static class PanelBridge
             (float)pointerX,
             (float)pointerY);
         return value == uint.MaxValue ? null : value;
+    }
+
+    public static QiyuOffset OledOffset(double seconds)
+    {
+        var pointer = qiyu_oled_offset_json(seconds);
+        if (pointer == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("qiyu_oled_offset_json returned null");
+        }
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer)
+                ?? throw new InvalidOperationException("OLED offset JSON was not UTF-8");
+            return JsonSerializer.Deserialize<QiyuOffset>(json, JsonOptions)
+                ?? throw new InvalidOperationException("OLED offset JSON did not decode");
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
     }
 
     public static QiyuRect ClampWindow(

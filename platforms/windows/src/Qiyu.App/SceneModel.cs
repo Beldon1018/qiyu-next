@@ -22,3 +22,5 @@ internal sealed record QiyuElement(
     string Align);
 
 internal sealed record QiyuRect(double X, double Y, double Width, double Height);
+
+internal sealed record QiyuOffset(double X, double Y);

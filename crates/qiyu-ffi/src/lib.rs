@@ -5,8 +5,8 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 
 use qiyu_core::{
-    clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
-    scene, scene_for_dock, Dock, IslandMode, Rect,
+    clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
+    panel_placement_scaled, scene, scene_for_dock, Dock, IslandMode, Rect,
 };
 
 fn dock(value: u32) -> Dock {
@@ -71,6 +71,17 @@ pub extern "C" fn qiyu_scene_json(mode: u32) -> *mut c_char {
     CString::new(scene_json(mode))
         .expect("scene JSON cannot contain NUL")
         .into_raw()
+}
+
+/// Returns the deterministic OLED displacement for a timestamp.
+#[no_mangle]
+pub extern "C" fn qiyu_oled_offset_json(seconds: f64) -> *mut c_char {
+    CString::new(
+        serde_json::to_string(&oled_offset(seconds))
+            .expect("OLED offset serialization cannot fail"),
+    )
+    .expect("OLED offset JSON cannot contain NUL")
+    .into_raw()
 }
 
 /// Returns a scene translated to the requested dock.

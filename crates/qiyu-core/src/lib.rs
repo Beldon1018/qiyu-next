@@ -4,10 +4,12 @@
 //! databases, network transports, or UI frameworks.
 
 pub mod layout;
+pub mod oled;
 pub mod placement;
 pub mod scene;
 
 pub use layout::{island_rect, scene, scene_for_dock, CANVAS_HEIGHT, CANVAS_WIDTH};
+pub use oled::{offset as oled_offset, OledOffset};
 pub use placement::{
     clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
     Dock, PanelPlacement, SNAP_THRESHOLD,

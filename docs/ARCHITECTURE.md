@@ -78,6 +78,7 @@ animation frame. The platform shell is responsible for:
 - display-change and DPI-change re-placement
 - session/sleep/wake suspension and restoration
 - shared 80%–140% canvas scaling with physical/logical coordinate conversion
+- deterministic OLED burn-in displacement shared by both shells
 
 ## Native UI rule
 

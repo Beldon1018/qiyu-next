@@ -81,6 +81,7 @@ final class IslandPanel: NSPanel {
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self, !self.isDragging, !self.freePlacement else { return }
             self.updateActiveScreen(at: NSEvent.mouseLocation)
+            self.updateOledOffset()
         }
         screenTimer = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -180,6 +181,13 @@ final class IslandPanel: NSPanel {
         updateMousePassthrough(at: outside)
         guard ignoresMouseEvents else { return fail("outside hit region captured") }
 
+        let beforeOffset = islandView.currentIslandRect
+        islandView.setOledOffset(QiyuOffset(x: 1, y: 0))
+        guard islandView.currentIslandRect.minX > beforeOffset.minX else {
+            return fail("OLED offset did not move hit region")
+        }
+        islandView.setOledOffset(QiyuOffset(x: 0, y: 0))
+
         let work = screen.visibleFrame
         let original = frame.origin
         beginDrag()
@@ -228,6 +236,12 @@ final class IslandPanel: NSPanel {
         position(on: activeScreen ?? preferredScreen())
     }
 
+    private func updateOledOffset() {
+        let enabled = ProcessInfo.processInfo.environment["QIYU_OLED_SHIFT"] != "0"
+        let offset = enabled ? PanelBridge.oledOffset(seconds: Date().timeIntervalSince1970) : QiyuOffset(x: 0, y: 0)
+        islandView.setOledOffset(offset)
+    }
+
     private func updateActiveScreen(at screenPoint: NSPoint) {
         guard pinnedScreenIndex == nil, !isDragging, !freePlacement,
               let screen = screen(at: screenPoint) else { return }
@@ -263,6 +277,7 @@ final class IslandView: NSView {
     private var animationStartedAt = Date()
     private var animationStartProgress: CGFloat = 0
     private var trackingArea: NSTrackingArea?
+    private var oledOffset = QiyuOffset(x: 0, y: 0)
     private var dragStart: NSPoint?
     private var dragLast: NSPoint?
     private var isDragging = false
@@ -403,6 +418,12 @@ final class IslandView: NSView {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    func setOledOffset(_ offset: QiyuOffset) {
+        guard offset.x != oledOffset.x || offset.y != oledOffset.y else { return }
+        oledOffset = offset
+        needsDisplay = true
+    }
+
     func setDock(_ newDock: QiyuDock) {
         guard newDock != dock else { return }
         dock = newDock
@@ -433,8 +454,8 @@ final class IslandView: NSView {
         let collapsed = nsRect(collapsedPlacement.island)
         let expanded = nsRect(expandedPlacement.island)
         return NSRect(
-            x: collapsed.origin.x + (expanded.origin.x - collapsed.origin.x) * p,
-            y: collapsed.origin.y + (expanded.origin.y - collapsed.origin.y) * p,
+            x: collapsed.origin.x + (expanded.origin.x - collapsed.origin.x) * p + oledOffset.x * scale,
+            y: collapsed.origin.y + (expanded.origin.y - collapsed.origin.y) * p + oledOffset.y * scale,
             width: collapsed.width + (expanded.width - collapsed.width) * p,
             height: collapsed.height + (expanded.height - collapsed.height) * p
         )
@@ -460,6 +481,7 @@ final class IslandView: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: oledOffset.x, y: oledOffset.y)
         context.setShouldAntialias(true)
         if progress < 0.999 {
             draw(scene: collapsedScene, alpha: 1 - progress)

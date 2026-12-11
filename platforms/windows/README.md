@@ -16,3 +16,5 @@ $env:QIYU_DOCK = "bottom"
 $env:QIYU_SCALE = "1.2"
 .\Qiyu.App.exe
 ```
+
+`QIYU_OLED_SHIFT=0` disables the deterministic OLED displacement.

@@ -28,6 +28,11 @@ enum QiyuDock: UInt32, CaseIterable {
     }
 }
 
+struct QiyuOffset: Decodable {
+    let x: Double
+    let y: Double
+}
+
 struct QiyuRect: Decodable {
     let x: Double
     let y: Double
@@ -84,6 +89,14 @@ enum PanelBridge {
         )
         guard value != UInt32.max else { return nil }
         return QiyuDock(rawValue: value)
+    }
+
+    static func oledOffset(seconds: Double) -> QiyuOffset {
+        guard let raw = qiyu_oled_offset_json(seconds) else {
+            fatalError("qiyu_oled_offset_json returned null")
+        }
+        defer { qiyu_string_free(raw) }
+        return decode(String(cString: raw), as: QiyuOffset.self, label: "OLED offset")
     }
 
     static func clampWindow(
