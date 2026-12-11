@@ -3,7 +3,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/tests/visual/golden/default}"
 cd "$ROOT"
-platforms/macos/scripts/build-app.sh >/tmp/qiyu-visual-build.log 2>&1
+if [[ "${QIYU_SKIP_BUILD:-0}" != "1" ]]; then
+  platforms/macos/scripts/build-app.sh >/tmp/qiyu-visual-build.log 2>&1
+fi
 pkill -x QiyuNext 2>/dev/null || true
 mkdir -p "$OUT"
 QIYU_VISUAL_DIR="$OUT" platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext >/tmp/qiyu-visual.log 2>&1 &

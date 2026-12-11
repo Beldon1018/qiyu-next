@@ -15,5 +15,10 @@ Run the current default regression:
 ./scripts/macos-visual-regression.sh
 ```
 
-Additional theme, dock, and scale fixtures are added as the native renderers
-are stabilized.
+`matrix/` includes four themes, four docks, the supported 80/100/120/140%
+canvas scales, and 100/125/150/200% pixel-density captures. Regenerate or compare the matrix with:
+
+```bash
+./scripts/macos-visual-matrix.sh
+./scripts/macos-visual-matrix-regression.sh
+```

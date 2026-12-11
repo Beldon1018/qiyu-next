@@ -8,6 +8,7 @@
 - Surface shadow and rim are semantic Scene properties, not renderer-specific defaults.
 - macOS offscreen golden captures are stored in `tests/visual/golden/` and checked by `scripts/macos-visual-regression.sh`.
 - The macOS shell smoke asserts that a settled collapsed state does not redraw for 0.7 seconds.
+- The matrix golden set covers four themes, four docks, and 80/100/120/140% scales.
 - Native shells receive a selected theme and never hard-code palette values.
 - `crates/qiyu-core` owns island rectangles, element geometry, ordering, panel placement,
   dock translation, drag clamping, and nearest-edge snapping.

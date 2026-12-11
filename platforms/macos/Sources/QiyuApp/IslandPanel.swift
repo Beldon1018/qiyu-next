@@ -245,11 +245,12 @@ final class IslandPanel: NSPanel {
     func exportVisualFixtures(to directory: URL) -> Bool {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let pixelScale = CGFloat(Double(ProcessInfo.processInfo.environment["QIYU_CAPTURE_SCALE"] ?? "1") ?? 1.0)
             islandView.setProgressForVisual(0)
-            guard let collapsed = islandView.pngData() else { return false }
+            guard let collapsed = islandView.pngData(pixelScale: pixelScale) else { return false }
             try collapsed.write(to: directory.appendingPathComponent("collapsed.png"))
             islandView.setProgressForVisual(1)
-            guard let expanded = islandView.pngData() else { return false }
+            guard let expanded = islandView.pngData(pixelScale: pixelScale) else { return false }
             try expanded.write(to: directory.appendingPathComponent("expanded.png"))
             return true
         } catch {
@@ -478,8 +479,23 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
-    func pngData() -> Data? {
-        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+    func pngData(pixelScale: CGFloat = 1.0) -> Data? {
+        let scale = max(1.0, pixelScale)
+        let width = Int(bounds.width * scale)
+        let height = Int(bounds.height * scale)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else { return nil }
+        rep.size = bounds.size
         cacheDisplay(in: bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
     }

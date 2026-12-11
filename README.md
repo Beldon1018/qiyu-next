@@ -116,6 +116,8 @@ The macOS visual fixture and regression commands are:
 ```bash
 ./scripts/macos-visual-capture.sh tests/visual/golden/default
 ./scripts/macos-visual-regression.sh
+./scripts/macos-visual-matrix.sh
+./scripts/macos-visual-matrix-regression.sh
 ```
 
 The final settings UI will replace these debug switches.
