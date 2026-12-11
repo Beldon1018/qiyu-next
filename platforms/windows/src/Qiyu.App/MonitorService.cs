@@ -1,0 +1,104 @@
+using System.Runtime.InteropServices;
+
+namespace Qiyu.Next;
+
+internal readonly record struct PixelRect(int Left, int Top, int Right, int Bottom)
+{
+    public int Width => Right - Left;
+    public int Height => Bottom - Top;
+
+    public QiyuRect ToDip(double scale) => new(
+        Left / scale,
+        Top / scale,
+        Width / scale,
+        Height / scale);
+}
+
+internal readonly record struct MonitorSnapshot(PixelRect Monitor, PixelRect Work, uint Dpi);
+
+internal static class MonitorService
+{
+    private const uint MonitorDefaultToNearest = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect Monitor;
+        public NativeRect Work;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetCursorPos(out NativePoint point);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    public static (int X, int Y) CursorPixels()
+    {
+        if (!GetCursorPos(out var point))
+        {
+            throw new InvalidOperationException("GetCursorPos failed");
+        }
+        return (point.X, point.Y);
+    }
+
+    public static MonitorSnapshot Current(IntPtr hwnd)
+    {
+        var point = new NativePoint();
+        var hasCursor = GetCursorPos(out point);
+        var monitor = hasCursor
+            ? MonitorFromPoint(point, MonitorDefaultToNearest)
+            : MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info))
+        {
+            throw new InvalidOperationException("GetMonitorInfoW failed");
+        }
+
+        uint dpi = 96;
+        if (hwnd != IntPtr.Zero)
+        {
+            try
+            {
+                var detected = GetDpiForWindow(hwnd);
+                if (detected > 0) dpi = detected;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // Windows 10 1607+ provides GetDpiForWindow. Keep a safe fallback.
+            }
+        }
+
+        return new MonitorSnapshot(
+            new PixelRect(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom),
+            new PixelRect(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom),
+            dpi);
+    }
+}

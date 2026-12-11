@@ -16,6 +16,26 @@ internal static class PanelBridge
     };
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern uint qiyu_nearest_dock_optional(
+        float workX,
+        float workY,
+        float workWidth,
+        float workHeight,
+        float pointerX,
+        float pointerY);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_clamp_window_json(
+        float windowX,
+        float windowY,
+        float windowWidth,
+        float windowHeight,
+        float workX,
+        float workY,
+        float workWidth,
+        float workHeight);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_panel_json(
         float workX,
         float workY,
@@ -50,6 +70,61 @@ internal static class PanelBridge
                 ?? throw new InvalidOperationException("panel JSON was not UTF-8");
             return JsonSerializer.Deserialize<QiyuPanelPlacement>(json, JsonOptions)
                 ?? throw new InvalidOperationException("panel JSON did not decode");
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static uint? NearestDock(
+        double workX,
+        double workY,
+        double workWidth,
+        double workHeight,
+        double pointerX,
+        double pointerY)
+    {
+        var value = qiyu_nearest_dock_optional(
+            (float)workX,
+            (float)workY,
+            (float)workWidth,
+            (float)workHeight,
+            (float)pointerX,
+            (float)pointerY);
+        return value == uint.MaxValue ? null : value;
+    }
+
+    public static QiyuRect ClampWindow(
+        double windowX,
+        double windowY,
+        double windowWidth,
+        double windowHeight,
+        double workX,
+        double workY,
+        double workWidth,
+        double workHeight)
+    {
+        var pointer = qiyu_clamp_window_json(
+            (float)windowX,
+            (float)windowY,
+            (float)windowWidth,
+            (float)windowHeight,
+            (float)workX,
+            (float)workY,
+            (float)workWidth,
+            (float)workHeight);
+        if (pointer == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("qiyu_clamp_window_json returned null");
+        }
+
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer)
+                ?? throw new InvalidOperationException("clamped window JSON was not UTF-8");
+            return JsonSerializer.Deserialize<QiyuRect>(json, JsonOptions)
+                ?? throw new InvalidOperationException("clamped window JSON did not decode");
         }
         finally
         {

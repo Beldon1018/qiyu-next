@@ -6,11 +6,11 @@ namespace Qiyu.Next;
 
 public sealed class IslandCanvas : FrameworkElement
 {
-    private readonly uint _dock = DockSelection.Value;
-    private readonly QiyuScene _collapsed;
-    private readonly QiyuScene _expanded;
-    private readonly QiyuPanelPlacement _collapsedPlacement;
-    private readonly QiyuPanelPlacement _expandedPlacement;
+    private uint _dock;
+    private QiyuScene _collapsed = null!;
+    private QiyuScene _expanded = null!;
+    private QiyuPanelPlacement _collapsedPlacement = null!;
+    private QiyuPanelPlacement _expandedPlacement = null!;
     private double _progress;
     private double _target;
     private DateTime _animationStarted;
@@ -19,12 +19,12 @@ public sealed class IslandCanvas : FrameworkElement
 
     public IslandCanvas()
     {
-        _collapsed = SceneBridge.Load(false, _dock);
-        _expanded = SceneBridge.Load(true, _dock);
-        _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, _dock, 0);
-        _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, _dock, 1);
+        _dock = DockSelection.Value;
+        LoadDock(_dock);
         IsHitTestVisible = true;
     }
+
+    public uint Dock => _dock;
 
     public Rect CurrentIslandRect
     {
@@ -41,6 +41,23 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     public bool ContainsPoint(Point point) => CurrentIslandRect.Contains(point);
+
+    public void SetDock(uint dock)
+    {
+        if (_dock == dock) return;
+        _dock = dock;
+        LoadDock(dock);
+        InvalidateVisual();
+    }
+
+    public void CollapseNow()
+    {
+        _timer?.Stop();
+        _timer = null;
+        _target = 0;
+        _progress = 0;
+        InvalidateVisual();
+    }
 
     public void SetExpanded(bool expanded)
     {
@@ -88,11 +105,19 @@ public sealed class IslandCanvas : FrameworkElement
         }
     }
 
+    private void LoadDock(uint dock)
+    {
+        _collapsed = SceneBridge.Load(false, dock);
+        _expanded = SceneBridge.Load(true, dock);
+        _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, dock, 0);
+        _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, dock, 1);
+    }
+
     private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha)
     {
         foreach (var element in scene.Elements)
         {
-            var color = QiyuTokens.Color(element.Role);
+            var color = QiyuTokens.RoleColor(element.Role);
             color.A = (byte)Math.Clamp(element.Opacity * alpha * 255, 0, 255);
             var brush = new SolidColorBrush(color);
             switch (element.Kind)
@@ -123,10 +148,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     private static void DrawText(DrawingContext dc, QiyuElement element, Brush brush)
     {
-        if (string.IsNullOrEmpty(element.Text))
-        {
-            return;
-        }
+        if (string.IsNullOrEmpty(element.Text)) return;
 
         var formatted = new FormattedText(
             element.Text,

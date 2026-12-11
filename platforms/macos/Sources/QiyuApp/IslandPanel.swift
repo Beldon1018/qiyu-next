@@ -83,6 +83,7 @@ final class IslandPanel: NSPanel {
     }
 
     func repositionForCurrentScreen() {
+        guard !freePlacement else { return }
         position(on: preferredScreen())
     }
 

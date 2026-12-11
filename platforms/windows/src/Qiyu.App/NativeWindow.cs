@@ -9,6 +9,8 @@ internal static class NativeWindow
     public const long WsExNoActivate = 0x08000000L;
 
     public const uint WmNcHitTest = 0x0084;
+    public const int WmDisplayChange = 0x007E;
+    public const int WmDpiChanged = 0x02E0;
     public const int HtClient = 1;
     public const int HtTransparent = -1;
 

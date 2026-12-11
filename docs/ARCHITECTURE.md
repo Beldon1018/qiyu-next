@@ -74,6 +74,8 @@ animation frame. The platform shell is responsible for:
 - transparent composition
 - per-region hit testing
 - multi-monitor coordinate conversion
+- PerMonitorV2 DPI conversion through `GetDpiForWindow`
+- display-change and DPI-change re-placement
 
 ## Native UI rule
 

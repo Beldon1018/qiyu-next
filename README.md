@@ -73,6 +73,9 @@ Requires Windows 10/11, Rust MSVC, and .NET 8 SDK.
 platforms\windows\scripts\build-app.ps1
 ```
 
+Cross-platform source validation can use the Windows targeting mode, but WPF
+runtime validation must still happen on Windows.
+
 ## Dock smoke test
 
 The native shell currently accepts a debug environment selection:

@@ -97,10 +97,21 @@ def cs(tokens: dict) -> str:
     ]
     for name in themes:
         lines.append(f"    {cs_identifier(name)},")
-    lines += ["}", "", "internal sealed record QiyuPalette(",]
-    for role in themes[tokens["defaultTheme"]]:
-        lines.append(f"    Color {cs_identifier(role)},")
-    lines += [")", "", "internal static class QiyuTokens {"]
+    lines += ["}", "", "internal sealed class QiyuPalette {",]
+    lines.append("    public QiyuPalette(")
+    roles = list(themes[tokens["defaultTheme"]])
+    for index, role in enumerate(roles):
+        suffix = "," if index + 1 < len(roles) else ""
+        member = cs_identifier(role)
+        lines.append(f"        Color {member[0].lower() + member[1:]}{suffix}")
+    lines.append("    ) {")
+    for role in roles:
+        member = cs_identifier(role)
+        lines.append(f"        {member} = {member[0].lower() + member[1:]};")
+    lines += ["    }", ""]
+    for role in roles:
+        lines.append(f"    public Color {cs_identifier(role)} {{ get; }}")
+    lines += ["}", "", "internal static class QiyuTokens {"]
     lines += [
         f"    public const QiyuTheme DefaultTheme = QiyuTheme.{cs_identifier(tokens['defaultTheme'])};",
         f"    public const double CanvasWidth = {tokens['geometry']['canvasWidth']};",
@@ -116,7 +127,7 @@ def cs(tokens: dict) -> str:
     for name in ["xs", "sm", "md", "lg", "xl"]:
         lines.append(f"    public const double Spacing{name[:1].upper() + name[1:]} = {tokens['spacing'][name]};")
     for name in ["hoverIntentMs", "expandMs", "collapseMs", "moduleSwitchMs"]:
-        lines.append(f"    public const double {name} = {tokens['motion'][name]};")
+        lines.append(f"    public const double {cs_identifier(name)} = {tokens['motion'][name]};")
     lines += ["", "    public static QiyuPalette Palette(QiyuTheme theme) => theme switch {",]
     for name, palette in themes.items():
         args = []
@@ -124,7 +135,7 @@ def cs(tokens: dict) -> str:
             r, g, b = hex_rgb(value)
             args.append(f"Color.FromRgb({r}, {g}, {b})")
         lines.append(f"        QiyuTheme.{cs_identifier(name)} => new QiyuPalette({', '.join(args)}),")
-    lines += ["        _ => throw new ArgumentOutOfRangeException(nameof(theme))", "    };", "", "    public static Color Color(string role, QiyuTheme theme = DefaultTheme) {", "        var p = Palette(theme);", "        return role switch {"]
+    lines += ["        _ => throw new ArgumentOutOfRangeException(nameof(theme))", "    };", "", "    public static Color RoleColor(string role, QiyuTheme theme = DefaultTheme) {", "        var p = Palette(theme);", "        return role switch {"]
     for role in themes[tokens["defaultTheme"]]:
         lines.append(f"            \"{role}\" => p.{cs_identifier(role)},")
     lines += ["            _ => p.TextSecondary", "        };", "    }", "}", ""]

@@ -10,17 +10,39 @@ internal enum QiyuTheme {
     Solar,
 }
 
-internal sealed record QiyuPalette(
-    Color Surface,
-    Color SurfaceRaised,
-    Color Rim,
-    Color TextPrimary,
-    Color TextSecondary,
-    Color Accent,
-    Color Success,
-    Color Warning,
-    Color Danger,
-)
+internal sealed class QiyuPalette {
+    public QiyuPalette(
+        Color surface,
+        Color surfaceRaised,
+        Color rim,
+        Color textPrimary,
+        Color textSecondary,
+        Color accent,
+        Color success,
+        Color warning,
+        Color danger
+    ) {
+        Surface = surface;
+        SurfaceRaised = surfaceRaised;
+        Rim = rim;
+        TextPrimary = textPrimary;
+        TextSecondary = textSecondary;
+        Accent = accent;
+        Success = success;
+        Warning = warning;
+        Danger = danger;
+    }
+
+    public Color Surface { get; }
+    public Color SurfaceRaised { get; }
+    public Color Rim { get; }
+    public Color TextPrimary { get; }
+    public Color TextSecondary { get; }
+    public Color Accent { get; }
+    public Color Success { get; }
+    public Color Warning { get; }
+    public Color Danger { get; }
+}
 
 internal static class QiyuTokens {
     public const QiyuTheme DefaultTheme = QiyuTheme.Graphite;
@@ -38,10 +60,10 @@ internal static class QiyuTokens {
     public const double SpacingMd = 12;
     public const double SpacingLg = 16;
     public const double SpacingXl = 24;
-    public const double hoverIntentMs = 180;
-    public const double expandMs = 220;
-    public const double collapseMs = 180;
-    public const double moduleSwitchMs = 160;
+    public const double HoverIntentMs = 180;
+    public const double ExpandMs = 220;
+    public const double CollapseMs = 180;
+    public const double ModuleSwitchMs = 160;
 
     public static QiyuPalette Palette(QiyuTheme theme) => theme switch {
         QiyuTheme.Graphite => new QiyuPalette(Color.FromRgb(15, 20, 24), Color.FromRgb(23, 30, 36), Color.FromRgb(44, 55, 64), Color.FromRgb(244, 247, 249), Color.FromRgb(156, 170, 181), Color.FromRgb(240, 179, 91), Color.FromRgb(104, 211, 145), Color.FromRgb(246, 200, 107), Color.FromRgb(240, 125, 125)),
@@ -51,7 +73,7 @@ internal static class QiyuTokens {
         _ => throw new ArgumentOutOfRangeException(nameof(theme))
     };
 
-    public static Color Color(string role, QiyuTheme theme = DefaultTheme) {
+    public static Color RoleColor(string role, QiyuTheme theme = DefaultTheme) {
         var p = Palette(theme);
         return role switch {
             "surface" => p.Surface,

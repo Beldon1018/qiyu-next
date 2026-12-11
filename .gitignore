@@ -14,3 +14,6 @@
 *.log
 .DS_Store
 /platforms/windows/src/Qiyu.App/runtime/
+
+/work/
+/outputs/
