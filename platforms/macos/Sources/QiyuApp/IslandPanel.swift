@@ -513,8 +513,20 @@ final class IslandView: NSView {
             case "rect":
                 let rect = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
                 let path = NSBezierPath(roundedRect: rect, xRadius: element.radius, yRadius: element.radius)
-                color.setFill()
-                path.fill()
+                if element.shadow == true {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current?.cgContext.setShadow(
+                        offset: CGSize(width: 0, height: 3),
+                        blur: 8,
+                        color: NSColor.black.withAlphaComponent(0.28).cgColor
+                    )
+                    color.setFill()
+                    path.fill()
+                    NSGraphicsContext.restoreGraphicsState()
+                } else {
+                    color.setFill()
+                    path.fill()
+                }
                 if element.strokeWidth > 0 {
                     color.setStroke()
                     path.lineWidth = element.strokeWidth

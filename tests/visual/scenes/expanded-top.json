@@ -16,7 +16,8 @@
       "strokeWidth": 0.0,
       "text": null,
       "fontSize": 0.0,
-      "align": "left"
+      "align": "left",
+      "shadow": true
     },
     {
       "id": "rim",

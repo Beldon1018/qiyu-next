@@ -22,6 +22,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Design token source in `design/tokens.json`
 - Bundled Inter variable font with shared fallback tokens
 - Shared 24×24 SVG icon source catalog, bundled native icon resources, and vector Path primitive
+- Scene-level shadow/rim semantics for both native renderers
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry

@@ -21,7 +21,8 @@ internal sealed record QiyuElement(
     double FontSize,
     string Align,
     List<double[]>? Points = null,
-    bool Closed = false);
+    bool Closed = false,
+    bool Shadow = false);
 
 internal sealed record QiyuRect(double X, double Y, double Width, double Height);
 

@@ -94,6 +94,8 @@ pub struct Element {
     pub points: Vec<[f32; 2]>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub closed: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub shadow: bool,
 }
 
 fn one() -> f32 {
@@ -126,6 +128,7 @@ impl Element {
             align: Align::Left,
             points: Vec::new(),
             closed: false,
+            shadow: false,
         }
     }
 
@@ -157,6 +160,7 @@ impl Element {
             align,
             points: Vec::new(),
             closed: false,
+            shadow: false,
         }
     }
 
@@ -185,6 +189,7 @@ impl Element {
             align: Align::Left,
             points: Vec::new(),
             closed: false,
+            shadow: false,
         }
     }
 
@@ -205,6 +210,7 @@ impl Element {
             align: Align::Left,
             points: Vec::new(),
             closed: false,
+            shadow: false,
         }
     }
 
@@ -233,7 +239,13 @@ impl Element {
             align: Align::Left,
             points,
             closed,
+            shadow: false,
         }
+    }
+
+    pub fn with_shadow(mut self) -> Self {
+        self.shadow = true;
+        self
     }
 }
 

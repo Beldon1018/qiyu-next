@@ -143,6 +143,19 @@ public sealed class IslandCanvas : FrameworkElement
                 case "rect":
                 {
                     var rect = new Rect(element.X, element.Y, element.Width, element.Height);
+                    if (element.Shadow)
+                    {
+                        var shadow = color;
+                        shadow.A = (byte)Math.Clamp(color.A * 0.28, 0, 255);
+                        var shadowRect = rect;
+                        shadowRect.Inflate(5, 5);
+                        dc.DrawRoundedRectangle(
+                            new SolidColorBrush(shadow),
+                            null,
+                            shadowRect,
+                            element.Radius + 5,
+                            element.Radius + 5);
+                    }
                     dc.DrawRoundedRectangle(brush, element.StrokeWidth > 0
                         ? new Pen(brush, element.StrokeWidth)
                         : null, rect, element.Radius, element.Radius);

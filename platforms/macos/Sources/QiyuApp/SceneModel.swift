@@ -23,6 +23,7 @@ struct QiyuElement: Decodable {
     let align: String
     let points: [[Double]]?
     let closed: Bool?
+    let shadow: Bool?
 }
 
 enum QiyuMode: UInt32 {
