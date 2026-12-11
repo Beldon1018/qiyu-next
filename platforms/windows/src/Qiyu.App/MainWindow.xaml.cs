@@ -10,6 +10,7 @@ public partial class MainWindow : Window
     private IntPtr _handle;
     private System.Windows.Threading.DispatcherTimer? _monitorTimer;
     private PixelRect? _lastMonitor;
+    private readonly double _scale = QiyuScale.Value;
     private uint _dock = DockSelection.Value;
     private bool _dragArmed;
     private bool _dragging;
@@ -174,9 +175,9 @@ public partial class MainWindow : Window
         _lastMonitor = monitor.Monitor;
         var scale = monitor.Dpi / 96.0;
         var work = monitor.Work.ToDip(scale);
-        var placement = PanelBridge.Load(work.X, work.Y, work.Width, work.Height, _dock);
-        Width = QiyuTokens.CanvasWidth;
-        Height = QiyuTokens.CanvasHeight;
+        var placement = PanelBridge.Load(work.X, work.Y, work.Width, work.Height, _dock, 0, _scale);
+        Width = QiyuTokens.CanvasWidth * _scale;
+        Height = QiyuTokens.CanvasHeight * _scale;
         Left = placement.Window.X;
         Top = placement.Window.Y;
     }

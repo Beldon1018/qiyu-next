@@ -13,5 +13,6 @@ WPF build.
 
 ```powershell
 $env:QIYU_DOCK = "bottom"
+$env:QIYU_SCALE = "1.2"
 .\Qiyu.App.exe
 ```

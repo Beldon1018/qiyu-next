@@ -3,6 +3,7 @@ import AppKit
 final class IslandPanel: NSPanel {
     private let islandView: IslandView
     private(set) var dock: QiyuDock
+    private let scale: CGFloat
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
     private var isDragging = false
@@ -14,15 +15,17 @@ final class IslandPanel: NSPanel {
     }()
 
     init() {
+        let scale = QiyuScale.current
         let frame = NSRect(
             x: 0,
             y: 0,
-            width: QiyuTokens.canvasWidth,
-            height: QiyuTokens.canvasHeight
+            width: QiyuTokens.canvasWidth * scale,
+            height: QiyuTokens.canvasHeight * scale
         )
         let initialDock = QiyuDock.fromEnvironment()
         dock = initialDock
-        islandView = IslandView(frame: frame, dock: initialDock)
+        self.scale = scale
+        islandView = IslandView(frame: frame, dock: initialDock, scale: scale)
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -61,7 +64,8 @@ final class IslandPanel: NSPanel {
             workY: screen.frame.maxY - work.maxY,
             workWidth: work.width,
             workHeight: work.height,
-            dock: dock
+            dock: dock,
+            scale: scale
         )
         let target = NSRect(
             x: placement.window.x,
@@ -163,39 +167,46 @@ final class IslandPanel: NSPanel {
     /// Deterministic shell smoke test used by scripts/macos-smoke.sh.
     /// It exercises the same hit-region and drag/snap code paths as the UI.
     func runSmokeTest() -> Bool {
-        guard let screen = activeScreen else { return false }
+        func fail(_ reason: String) -> Bool {
+            print("QIYU_SMOKE_FAIL: \(reason)")
+            return false
+        }
+        guard let screen = activeScreen else { return fail("no active screen") }
         let island = islandView.islandRectInScreen(window: self)
         updateMousePassthrough(at: NSPoint(x: island.midX, y: island.midY))
-        guard !ignoresMouseEvents else { return false }
+        guard !ignoresMouseEvents else { return fail("inside hit region ignored") }
 
-        let outside = NSPoint(x: screen.frame.midX, y: screen.frame.midY)
+        let outside = NSPoint(x: screen.frame.minX + 2, y: screen.frame.minY + 2)
         updateMousePassthrough(at: outside)
-        guard ignoresMouseEvents else { return false }
+        guard ignoresMouseEvents else { return fail("outside hit region captured") }
 
         let work = screen.visibleFrame
         let original = frame.origin
         beginDrag()
         drag(by: NSPoint(x: 90, y: -70))
         endDrag(at: NSPoint(x: work.midX, y: work.midY))
-        guard frame.origin != original else { return false }
+        guard frame.origin != original else { return fail("free drag did not move window") }
 
         beginDrag()
         endDrag(at: NSPoint(x: work.midX, y: work.maxY - 12))
-        guard dock == .top else { return false }
+        guard dock == .top else { return fail("top snap did not select top") }
         let placement = PanelBridge.placement(
             workX: work.minX,
             workY: screen.frame.maxY - work.maxY,
             workWidth: work.width,
             workHeight: work.height,
-            dock: .top
+            dock: .top,
+            scale: scale
         )
         let expectedY = screen.frame.maxY - (placement.window.y + placement.window.height)
         guard abs(frame.minX - placement.window.x) < 1.0,
-              abs(frame.minY - expectedY) < 1.0 else { return false }
+              abs(frame.minY - expectedY) < 1.0 else {
+            return fail("scaled top placement mismatch")
+        }
         suspend()
-        guard !isVisible else { return false }
+        guard !isVisible else { return fail("suspend left panel visible") }
         resume()
-        guard isVisible else { return false }
+        guard isVisible else { return fail("resume left panel hidden") }
         return true
     }
 
@@ -241,6 +252,7 @@ final class IslandPanel: NSPanel {
 
 final class IslandView: NSView {
     private var dock: QiyuDock
+    private let scale: CGFloat
     private var collapsedScene: QiyuScene
     private var expandedScene: QiyuScene
     private var collapsedPlacement: QiyuPanelPlacement
@@ -258,25 +270,28 @@ final class IslandView: NSView {
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
 
-    init(frame: NSRect, dock: QiyuDock) {
+    init(frame: NSRect, dock: QiyuDock, scale: CGFloat) {
         self.dock = dock
+        self.scale = scale
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         expandedScene = SceneBridge.scene(.expanded, dock: dock)
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
-            workWidth: QiyuTokens.canvasWidth,
-            workHeight: QiyuTokens.canvasHeight,
+            workWidth: QiyuTokens.canvasWidth * scale,
+            workHeight: QiyuTokens.canvasHeight * scale,
             dock: dock,
-            mode: .collapsed
+            mode: .collapsed,
+            scale: scale
         )
         expandedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
-            workWidth: QiyuTokens.canvasWidth,
-            workHeight: QiyuTokens.canvasHeight,
+            workWidth: QiyuTokens.canvasWidth * scale,
+            workHeight: QiyuTokens.canvasHeight * scale,
             dock: dock,
-            mode: .expanded
+            mode: .expanded,
+            scale: scale
         )
         super.init(frame: frame)
     }
@@ -396,16 +411,17 @@ final class IslandView: NSView {
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
-            workWidth: QiyuTokens.canvasWidth,
-            workHeight: QiyuTokens.canvasHeight,
+            workWidth: QiyuTokens.canvasWidth * scale,
+            workHeight: QiyuTokens.canvasHeight * scale,
             dock: dock,
-            mode: .collapsed
+            mode: .collapsed,
+            scale: scale
         )
         expandedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
-            workWidth: QiyuTokens.canvasWidth,
-            workHeight: QiyuTokens.canvasHeight,
+            workWidth: QiyuTokens.canvasWidth * scale,
+            workHeight: QiyuTokens.canvasHeight * scale,
             dock: dock,
             mode: .expanded
         )
@@ -443,6 +459,7 @@ final class IslandView: NSView {
         dirtyRect.fill()
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
+        context.scaleBy(x: scale, y: scale)
         context.setShouldAntialias(true)
         if progress < 0.999 {
             draw(scene: collapsedScene, alpha: 1 - progress)

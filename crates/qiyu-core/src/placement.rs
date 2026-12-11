@@ -39,6 +39,18 @@ pub const SNAP_THRESHOLD: f32 = 72.0;
 /// the horizontal HUD orientation and align the island to the left/right edge;
 /// the shared scene translation uses the returned island rectangle.
 pub fn panel_placement(work: Rect, dock: Dock, mode: IslandMode) -> PanelPlacement {
+    panel_placement_scaled(work, dock, mode, 1.0)
+}
+
+/// Places a scaled transparent canvas. The scene remains in logical coordinates;
+/// native renderers apply the same scale transform to their drawing context.
+pub fn panel_placement_scaled(
+    work: Rect,
+    dock: Dock,
+    mode: IslandMode,
+    scale: f32,
+) -> PanelPlacement {
+    let scale = scale.clamp(0.8, 1.4);
     let (width, height) = match (mode, dock) {
         (IslandMode::Collapsed, Dock::Left | Dock::Right) => (COLLAPSED_HEIGHT, COLLAPSED_WIDTH),
         (IslandMode::Collapsed, _) => (COLLAPSED_WIDTH, COLLAPSED_HEIGHT),
@@ -92,10 +104,42 @@ pub fn panel_placement(work: Rect, dock: Dock, mode: IslandMode) -> PanelPlaceme
             ),
         ),
     };
+    let scaled_window = match dock {
+        Dock::Top => Rect::new(
+            work.x + (work.width - CANVAS_WIDTH * scale) / 2.0,
+            work.y,
+            CANVAS_WIDTH * scale,
+            CANVAS_HEIGHT * scale,
+        ),
+        Dock::Bottom => Rect::new(
+            work.x + (work.width - CANVAS_WIDTH * scale) / 2.0,
+            work.y + work.height - CANVAS_HEIGHT * scale,
+            CANVAS_WIDTH * scale,
+            CANVAS_HEIGHT * scale,
+        ),
+        Dock::Left => Rect::new(
+            work.x,
+            work.y + (work.height - CANVAS_HEIGHT * scale) / 2.0,
+            CANVAS_WIDTH * scale,
+            CANVAS_HEIGHT * scale,
+        ),
+        Dock::Right => Rect::new(
+            work.x + work.width - CANVAS_WIDTH * scale,
+            work.y + (work.height - CANVAS_HEIGHT * scale) / 2.0,
+            CANVAS_WIDTH * scale,
+            CANVAS_HEIGHT * scale,
+        ),
+    };
+    let _ = window;
     PanelPlacement {
         dock,
-        window,
-        island,
+        window: scaled_window,
+        island: Rect::new(
+            island.x * scale,
+            island.y * scale,
+            island.width * scale,
+            island.height * scale,
+        ),
     }
 }
 
@@ -196,6 +240,20 @@ mod tests {
             let p = panel_placement(work(), dock, IslandMode::Collapsed);
             assert_eq!(p.island.width, COLLAPSED_HEIGHT);
             assert_eq!(p.island.height, COLLAPSED_WIDTH);
+        }
+    }
+
+    #[test]
+    fn scaled_placement_keeps_centers_and_scales_both_rects() {
+        for scale in [0.8, 1.0, 1.2, 1.4] {
+            for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+                let p = panel_placement_scaled(work(), dock, IslandMode::Expanded, scale);
+                if matches!(dock, Dock::Top | Dock::Bottom) {
+                    assert!((p.window.center_x() - (work().x + work().width / 2.0)).abs() < 0.01);
+                }
+                assert!((p.window.width - CANVAS_WIDTH * scale).abs() < 0.01);
+                assert!((p.island.width - EXPANDED_WIDTH * scale).abs() < 0.01);
+            }
         }
     }
 

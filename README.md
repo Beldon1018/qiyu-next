@@ -92,10 +92,11 @@ Run the deterministic macOS shell smoke test with:
 ./scripts/macos-smoke.sh
 ```
 
-A display can be pinned by zero-based screen index:
+A display can be pinned by zero-based screen index, and the shared canvas can be
+scaled from 80% to 140%:
 
 ```bash
-QIYU_SCREEN=0 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
+QIYU_SCREEN=0 QIYU_SCALE=1.2 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
 ```
 
 The final settings UI will replace these debug switches.

@@ -1,6 +1,14 @@
 import CQiyuFFI
 import Foundation
 
+enum QiyuScale {
+    static var current: CGFloat {
+        let raw = ProcessInfo.processInfo.environment["QIYU_SCALE"]
+            .flatMap(Double.init) ?? 1.0
+        return CGFloat(min(1.4, max(0.8, raw)))
+    }
+}
+
 enum QiyuDock: UInt32, CaseIterable {
     case top = 0
     case bottom = 1
@@ -40,15 +48,17 @@ enum PanelBridge {
         workWidth: Double,
         workHeight: Double,
         dock: QiyuDock = .top,
-        mode: QiyuMode = .collapsed
+        mode: QiyuMode = .collapsed,
+        scale: CGFloat = 1.0
     ) -> QiyuPanelPlacement {
-        guard let raw = qiyu_panel_json(
+        guard let raw = qiyu_panel_scaled_json(
             Float(workX),
             Float(workY),
             Float(workWidth),
             Float(workHeight),
             dock.rawValue,
-            mode.rawValue
+            mode.rawValue,
+            Float(scale)
         ) else {
             fatalError("qiyu_panel_json returned null")
         }

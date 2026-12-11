@@ -36,6 +36,16 @@ internal static class PanelBridge
         float workHeight);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_panel_scaled_json(
+        float workX,
+        float workY,
+        float workWidth,
+        float workHeight,
+        uint dock,
+        uint mode,
+        float scale);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_panel_json(
         float workX,
         float workY,
@@ -50,15 +60,17 @@ internal static class PanelBridge
         double workWidth,
         double workHeight,
         uint dock = 0,
-        uint mode = 0)
+        uint mode = 0,
+        double scale = 1.0)
     {
-        var pointer = qiyu_panel_json(
+        var pointer = qiyu_panel_scaled_json(
             (float)workX,
             (float)workY,
             (float)workWidth,
             (float)workHeight,
             dock,
-            mode);
+            mode,
+            (float)scale);
         if (pointer == IntPtr.Zero)
         {
             throw new InvalidOperationException("qiyu_panel_json returned null");

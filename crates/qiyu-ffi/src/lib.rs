@@ -5,8 +5,8 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 
 use qiyu_core::{
-    clamp_window, nearest_dock, nearest_dock_optional, panel_placement, scene, scene_for_dock,
-    Dock, IslandMode, Rect,
+    clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
+    scene, scene_for_dock, Dock, IslandMode, Rect,
 };
 
 fn dock(value: u32) -> Dock {
@@ -153,6 +153,29 @@ pub extern "C" fn qiyu_clamp_window_json(
     .into_raw()
 }
 
+/// Returns the shared scaled panel placement for a top-left screen work area.
+///
+/// `dock`: 0 top, 1 bottom, 2 left, 3 right. `mode`: 0 collapsed, 1 expanded.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn qiyu_panel_scaled_json(
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+    dock_value: u32,
+    mode_value: u32,
+    scale: f32,
+) -> *mut c_char {
+    let work = Rect::new(work_x, work_y, work_width, work_height);
+    let placement = panel_placement_scaled(work, dock(dock_value), mode(mode_value), scale);
+    CString::new(
+        serde_json::to_string(&placement).expect("scaled placement serialization cannot fail"),
+    )
+    .expect("scaled placement JSON cannot contain NUL")
+    .into_raw()
+}
+
 /// Returns the shared panel placement for a top-left screen work area.
 ///
 /// `dock`: 0 top, 1 bottom, 2 left, 3 right. `mode`: 0 collapsed, 1 expanded.
@@ -234,6 +257,18 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["x"], 0.0);
         assert_eq!(value["y"], 0.0);
+    }
+
+    #[test]
+    fn scaled_panel_json_returns_scaled_geometry() {
+        let json = qiyu_panel_scaled_json(0.0, 0.0, 1920.0, 1080.0, 0, 1, 1.2);
+        assert!(!json.is_null());
+        let raw = unsafe { CString::from_raw(json) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        let window_width = value["window"]["width"].as_f64().unwrap();
+        let island_width = value["island"]["width"].as_f64().unwrap();
+        assert!((window_width - 912.0).abs() < 0.01);
+        assert!((island_width - 864.0).abs() < 0.01);
     }
 
     #[test]

@@ -6,6 +6,7 @@ namespace Qiyu.Next;
 
 public sealed class IslandCanvas : FrameworkElement
 {
+    private readonly double _scale = QiyuScale.Value;
     private uint _dock;
     private QiyuScene _collapsed = null!;
     private QiyuScene _expanded = null!;
@@ -95,6 +96,7 @@ public sealed class IslandCanvas : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
+        drawingContext.PushTransform(new ScaleTransform(_scale, _scale));
         if (_progress < 0.999)
         {
             DrawScene(drawingContext, _collapsed, 1 - _progress);
@@ -103,14 +105,15 @@ public sealed class IslandCanvas : FrameworkElement
         {
             DrawScene(drawingContext, _expanded, _progress);
         }
+        drawingContext.Pop();
     }
 
     private void LoadDock(uint dock)
     {
         _collapsed = SceneBridge.Load(false, dock);
         _expanded = SceneBridge.Load(true, dock);
-        _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, dock, 0);
-        _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, dock, 1);
+        _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
+        _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
     }
 
     private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha)
