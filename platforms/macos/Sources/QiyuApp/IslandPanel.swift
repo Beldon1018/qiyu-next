@@ -225,6 +225,16 @@ final class IslandPanel: NSPanel {
               abs(frame.minY - expectedY) < 1.0 else {
             return fail("scaled top placement mismatch")
         }
+        islandView.setProgressForVisual(0)
+        islandView.setOledOffset(QiyuOffset(x: 0, y: 0))
+        islandView.displayIfNeeded()
+        let idleFrames = islandView.renderedFrames
+        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        guard islandView.renderedFrames == idleFrames else {
+            return fail("static state redrew unexpectedly")
+        }
+        guard !islandView.isAnimating else { return fail("animation timer still active") }
+
         suspend()
         guard !isVisible else { return fail("suspend left panel visible") }
         resume()
@@ -308,6 +318,7 @@ final class IslandView: NSView {
     private var animationStartedAt = Date()
     private var animationStartProgress: CGFloat = 0
     private var trackingArea: NSTrackingArea?
+    private(set) var renderedFrames = 0
     private var oledOffset = QiyuOffset(x: 0, y: 0)
     private var dragStart: NSPoint?
     private var dragLast: NSPoint?
@@ -457,6 +468,8 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    var isAnimating: Bool { animation != nil }
+
     func setProgressForVisual(_ value: CGFloat) {
         animation?.invalidate()
         animation = nil
@@ -533,6 +546,7 @@ final class IslandView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        renderedFrames += 1
         NSColor.clear.setFill()
         dirtyRect.fill()
         guard let context = NSGraphicsContext.current?.cgContext else { return }

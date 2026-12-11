@@ -105,6 +105,12 @@ QIYU_SCREEN=0 QIYU_SCALE=1.2 platforms/macos/.build/QiyuNext.app/Contents/MacOS/
 Theme presets can be selected with `QIYU_THEME=graphite|paper|nord|solar`.
 Set `QIYU_OLED_SHIFT=0` to disable the small OLED burn-in displacement.
 
+The macOS static shell smoke is:
+
+```bash
+./scripts/macos-smoke.sh
+```
+
 The macOS visual fixture and regression commands are:
 
 ```bash

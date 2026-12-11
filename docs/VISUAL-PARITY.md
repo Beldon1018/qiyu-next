@@ -7,6 +7,7 @@
 - Island surfaces use one centered rounded rectangle with equal corner radii and no outer shoulder flare.
 - Surface shadow and rim are semantic Scene properties, not renderer-specific defaults.
 - macOS offscreen golden captures are stored in `tests/visual/golden/` and checked by `scripts/macos-visual-regression.sh`.
+- The macOS shell smoke asserts that a settled collapsed state does not redraw for 0.7 seconds.
 - Native shells receive a selected theme and never hard-code palette values.
 - `crates/qiyu-core` owns island rectangles, element geometry, ordering, panel placement,
   dock translation, drag clamping, and nearest-edge snapping.
