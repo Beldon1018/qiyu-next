@@ -457,6 +457,21 @@ mod tests {
     }
 
     #[test]
+    fn mascot_is_a_separate_shared_scene_layer() {
+        let hud = scene(IslandMode::Expanded);
+        assert!(!hud
+            .elements
+            .iter()
+            .any(|element| element.id.starts_with("mascot-")));
+        let mascot =
+            crate::mascot::mascot_scene(Dock::Top, crate::mascot::MascotExpression::Idle, 0.0);
+        assert!(mascot
+            .elements
+            .iter()
+            .any(|element| element.id == "mascot-head"));
+    }
+
+    #[test]
     fn shared_path_icons_are_closed_and_nonempty() {
         let scene = scene(IslandMode::Expanded);
         let icon = scene.elements.iter().find(|e| e.id == "main-play").unwrap();

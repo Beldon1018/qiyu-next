@@ -9,10 +9,17 @@ extern "C" {
 
 #define QIYU_MODE_COLLAPSED 0u
 #define QIYU_MODE_EXPANDED  1u
+#define QIYU_MASCOT_IDLE    0u
+#define QIYU_MASCOT_HAPPY   1u
+#define QIYU_MASCOT_CURIOUS 2u
+#define QIYU_MASCOT_SLEEPY  3u
+#define QIYU_MASCOT_ALERT   4u
+#define QIYU_MASCOT_FOCUS   5u
 
 uint32_t qiyu_abi_version(void);
 char *qiyu_scene_json(uint32_t mode);
 char *qiyu_scene_for_dock_json(uint32_t mode, uint32_t dock);
+char *qiyu_mascot_scene_json(uint32_t dock, uint32_t expression, double seconds);
 char *qiyu_oled_offset_json(double seconds);
 char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height, uint32_t dock, uint32_t mode);
 char *qiyu_panel_scaled_json(float work_x, float work_y, float work_width, float work_height, uint32_t dock, uint32_t mode, float scale);

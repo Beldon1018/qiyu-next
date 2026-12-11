@@ -22,3 +22,11 @@ canvas scales, and 100/125/150/200% pixel-density captures. Regenerate or compar
 ./scripts/macos-visual-matrix.sh
 ./scripts/macos-visual-matrix-regression.sh
 ```
+
+`mascot/` contains the six deterministic mascot expressions. Regenerate or
+compare them with:
+
+```bash
+./scripts/macos-mascot-matrix.sh
+./scripts/macos-mascot-regression.sh
+```

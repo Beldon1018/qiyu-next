@@ -23,6 +23,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Bundled Inter variable font with shared fallback tokens
 - Shared 24×24 SVG icon source catalog, bundled native icon resources, and vector Path primitive
 - Scene-level shadow/rim semantics for both native renderers
+- Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -104,6 +105,8 @@ QIYU_SCREEN=0 QIYU_SCALE=1.2 platforms/macos/.build/QiyuNext.app/Contents/MacOS/
 
 Theme presets can be selected with `QIYU_THEME=graphite|paper|nord|solar`.
 Set `QIYU_OLED_SHIFT=0` to disable the small OLED burn-in displacement.
+Mascot expressions can be pinned with
+`QIYU_MASCOT=idle|happy|curious|sleepy|alert|focus` for visual testing.
 
 The macOS static shell smoke is:
 
@@ -118,6 +121,8 @@ The macOS visual fixture and regression commands are:
 ./scripts/macos-visual-regression.sh
 ./scripts/macos-visual-matrix.sh
 ./scripts/macos-visual-matrix-regression.sh
+./scripts/macos-mascot-matrix.sh
+./scripts/macos-mascot-regression.sh
 ```
 
 The final settings UI will replace these debug switches.

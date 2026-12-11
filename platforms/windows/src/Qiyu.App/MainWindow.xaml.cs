@@ -86,6 +86,10 @@ public partial class MainWindow : Window
             {
                 _dragging = true;
                 Island.CollapseNow();
+                if (MascotSelection.ExplicitValue is null)
+                {
+                    Island.SetMascotExpression(QiyuMascotExpression.Alert);
+                }
             }
 
             if (_dragging)
@@ -125,6 +129,10 @@ public partial class MainWindow : Window
         _dragging = false;
         _freePlacement = false;
         _dragCursor = MonitorService.CursorPixels();
+        if (MascotSelection.ExplicitValue is null)
+        {
+            Island.SetMascotExpression(QiyuMascotExpression.Happy);
+        }
         Island.CaptureMouse();
     }
 
@@ -160,6 +168,10 @@ public partial class MainWindow : Window
         }
         _dragArmed = false;
         _dragging = false;
+        if (MascotSelection.ExplicitValue is null)
+        {
+            Island.SetMascotExpression(QiyuMascotExpression.Curious);
+        }
     }
 
     private void RefreshOled()

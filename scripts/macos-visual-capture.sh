@@ -8,6 +8,9 @@ if [[ "${QIYU_SKIP_BUILD:-0}" != "1" ]]; then
 fi
 pkill -x QiyuNext 2>/dev/null || true
 mkdir -p "$OUT"
+if [[ -z "${QIYU_MASCOT:-}" ]]; then
+  export QIYU_MASCOT=idle
+fi
 QIYU_VISUAL_DIR="$OUT" platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext >/tmp/qiyu-visual.log 2>&1 &
 pid=$!
 for _ in {1..100}; do

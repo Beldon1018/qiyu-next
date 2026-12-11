@@ -12,6 +12,8 @@ public sealed class IslandCanvas : FrameworkElement
     private uint _dock;
     private QiyuScene _collapsed = null!;
     private QiyuScene _expanded = null!;
+    private QiyuScene _mascot = null!;
+    private QiyuMascotExpression _mascotExpression = MascotSelection.Value;
     private QiyuPanelPlacement _collapsedPlacement = null!;
     private QiyuPanelPlacement _expandedPlacement = null!;
     private double _progress;
@@ -19,6 +21,9 @@ public sealed class IslandCanvas : FrameworkElement
     private DateTime _animationStarted;
     private double _animationStart;
     private System.Windows.Threading.DispatcherTimer? _timer;
+    private System.Windows.Threading.DispatcherTimer? _mascotTimer;
+    private DateTime _mascotEpoch = DateTime.UtcNow;
+    private bool _mascotPaused;
 
     public IslandCanvas()
     {
@@ -68,6 +73,7 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _timer?.Stop();
         _timer = null;
+        StopMascotTimer();
         _target = 0;
         _progress = 0;
         InvalidateVisual();
@@ -82,6 +88,18 @@ public sealed class IslandCanvas : FrameworkElement
         }
 
         _target = target;
+        if (expanded)
+        {
+            if (MascotSelection.ExplicitValue is null)
+            {
+                SetMascotExpression(QiyuMascotExpression.Curious);
+            }
+            StartMascotTimer();
+        }
+        else if (MascotSelection.ExplicitValue is null)
+        {
+            SetMascotExpression(QiyuMascotExpression.Idle);
+        }
         _animationStart = _progress;
         _animationStarted = DateTime.UtcNow;
         _timer?.Stop();
@@ -101,6 +119,10 @@ public sealed class IslandCanvas : FrameworkElement
             {
                 _timer?.Stop();
                 _timer = null;
+                if (_target == 0)
+                {
+                    StopMascotTimer();
+                }
             }
         };
         _timer.Start();
@@ -118,6 +140,7 @@ public sealed class IslandCanvas : FrameworkElement
         if (_progress > 0.001)
         {
             DrawScene(drawingContext, _expanded, _progress, _theme);
+            DrawScene(drawingContext, _mascot, _progress, _theme);
         }
         drawingContext.Pop();
         drawingContext.Pop();
@@ -127,8 +150,66 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _collapsed = SceneBridge.Load(false, dock);
         _expanded = SceneBridge.Load(true, dock);
+        RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
+    }
+
+    internal void SetMascotExpression(QiyuMascotExpression expression)
+    {
+        if (MascotSelection.ExplicitValue is not null) return;
+        if (_mascotExpression == expression) return;
+        _mascotExpression = expression;
+        _mascotEpoch = DateTime.UtcNow;
+        RefreshMascot(0);
+        InvalidateVisual();
+    }
+
+    public void SuspendMascotAnimation()
+    {
+        _mascotPaused = true;
+        StopMascotTimer();
+    }
+
+    public void ResumeMascotAnimation()
+    {
+        _mascotPaused = false;
+        if (_progress > 0.001)
+        {
+            StartMascotTimer();
+        }
+    }
+
+    private void StartMascotTimer()
+    {
+        if (_mascotPaused || _mascotTimer is not null) return;
+        _mascotEpoch = DateTime.UtcNow;
+        _mascotTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1.0 / 60.0)
+        };
+        _mascotTimer.Tick += (_, _) =>
+        {
+            if (_progress <= 0.001)
+            {
+                StopMascotTimer();
+                return;
+            }
+            RefreshMascot((DateTime.UtcNow - _mascotEpoch).TotalSeconds);
+            InvalidateVisual();
+        };
+        _mascotTimer.Start();
+    }
+
+    private void StopMascotTimer()
+    {
+        _mascotTimer?.Stop();
+        _mascotTimer = null;
+    }
+
+    private void RefreshMascot(double seconds)
+    {
+        _mascot = SceneBridge.LoadMascot(_dock, _mascotExpression, seconds);
     }
 
     private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha, QiyuTheme theme)
@@ -188,7 +269,14 @@ public sealed class IslandCanvas : FrameworkElement
                                     false);
                             }
                         }
-                        var pen = element.StrokeWidth > 0 ? new Pen(brush, element.StrokeWidth) : null;
+                        var pen = element.StrokeWidth > 0
+                            ? new Pen(brush, element.StrokeWidth)
+                            {
+                                StartLineCap = PenLineCap.Round,
+                                EndLineCap = PenLineCap.Round,
+                                LineJoin = PenLineJoin.Round
+                            }
+                            : null;
                         dc.DrawGeometry(element.StrokeWidth <= 0 ? brush : null, pen, geometry);
                     }
                     break;

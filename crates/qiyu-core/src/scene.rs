@@ -252,6 +252,15 @@ impl Element {
         self.opacity = opacity.clamp(0.0, 1.0);
         self
     }
+
+    /// Elliptical variants reuse the circle primitive while retaining a
+    /// platform-independent width and height.
+    pub fn with_size(mut self, width: f32, height: f32) -> Self {
+        self.width = width;
+        self.height = height;
+        self.radius = width.min(height) / 2.0;
+        self
+    }
 }
 
 fn is_false(value: &bool) -> bool {

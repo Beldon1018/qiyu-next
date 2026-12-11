@@ -6,7 +6,7 @@ use std::os::raw::c_char;
 
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
-    panel_placement_scaled, scene, scene_for_dock, Dock, IslandMode, Rect,
+    panel_placement_scaled, scene, scene_for_dock, Dock, IslandMode, MascotExpression, Rect,
 };
 
 fn dock(value: u32) -> Dock {
@@ -46,6 +46,15 @@ fn scene_json(mode_value: u32) -> String {
 fn scene_for_dock_json(mode_value: u32, dock_value: u32) -> String {
     serde_json::to_string(&scene_for_dock(mode(mode_value), dock(dock_value)))
         .expect("docked scene serialization cannot fail")
+}
+
+fn mascot_scene_json(dock_value: u32, expression_value: u32, seconds: f64) -> String {
+    serde_json::to_string(&qiyu_core::mascot_scene(
+        dock(dock_value),
+        MascotExpression::from_code(expression_value),
+        seconds,
+    ))
+    .expect("mascot scene serialization cannot fail")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -89,6 +98,20 @@ pub extern "C" fn qiyu_oled_offset_json(seconds: f64) -> *mut c_char {
 pub extern "C" fn qiyu_scene_for_dock_json(mode_value: u32, dock_value: u32) -> *mut c_char {
     CString::new(scene_for_dock_json(mode_value, dock_value))
         .expect("docked scene JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Returns the animated mascot-only scene for a dock and expression.
+///
+/// `expression`: 0 idle, 1 happy, 2 curious, 3 sleepy, 4 alert, 5 focus.
+#[no_mangle]
+pub extern "C" fn qiyu_mascot_scene_json(
+    dock_value: u32,
+    expression_value: u32,
+    seconds: f64,
+) -> *mut c_char {
+    CString::new(mascot_scene_json(dock_value, expression_value, seconds))
+        .expect("mascot scene JSON cannot contain NUL")
         .into_raw()
 }
 
@@ -260,6 +283,18 @@ mod tests {
         let json = scene_for_dock_json(0, 1);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["elements"][0]["y"], 430.0);
+    }
+
+    #[test]
+    fn mascot_scene_json_contains_expression_parts() {
+        let json = mascot_scene_json(0, MascotExpression::Happy.code(), 0.09);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["mode"], "expanded");
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "mascot-head"));
     }
 
     #[test]

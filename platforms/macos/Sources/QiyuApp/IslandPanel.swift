@@ -225,6 +225,15 @@ final class IslandPanel: NSPanel {
               abs(frame.minY - expectedY) < 1.0 else {
             return fail("scaled top placement mismatch")
         }
+        islandView.setProgressForVisual(0.5)
+        let animatingFrames = islandView.renderedFrames
+        islandView.setExpanded(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        guard islandView.renderedFrames - animatingFrames >= 8,
+              islandView.isAnimating else {
+            return fail("mascot animation did not sustain a smooth frame loop")
+        }
+
         islandView.setProgressForVisual(0)
         islandView.setOledOffset(QiyuOffset(x: 0, y: 0))
         islandView.displayIfNeeded()
@@ -261,6 +270,7 @@ final class IslandPanel: NSPanel {
 
     func suspend() {
         stopScreenTracking()
+        islandView.suspendMascotAnimation()
         ignoresMouseEvents = true
         orderOut(nil)
     }
@@ -268,6 +278,7 @@ final class IslandPanel: NSPanel {
     func resume() {
         orderFrontRegardless()
         startScreenTracking()
+        islandView.resumeMascotAnimation()
         position(on: activeScreen ?? preferredScreen())
     }
 
@@ -318,6 +329,13 @@ final class IslandView: NSView {
     private var animation: Timer?
     private var animationStartedAt = Date()
     private var animationStartProgress: CGFloat = 0
+    private var mascotScene: QiyuScene
+    private var mascotExpression: QiyuMascotExpression
+    private let hasMascotOverride: Bool
+    private var mascotAnimation: Timer?
+    private var mascotEpoch = Date()
+    private var mascotPaused = false
+    private var expressionReset: DispatchWorkItem?
     private var trackingArea: NSTrackingArea?
     private(set) var renderedFrames = 0
     private var oledOffset = QiyuOffset(x: 0, y: 0)
@@ -330,11 +348,16 @@ final class IslandView: NSView {
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuTheme) {
+        let mascotOverride = QiyuMascotExpression.environmentOverride
+        let mascotExpression = mascotOverride ?? .idle
         self.dock = dock
         self.theme = theme
         self.scale = scale
+        self.mascotExpression = mascotExpression
+        self.hasMascotOverride = mascotOverride != nil
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         expandedScene = SceneBridge.scene(.expanded, dock: dock)
+        mascotScene = SceneBridge.mascot(dock: dock, expression: mascotExpression, seconds: 0)
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
@@ -384,11 +407,16 @@ final class IslandView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if !isDragging { setExpanded(true) }
+        guard !isDragging else { return }
+        setExpanded(true)
+        showTransientExpression(.curious, duration: 0.8)
     }
 
     override func mouseExited(with event: NSEvent) {
-        if !isDragging { setExpanded(false) }
+        if !isDragging {
+            setExpanded(false)
+            setMascotExpression(.idle)
+        }
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -403,6 +431,7 @@ final class IslandView: NSView {
         dragStart = local
         dragLast = local
         isDragging = false
+        setMascotExpression(.happy)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -410,6 +439,7 @@ final class IslandView: NSView {
         let local = convert(event.locationInWindow, from: nil)
         if !isDragging && hypot(local.x - start.x, local.y - start.y) > 4 {
             isDragging = true
+            setMascotExpression(.alert)
             onDragBegan?()
         }
         guard isDragging else { return }
@@ -419,17 +449,20 @@ final class IslandView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if isDragging {
+        let didDrag = isDragging
+        if didDrag {
             onDragEnded?(NSEvent.mouseLocation)
         }
         dragStart = nil
         dragLast = nil
         isDragging = false
+        showTransientExpression(didDrag ? .curious : .happy, duration: 0.75)
     }
 
     func collapseForDrag() {
         animation?.invalidate()
         animation = nil
+        stopMascotAnimation()
         targetProgress = 0
         progress = 0
         needsDisplay = true
@@ -442,6 +475,9 @@ final class IslandView: NSView {
         targetProgress = target
         animationStartProgress = progress
         animationStartedAt = Date()
+        if expanded {
+            startMascotAnimation()
+        }
         animation?.invalidate()
         let duration = max(QiyuTokens.expandMs, QiyuTokens.collapseMs) / 1000.0
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
@@ -457,6 +493,9 @@ final class IslandView: NSView {
             if t >= 1 {
                 timer.invalidate()
                 self.animation = nil
+                if self.targetProgress == 0 {
+                    self.stopMascotAnimation()
+                }
             }
         }
         animation = timer
@@ -469,11 +508,13 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
-    var isAnimating: Bool { animation != nil }
+    var isAnimating: Bool { animation != nil || mascotAnimation != nil }
 
     func setProgressForVisual(_ value: CGFloat) {
         animation?.invalidate()
         animation = nil
+        stopMascotAnimation()
+        refreshMascot(seconds: 0)
         progress = value
         targetProgress = value
         needsDisplay = true
@@ -511,6 +552,7 @@ final class IslandView: NSView {
         dock = newDock
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         expandedScene = SceneBridge.scene(.expanded, dock: dock)
+        refreshMascot(seconds: 0)
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
@@ -529,6 +571,76 @@ final class IslandView: NSView {
             mode: .expanded
         )
         needsDisplay = true
+    }
+
+    func setMascotExpression(_ expression: QiyuMascotExpression) {
+        expressionReset?.cancel()
+        guard !hasMascotOverride else { return }
+        guard expression != mascotExpression else {
+            return
+        }
+        mascotExpression = expression
+        mascotEpoch = Date()
+        refreshMascot(seconds: 0)
+        needsDisplay = true
+    }
+
+    func suspendMascotAnimation() {
+        mascotPaused = true
+        stopMascotAnimation()
+    }
+
+    func resumeMascotAnimation() {
+        mascotPaused = false
+        if progress > 0.001 {
+            startMascotAnimation()
+        }
+    }
+
+    private func showTransientExpression(
+        _ expression: QiyuMascotExpression,
+        duration: TimeInterval
+    ) {
+        guard !hasMascotOverride else { return }
+        setMascotExpression(expression)
+        let reset = DispatchWorkItem { [weak self] in
+            guard let self, !self.isDragging else { return }
+            self.setMascotExpression(.idle)
+        }
+        expressionReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: reset)
+    }
+
+    private func startMascotAnimation() {
+        guard !mascotPaused, mascotAnimation == nil else { return }
+        mascotEpoch = Date()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            guard self.progress > 0.001 else {
+                self.stopMascotAnimation()
+                return
+            }
+            self.refreshMascot(seconds: Date().timeIntervalSince(self.mascotEpoch))
+            self.needsDisplay = true
+        }
+        mascotAnimation = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopMascotAnimation() {
+        mascotAnimation?.invalidate()
+        mascotAnimation = nil
+    }
+
+    private func refreshMascot(seconds: TimeInterval) {
+        mascotScene = SceneBridge.mascot(
+            dock: dock,
+            expression: mascotExpression,
+            seconds: seconds
+        )
     }
 
     var currentIslandRect: NSRect {
@@ -575,6 +687,7 @@ final class IslandView: NSView {
         }
         if progress > 0.001 {
             draw(scene: expandedScene, alpha: progress)
+            draw(scene: mascotScene, alpha: progress)
         }
         context.restoreGState()
         onVisualUpdate?(currentIslandRect, currentIslandCornerRadius)
@@ -628,6 +741,8 @@ final class IslandView: NSView {
                 }
                 if element.closed == true { path.close() }
                 if element.strokeWidth > 0 {
+                    path.lineCapStyle = .round
+                    path.lineJoinStyle = .round
                     color.setStroke()
                     path.lineWidth = element.strokeWidth
                     path.stroke()

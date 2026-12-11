@@ -16,6 +16,9 @@ internal static class SceneBridge
     private static extern IntPtr qiyu_scene_for_dock_json(uint mode, uint dock);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_mascot_scene_json(uint dock, uint expression, double seconds);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern void qiyu_string_free(IntPtr ptr);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
@@ -26,9 +29,23 @@ internal static class SceneBridge
     public static QiyuScene Load(bool expanded, uint dock = 0)
     {
         var pointer = qiyu_scene_for_dock_json(expanded ? Expanded : Collapsed, dock);
+        return Decode(pointer, "scene");
+    }
+
+    public static QiyuScene LoadMascot(
+        uint dock,
+        QiyuMascotExpression expression,
+        double seconds)
+    {
+        var pointer = qiyu_mascot_scene_json(dock, (uint)expression, seconds);
+        return Decode(pointer, "mascot scene");
+    }
+
+    private static QiyuScene Decode(IntPtr pointer, string label)
+    {
         if (pointer == IntPtr.Zero)
         {
-            throw new InvalidOperationException("qiyu_scene_json returned null");
+            throw new InvalidOperationException($"{label} JSON returned null");
         }
 
         try

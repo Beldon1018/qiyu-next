@@ -15,6 +15,23 @@ enum SceneBridge {
         }
     }
 
+    static func mascot(
+        dock: QiyuDock,
+        expression: QiyuMascotExpression,
+        seconds: TimeInterval
+    ) -> QiyuScene {
+        guard let raw = qiyu_mascot_scene_json(dock.rawValue, expression.rawValue, seconds) else {
+            fatalError("qiyu_mascot_scene_json returned null")
+        }
+        defer { qiyu_string_free(raw) }
+        let json = String(cString: raw)
+        do {
+            return try JSONDecoder().decode(QiyuScene.self, from: Data(json.utf8))
+        } catch {
+            fatalError("invalid mascot scene from Rust: \(error)")
+        }
+    }
+
     static var abiVersion: UInt32 {
         qiyu_abi_version()
     }

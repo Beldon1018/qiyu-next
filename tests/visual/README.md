@@ -10,6 +10,7 @@ Required initial fixtures:
 - `expanded-focus`
 - `notification-banner`
 - `wireless-device`
+- six mascot expressions
 - four built-in themes
 
 Each fixture records the scene hash and the rendered PNG for macOS and Windows.
@@ -20,3 +21,7 @@ fails when the shared scene contract drifts without a reviewed snapshot update.
 
 Rendered PNG comparisons are the next step. They must consume these snapshots
 rather than keeping separate layout definitions per platform.
+
+The macOS mascot expression matrix is stored in `tests/visual/golden/mascot`.
+It is generated and checked by `scripts/macos-mascot-matrix.sh` and
+`scripts/macos-mascot-regression.sh`.
