@@ -69,4 +69,4 @@ jobs:
         with:
           name: qiyu-next-windows
           if-no-files-found: error
-          path: platforms/windows/src/Qiyu.App/bin/Release/net8.0-windows
+          path: platforms/windows/src/Qiyu.App/bin/**
