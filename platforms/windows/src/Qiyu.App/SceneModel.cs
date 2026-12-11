@@ -20,3 +20,5 @@ internal sealed record QiyuElement(
     string? Text,
     double FontSize,
     string Align);
+
+internal sealed record QiyuRect(double X, double Y, double Width, double Height);

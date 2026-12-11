@@ -19,8 +19,9 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         var work = SystemParameters.WorkArea;
-        Left = work.Left + (work.Width - Width) / 2;
-        Top = work.Top;
+        var placement = PanelBridge.Load(work.Left, work.Top, work.Width, work.Height);
+        Left = placement.Window.X;
+        Top = placement.Window.Y;
     }
 
     protected override void OnSourceInitialized(EventArgs e)

@@ -2,7 +2,8 @@ import AppKit
 
 final class IslandPanel: NSPanel {
     private let islandView: IslandView
-    private var trackingArea: NSTrackingArea?
+    private var activeScreen: NSScreen?
+    private var screenTimer: Timer?
 
     init() {
         let frame = NSRect(
@@ -30,39 +31,100 @@ final class IslandPanel: NSPanel {
         acceptsMouseMovedEvents = true
         ignoresMouseEvents = true
         contentView = islandView
-        positionAtTopCenter()
+        let initialScreen = preferredScreen()
+        activeScreen = initialScreen
+        position(on: initialScreen)
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    func positionAtTopCenter() {
-        guard let screen = NSScreen.main else { return }
+    func position(on screen: NSScreen?) {
+        guard let screen else { return }
+        activeScreen = screen
         let work = screen.visibleFrame
+        let placement = PanelBridge.placement(
+            workX: work.minX,
+            workY: screen.frame.maxY - work.maxY,
+            workWidth: work.width,
+            workHeight: work.height
+        )
         let target = NSRect(
-            x: work.midX - frame.width / 2,
-            y: work.maxY - frame.height,
-            width: frame.width,
-            height: frame.height
+            x: placement.window.x,
+            y: screen.frame.maxY - (placement.window.y + placement.window.height),
+            width: placement.window.width,
+            height: placement.window.height
         )
         setFrame(target, display: true)
     }
 
+    func startScreenTracking() {
+        screenTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.updateActiveScreen(at: NSEvent.mouseLocation)
+        }
+        screenTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func stopScreenTracking() {
+        screenTimer?.invalidate()
+        screenTimer = nil
+    }
+
+    func repositionForCurrentScreen() {
+        position(on: preferredScreen())
+    }
+
     func updateMousePassthrough(at screenPoint: NSPoint) {
+        updateActiveScreen(at: screenPoint)
         let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
         ignoresMouseEvents = !inside
     }
 
     func updateHover(at screenPoint: NSPoint) {
         guard !ignoresMouseEvents else { return }
+        updateActiveScreen(at: screenPoint)
         let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
         islandView.setExpanded(inside)
+    }
+
+    private func updateActiveScreen(at screenPoint: NSPoint) {
+        guard let screen = screen(at: screenPoint) else { return }
+        if activeScreen?.frame != screen.frame {
+            position(on: screen)
+        }
+    }
+
+    private func screen(at point: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(point) }
+    }
+
+    private func preferredScreen() -> NSScreen? {
+        screen(at: NSEvent.mouseLocation)
+            ?? NSScreen.screens.first { $0.frame.origin == .zero }
+            ?? NSScreen.main
     }
 }
 
 final class IslandView: NSView {
     private let collapsedScene = SceneBridge.scene(.collapsed)
     private let expandedScene = SceneBridge.scene(.expanded)
+    private let collapsedPlacement = PanelBridge.placement(
+        workX: 0,
+        workY: 0,
+        workWidth: QiyuTokens.canvasWidth,
+        workHeight: QiyuTokens.canvasHeight,
+        mode: .collapsed
+    )
+    private let expandedPlacement = PanelBridge.placement(
+        workX: 0,
+        workY: 0,
+        workWidth: QiyuTokens.canvasWidth,
+        workHeight: QiyuTokens.canvasHeight,
+        mode: .expanded
+    )
     private var progress: CGFloat = 0
     private var targetProgress: CGFloat = 0
     private var animation: Timer?
@@ -134,14 +196,18 @@ final class IslandView: NSView {
 
     var currentIslandRect: NSRect {
         let p = progress
-        let collapsed = NSRect(x: 200, y: 8, width: 360, height: 42)
-        let expanded = NSRect(x: 20, y: 8, width: 720, height: 440)
+        let collapsed = nsRect(collapsedPlacement.island)
+        let expanded = nsRect(expandedPlacement.island)
         return NSRect(
             x: collapsed.origin.x + (expanded.origin.x - collapsed.origin.x) * p,
             y: collapsed.origin.y + (expanded.origin.y - collapsed.origin.y) * p,
             width: collapsed.width + (expanded.width - collapsed.width) * p,
             height: collapsed.height + (expanded.height - collapsed.height) * p
         )
+    }
+
+    private func nsRect(_ rect: QiyuRect) -> NSRect {
+        NSRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
     }
 
     func islandRectInScreen(window: NSWindow) -> NSRect {

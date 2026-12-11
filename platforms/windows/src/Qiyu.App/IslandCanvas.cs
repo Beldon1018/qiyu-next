@@ -8,6 +8,8 @@ public sealed class IslandCanvas : FrameworkElement
 {
     private readonly QiyuScene _collapsed = SceneBridge.Load(false);
     private readonly QiyuScene _expanded = SceneBridge.Load(true);
+    private readonly QiyuPanelPlacement _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, 0, 0);
+    private readonly QiyuPanelPlacement _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth, QiyuTokens.CanvasHeight, 0, 1);
     private double _progress;
     private double _target;
     private DateTime _animationStarted;
@@ -23,8 +25,8 @@ public sealed class IslandCanvas : FrameworkElement
     {
         get
         {
-            var collapsed = new Rect(200, 8, 360, 42);
-            var expanded = new Rect(20, 8, 720, 440);
+            var collapsed = ToRect(_collapsedPlacement.Island);
+            var expanded = ToRect(_expandedPlacement.Island);
             return new Rect(
                 Lerp(collapsed.X, expanded.X, _progress),
                 Lerp(collapsed.Y, expanded.Y, _progress),
@@ -138,6 +140,8 @@ public sealed class IslandCanvas : FrameworkElement
         };
         dc.DrawText(formatted, new Point(element.X, element.Y));
     }
+
+    private static Rect ToRect(QiyuRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 
     private static double Lerp(double a, double b, double t) => a + (b - a) * t;
 }

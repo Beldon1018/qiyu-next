@@ -4,15 +4,40 @@
 use std::ffi::CString;
 use std::os::raw::c_char;
 
-use qiyu_core::{scene, IslandMode};
+use qiyu_core::{panel_placement, scene, Dock, IslandMode, Rect};
 
-fn scene_json(mode: u32) -> String {
-    let mode = if mode == 0 {
+fn dock(value: u32) -> Dock {
+    match value {
+        1 => Dock::Bottom,
+        2 => Dock::Left,
+        3 => Dock::Right,
+        _ => Dock::Top,
+    }
+}
+
+fn mode(value: u32) -> IslandMode {
+    if value == 0 {
         IslandMode::Collapsed
     } else {
         IslandMode::Expanded
-    };
-    serde_json::to_string(&scene(mode)).expect("scene serialization cannot fail")
+    }
+}
+
+fn panel_json(
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+    dock_value: u32,
+    mode_value: u32,
+) -> String {
+    let work = Rect::new(work_x, work_y, work_width, work_height);
+    let placement = panel_placement(work, dock(dock_value), mode(mode_value));
+    serde_json::to_string(&placement).expect("placement serialization cannot fail")
+}
+
+fn scene_json(mode_value: u32) -> String {
+    serde_json::to_string(&scene(mode(mode_value))).expect("scene serialization cannot fail")
 }
 
 /// Returns an owned NUL-terminated JSON string. `mode`: 0 collapsed, 1 expanded.
@@ -21,6 +46,30 @@ pub extern "C" fn qiyu_scene_json(mode: u32) -> *mut c_char {
     CString::new(scene_json(mode))
         .expect("scene JSON cannot contain NUL")
         .into_raw()
+}
+
+/// Returns the shared panel placement for a top-left screen work area.
+///
+/// `dock`: 0 top, 1 bottom, 2 left, 3 right. `mode`: 0 collapsed, 1 expanded.
+#[no_mangle]
+pub extern "C" fn qiyu_panel_json(
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+    dock_value: u32,
+    mode_value: u32,
+) -> *mut c_char {
+    CString::new(panel_json(
+        work_x,
+        work_y,
+        work_width,
+        work_height,
+        dock_value,
+        mode_value,
+    ))
+    .expect("placement JSON cannot contain NUL")
+    .into_raw()
 }
 
 /// Releases a string returned by `qiyu_scene_json`.
@@ -57,5 +106,14 @@ mod tests {
     #[test]
     fn abi_version_is_stable() {
         assert_eq!(qiyu_abi_version(), 1);
+    }
+
+    #[test]
+    fn panel_json_returns_shared_placement() {
+        let json = panel_json(100.0, 40.0, 1600.0, 900.0, 0, 1);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["dock"], "top");
+        assert_eq!(value["window"]["width"], 760.0);
+        assert_eq!(value["island"]["width"], 720.0);
     }
 }

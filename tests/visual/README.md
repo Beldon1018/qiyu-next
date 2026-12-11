@@ -13,5 +13,9 @@ Required initial fixtures:
 - four built-in themes
 
 Each fixture records the scene hash and the rendered PNG for macOS and Windows.
-The first implementation step is to add a deterministic scene export command;
-until then, the Rust scene contract tests are the source of truth.
+The deterministic scene snapshots live in `tests/visual/scenes`. Regenerate them
+with `./scripts/export_scenes.sh`; `cargo test --workspace` fails when the shared
+scene contract drifts without a reviewed snapshot update.
+
+Rendered PNG comparisons are the next step. They must consume these snapshots
+rather than keeping separate layout definitions per platform.

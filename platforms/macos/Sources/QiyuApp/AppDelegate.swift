@@ -4,12 +4,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: IslandPanel?
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var screenObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let panel = IslandPanel()
         self.panel = panel
         panel.orderFrontRegardless()
+        panel.startScreenTracking()
         installPointerMonitors()
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.panel?.repositionForCurrentScreen()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -19,6 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
         }
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+        }
+        panel?.stopScreenTracking()
     }
 
     private func installPointerMonitors() {

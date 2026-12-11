@@ -19,16 +19,19 @@ item means the code exists and has been verified locally or in CI.
 - [x] macOS non-activating floating panel
 - [x] Windows `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW`
 - [x] Windows `WM_NCHITTEST` island-only hit region
-- [ ] macOS per-region click-through adapter
-- [ ] Verify no focus stealing on both platforms
-- [ ] Multi-monitor positioning and display-change handling
-- [ ] Top/bottom/left/right dock geometry
+- [x] macOS pointer-monitor click-through adapter
+- [ ] Automated macOS click-through regression
+- [x] macOS multi-monitor positioning and display-change handling
+- [ ] Windows multi-monitor positioning
+- [x] Shared top/bottom/left/right panel placement geometry
+- [ ] Native side-dock scene rotation and hit testing
 - [ ] Drag and snap behavior
 
 ## 2. Shared scene and visual parity
 
 - [x] Rust produces collapsed and expanded scenes
 - [x] Both shells consume the same scene contract
+- [x] Deterministic JSON scene snapshots
 - [ ] macOS renderer consumes every scene element kind
 - [ ] Windows renderer consumes every scene element kind
 - [ ] Golden screenshots at 1x, 1.25x, 1.5x, and 2x

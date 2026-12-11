@@ -327,6 +327,23 @@ mod tests {
     }
 
     #[test]
+    fn checked_in_scene_snapshots_match_the_contract() {
+        for (mode, expected) in [
+            (
+                IslandMode::Collapsed,
+                include_str!("../../../tests/visual/scenes/collapsed.json"),
+            ),
+            (
+                IslandMode::Expanded,
+                include_str!("../../../tests/visual/scenes/expanded.json"),
+            ),
+        ] {
+            let actual = serde_json::to_string_pretty(&scene(mode)).unwrap() + "\n";
+            assert_eq!(actual, expected, "scene snapshot drifted for {mode:?}");
+        }
+    }
+
+    #[test]
     fn both_scenes_contain_the_island_surface() {
         for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
             let scene = scene(mode);

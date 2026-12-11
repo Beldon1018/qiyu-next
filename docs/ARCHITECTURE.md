@@ -48,6 +48,8 @@ The first ABI version exposes:
 ```c
 uint32_t qiyu_abi_version(void);
 char *qiyu_scene_json(uint32_t mode);
+char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height,
+                      uint32_t dock, uint32_t mode);
 void qiyu_string_free(char *ptr);
 ```
 

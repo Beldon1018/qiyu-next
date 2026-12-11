@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 /// A logical rectangle shared by the layout engine and native scene renderers.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Rect {
     pub x: f32,
     pub y: f32,

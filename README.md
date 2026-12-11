@@ -22,6 +22,9 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Design token source in `design/tokens.json`
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
+- Shared top/bottom/left/right placement geometry
+- macOS multi-display following and display-change handling
+- Deterministic Rust scene snapshots
 - GitHub Actions CI for Rust, Swift, and .NET builds
 
 This is an early foundation, not feature parity yet. See
