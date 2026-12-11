@@ -2,7 +2,8 @@
 
 ## Source of truth
 
-- `design/tokens.json` owns colors, spacing, radii, and motion timing.
+- `design/tokens.json` owns colors, spacing, radii, theme palettes, and motion timing.
+- Native shells receive a selected theme and never hard-code palette values.
 - `crates/qiyu-core` owns island rectangles, element geometry, ordering, panel placement,
   dock translation, drag clamping, and nearest-edge snapping.
 - `tests/visual/scenes` contains reviewed deterministic snapshots for every mode and dock.

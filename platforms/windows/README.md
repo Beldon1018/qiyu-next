@@ -18,3 +18,5 @@ $env:QIYU_SCALE = "1.2"
 ```
 
 `QIYU_OLED_SHIFT=0` disables the deterministic OLED displacement.
+
+`QIYU_THEME=paper|nord|solar` selects a built-in palette without rebuilding.

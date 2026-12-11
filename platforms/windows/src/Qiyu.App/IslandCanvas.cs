@@ -7,6 +7,7 @@ namespace Qiyu.Next;
 public sealed class IslandCanvas : FrameworkElement
 {
     private readonly double _scale = QiyuScale.Value;
+    private QiyuTheme _theme = ThemeSelection.Value;
     private QiyuOffset _oledOffset = new(0, 0);
     private uint _dock;
     private QiyuScene _collapsed = null!;
@@ -112,11 +113,11 @@ public sealed class IslandCanvas : FrameworkElement
         drawingContext.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
         if (_progress < 0.999)
         {
-            DrawScene(drawingContext, _collapsed, 1 - _progress);
+            DrawScene(drawingContext, _collapsed, 1 - _progress, _theme);
         }
         if (_progress > 0.001)
         {
-            DrawScene(drawingContext, _expanded, _progress);
+            DrawScene(drawingContext, _expanded, _progress, _theme);
         }
         drawingContext.Pop();
         drawingContext.Pop();
@@ -130,11 +131,11 @@ public sealed class IslandCanvas : FrameworkElement
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
     }
 
-    private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha)
+    private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha, QiyuTheme theme)
     {
         foreach (var element in scene.Elements)
         {
-            var color = QiyuTokens.RoleColor(element.Role);
+            var color = QiyuTokens.RoleColor(element.Role, theme);
             color.A = (byte)Math.Clamp(element.Opacity * alpha * 255, 0, 255);
             var brush = new SolidColorBrush(color);
             switch (element.Kind)

@@ -31,3 +31,5 @@ This checks the in/out hit region toggling, drag controller, edge snap, and susp
 `0.8–1.4`. `QIYU_KEEP_FULLSCREEN=1` disables automatic hiding in fullscreen apps.
 
 `QIYU_OLED_SHIFT=0` disables the deterministic OLED displacement.
+
+`QIYU_THEME=paper|nord|solar` selects a built-in palette without rebuilding.

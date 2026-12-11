@@ -3,6 +3,7 @@ import AppKit
 final class IslandPanel: NSPanel {
     private let islandView: IslandView
     private(set) var dock: QiyuDock
+    private(set) var theme: QiyuTheme
     private let scale: CGFloat
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
@@ -23,9 +24,11 @@ final class IslandPanel: NSPanel {
             height: QiyuTokens.canvasHeight * scale
         )
         let initialDock = QiyuDock.fromEnvironment()
+        let initialTheme = QiyuTheme.fromEnvironment()
         dock = initialDock
+        theme = initialTheme
         self.scale = scale
-        islandView = IslandView(frame: frame, dock: initialDock, scale: scale)
+        islandView = IslandView(frame: frame, dock: initialDock, scale: scale, theme: initialTheme)
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -266,6 +269,7 @@ final class IslandPanel: NSPanel {
 
 final class IslandView: NSView {
     private var dock: QiyuDock
+    private var theme: QiyuTheme
     private let scale: CGFloat
     private var collapsedScene: QiyuScene
     private var expandedScene: QiyuScene
@@ -285,8 +289,9 @@ final class IslandView: NSView {
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
 
-    init(frame: NSRect, dock: QiyuDock, scale: CGFloat) {
+    init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuTheme) {
         self.dock = dock
+        self.theme = theme
         self.scale = scale
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         expandedScene = SceneBridge.scene(.expanded, dock: dock)
@@ -418,6 +423,12 @@ final class IslandView: NSView {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    func setTheme(_ newTheme: QiyuTheme) {
+        guard newTheme != theme else { return }
+        theme = newTheme
+        needsDisplay = true
+    }
+
     func setOledOffset(_ offset: QiyuOffset) {
         guard offset.x != oledOffset.x || offset.y != oledOffset.y else { return }
         oledOffset = offset
@@ -494,7 +505,7 @@ final class IslandView: NSView {
 
     private func draw(scene: QiyuScene, alpha: CGFloat) {
         for element in scene.elements {
-            let color = QiyuTokens.color(element.role).withAlphaComponent(CGFloat(element.opacity) * alpha)
+            let color = QiyuTokens.color(element.role, theme: theme).withAlphaComponent(CGFloat(element.opacity) * alpha)
             switch element.kind {
             case "rect":
                 let rect = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
