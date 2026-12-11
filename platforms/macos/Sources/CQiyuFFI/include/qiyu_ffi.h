@@ -20,6 +20,8 @@ uint32_t qiyu_abi_version(void);
 char *qiyu_scene_json(uint32_t mode);
 char *qiyu_scene_for_dock_json(uint32_t mode, uint32_t dock);
 char *qiyu_mascot_scene_json(uint32_t dock, uint32_t expression, double seconds);
+float qiyu_motion_value(float start, float target, double elapsed_ms, double duration_ms, uint32_t easing, float spring_stiffness, uint32_t reduce_motion);
+double qiyu_motion_retarget_duration(double base_duration_ms, double minimum_duration_ms, float current, float target);
 char *qiyu_oled_offset_json(double seconds);
 char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height, uint32_t dock, uint32_t mode);
 char *qiyu_panel_scaled_json(float work_x, float work_y, float work_width, float work_height, uint32_t dock, uint32_t mode, float scale);

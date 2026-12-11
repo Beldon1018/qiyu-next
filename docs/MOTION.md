@@ -1,0 +1,66 @@
+# Shared Motion Contract
+
+## Source of truth
+
+`design/tokens.json` owns every motion value:
+
+- hover intent delay
+- expand and collapse durations
+- module-switch duration
+- frame cadence
+- minimum interrupted-transition duration
+- easing identifiers
+- critically damped spring stiffness
+
+The generated Swift and C# token files expose those values. Native shells do not
+implement their own easing equations.
+
+## Curves
+
+`qiyu-core/src/motion.rs` implements the canonical curves:
+
+- `linear`
+- `standard` cubic Bézier `(0.4, 0, 0.2, 1)`
+- `emphasized` cubic Bézier `(0.2, 0, 0, 1)`
+- critically damped spring
+
+The macOS and Windows shells sample `qiyu_motion_value` through the C ABI with
+the current value, target, elapsed time, duration, curve, spring stiffness, and
+reduced-motion flag.
+
+## Hover and interruptions
+
+- Pointing at the collapsed island starts the expand transition only after the
+  shared hover-intent delay.
+- Leaving or clicking cancels a pending hover intent.
+- Reversing an in-flight transition starts from the current rendered value; it
+  never snaps to either endpoint.
+- Interrupted duration is proportional to the remaining distance and never
+  shorter than the shared minimum.
+
+## Reduced motion
+
+The macOS shell reads `NSWorkspace.accessibilityDisplayShouldReduceMotion` and
+updates when accessibility display options change. The Windows shell reads the
+system client-area animation preference and reacts to
+`SystemParameters.StaticPropertyChanged`.
+
+When reduced motion is enabled:
+
+- expand and collapse resolve immediately
+- hover intent resolves immediately
+- mascot blinking, gaze, sway, and breathing stop at a stable pose
+- all timers used only for decorative motion stop
+
+`QIYU_REDUCE_MOTION=0|1` is available for deterministic smoke tests.
+
+## Verification
+
+```bash
+./scripts/macos-smoke.sh
+./scripts/macos-reduced-motion-smoke.sh
+```
+
+The normal smoke checks hover delay, reversal without a jump, sustained frame
+updates, and settled zero-redraw behavior. The reduced-motion smoke checks
+immediate endpoints and confirms that animation timers remain stopped.

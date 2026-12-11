@@ -119,7 +119,11 @@ final class IslandPanel: NSPanel {
         guard !isDragging, !ignoresMouseEvents else { return }
         updateActiveScreen(at: screenPoint)
         let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
-        islandView.setExpanded(inside)
+        islandView.requestExpanded(inside)
+    }
+
+    func refreshMotionPreference() {
+        islandView.refreshMotionPreference()
     }
 
     private func beginDrag() {
@@ -225,13 +229,57 @@ final class IslandPanel: NSPanel {
               abs(frame.minY - expectedY) < 1.0 else {
             return fail("scaled top placement mismatch")
         }
-        islandView.setProgressForVisual(0.5)
-        let animatingFrames = islandView.renderedFrames
-        islandView.setExpanded(true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        guard islandView.renderedFrames - animatingFrames >= 8,
-              islandView.isAnimating else {
-            return fail("mascot animation did not sustain a smooth frame loop")
+        if islandView.isReducedMotion {
+            islandView.setProgressForVisual(0)
+            islandView.setExpanded(true)
+            guard abs(islandView.currentProgress - 1) < 0.0001,
+                  !islandView.isAnimating else {
+                return fail("reduced motion did not resolve expansion immediately")
+            }
+            islandView.setExpanded(false)
+            guard abs(islandView.currentProgress) < 0.0001,
+                  !islandView.isAnimating else {
+                return fail("reduced motion did not resolve collapse immediately")
+            }
+        } else {
+            islandView.setProgressForVisual(0)
+            islandView.requestExpanded(true)
+            guard islandView.currentProgress == 0, !islandView.isAnimating else {
+                return fail("hover intent expanded before the configured delay")
+            }
+            RunLoop.main.run(
+                until: Date().addingTimeInterval(QiyuTokens.hoverIntentMs / 1000.0 + 0.06)
+            )
+            guard islandView.currentProgress > 0.01 else {
+                return fail("hover intent did not begin expansion")
+            }
+
+            islandView.setProgressForVisual(0)
+            islandView.setExpanded(true)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+            let interruptedAt = islandView.currentProgress
+            guard interruptedAt > 0.01, interruptedAt < 0.99 else {
+                return fail("expansion did not reach an interruptible midpoint")
+            }
+            islandView.setExpanded(false)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            guard islandView.currentProgress > 0.001,
+                  islandView.currentProgress < interruptedAt else {
+                return fail(
+                    "reversed transition jumped or failed to move " +
+                    "(\(interruptedAt) -> \(islandView.currentProgress))"
+                )
+            }
+            islandView.setProgressForVisual(0)
+
+            islandView.setProgressForVisual(0.5)
+            let animatingFrames = islandView.renderedFrames
+            islandView.setExpanded(true)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            guard islandView.renderedFrames - animatingFrames >= 8,
+                  islandView.isAnimating else {
+                return fail("mascot animation did not sustain a smooth frame loop")
+            }
         }
 
         islandView.setProgressForVisual(0)
@@ -328,13 +376,14 @@ final class IslandView: NSView {
     private var targetProgress: CGFloat = 0
     private var animation: Timer?
     private var animationStartedAt = Date()
-    private var animationStartProgress: CGFloat = 0
     private var mascotScene: QiyuScene
     private var mascotExpression: QiyuMascotExpression
     private let hasMascotOverride: Bool
     private var mascotAnimation: Timer?
     private var mascotEpoch = Date()
     private var mascotPaused = false
+    private var hoverIntent: Timer?
+    private(set) var reduceMotion: Bool
     private var expressionReset: DispatchWorkItem?
     private var trackingArea: NSTrackingArea?
     private(set) var renderedFrames = 0
@@ -355,6 +404,7 @@ final class IslandView: NSView {
         self.scale = scale
         self.mascotExpression = mascotExpression
         self.hasMascotOverride = mascotOverride != nil
+        reduceMotion = QiyuMotionPreferences.reduceMotion
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         expandedScene = SceneBridge.scene(.expanded, dock: dock)
         mascotScene = SceneBridge.mascot(dock: dock, expression: mascotExpression, seconds: 0)
@@ -408,13 +458,13 @@ final class IslandView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         guard !isDragging else { return }
-        setExpanded(true)
+        requestExpanded(true)
         showTransientExpression(.curious, duration: 0.8)
     }
 
     override func mouseExited(with event: NSEvent) {
         if !isDragging {
-            setExpanded(false)
+            requestExpanded(false)
             setMascotExpression(.idle)
         }
     }
@@ -422,12 +472,14 @@ final class IslandView: NSView {
     override func mouseMoved(with event: NSEvent) {
         guard !isDragging else { return }
         let local = convert(event.locationInWindow, from: nil)
-        setExpanded(currentIslandRect.contains(local))
+        requestExpanded(currentIslandRect.contains(local))
     }
 
     override func mouseDown(with event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
         guard currentIslandRect.contains(local) else { return }
+        cancelHoverIntent()
+        setExpanded(true)
         dragStart = local
         dragLast = local
         isDragging = false
@@ -460,6 +512,7 @@ final class IslandView: NSView {
     }
 
     func collapseForDrag() {
+        cancelHoverIntent()
         animation?.invalidate()
         animation = nil
         stopMascotAnimation()
@@ -470,36 +523,116 @@ final class IslandView: NSView {
 
     func setExpanded(_ expanded: Bool) {
         guard !isDragging else { return }
+        cancelHoverIntent()
         let target: CGFloat = expanded ? 1 : 0
         guard target != targetProgress else { return }
         targetProgress = target
-        animationStartProgress = progress
-        animationStartedAt = Date()
+        let start = progress
+        animation?.invalidate()
+        animation = nil
+
+        if reduceMotion {
+            progress = target
+            if expanded {
+                refreshMascot(seconds: 0)
+            } else {
+                stopMascotAnimation()
+            }
+            needsDisplay = true
+            return
+        }
+
         if expanded {
             startMascotAnimation()
         }
-        animation?.invalidate()
-        let duration = max(QiyuTokens.expandMs, QiyuTokens.collapseMs) / 1000.0
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        let baseDuration = expanded ? QiyuTokens.expandMs : QiyuTokens.collapseMs
+        let duration = MotionBridge.retargetDuration(
+            baseMs: baseDuration,
+            current: start,
+            target: target
+        )
+        let easing = expanded ? QiyuTokens.expandEasing : QiyuTokens.collapseEasing
+        animationStartedAt = Date()
+        let timer = Timer(
+            timeInterval: QiyuTokens.frameIntervalMs / 1000.0,
+            repeats: true
+        ) { [weak self] timer in
             guard let self else {
                 timer.invalidate()
                 return
             }
             let elapsed = Date().timeIntervalSince(self.animationStartedAt)
-            let t = min(1, elapsed / duration)
-            let eased = 1 - pow(1 - t, 3)
-            self.progress = self.animationStartProgress + (self.targetProgress - self.animationStartProgress) * CGFloat(eased)
+            self.progress = MotionBridge.value(
+                start: start,
+                target: target,
+                elapsed: elapsed,
+                duration: duration,
+                easing: easing,
+                reduceMotion: false
+            )
             self.needsDisplay = true
-            if t >= 1 {
+            if elapsed >= duration {
+                self.progress = target
                 timer.invalidate()
                 self.animation = nil
-                if self.targetProgress == 0 {
+                if target == 0 {
                     self.stopMascotAnimation()
                 }
             }
         }
         animation = timer
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func requestExpanded(_ expanded: Bool) {
+        guard !isDragging else { return }
+        guard expanded else {
+            cancelHoverIntent()
+            setExpanded(false)
+            return
+        }
+        if targetProgress == 1 {
+            cancelHoverIntent()
+            return
+        }
+        if progress > 0.001 || reduceMotion {
+            cancelHoverIntent()
+            setExpanded(true)
+            return
+        }
+        guard hoverIntent == nil else { return }
+        let timer = Timer(
+            timeInterval: QiyuTokens.hoverIntentMs / 1000.0,
+            repeats: false
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.hoverIntent = nil
+            self.setExpanded(true)
+        }
+        hoverIntent = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func refreshMotionPreference() {
+        let updated = QiyuMotionPreferences.reduceMotion
+        guard updated != reduceMotion else { return }
+        reduceMotion = updated
+        if updated {
+            cancelHoverIntent()
+            animation?.invalidate()
+            animation = nil
+            progress = targetProgress
+            stopMascotAnimation()
+            refreshMascot(seconds: 0)
+        } else if progress > 0.001 {
+            startMascotAnimation()
+        }
+        needsDisplay = true
+    }
+
+    private func cancelHoverIntent() {
+        hoverIntent?.invalidate()
+        hoverIntent = nil
     }
 
     func setTheme(_ newTheme: QiyuTheme) {
@@ -509,6 +642,8 @@ final class IslandView: NSView {
     }
 
     var isAnimating: Bool { animation != nil || mascotAnimation != nil }
+    var isReducedMotion: Bool { reduceMotion }
+    var currentProgress: CGFloat { progress }
 
     func setProgressForVisual(_ value: CGFloat) {
         animation?.invalidate()
@@ -612,9 +747,12 @@ final class IslandView: NSView {
     }
 
     private func startMascotAnimation() {
-        guard !mascotPaused, mascotAnimation == nil else { return }
+        guard !reduceMotion, !mascotPaused, mascotAnimation == nil else { return }
         mascotEpoch = Date()
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        let timer = Timer(
+            timeInterval: QiyuTokens.frameIntervalMs / 1000.0,
+            repeats: true
+        ) { [weak self] timer in
             guard let self else {
                 timer.invalidate()
                 return

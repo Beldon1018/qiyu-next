@@ -1,7 +1,8 @@
 # Design Source
 
-`tokens.json` is the only source of truth for colors, spacing, radii, and
-motion timing.
+`tokens.json` is the only source of truth for colors, spacing, radii, motion
+durations, frame cadence, easing identifiers, spring stiffness, and interruption
+minimums. Both shells sample the resulting curves through the shared C ABI.
 
 Run:
 

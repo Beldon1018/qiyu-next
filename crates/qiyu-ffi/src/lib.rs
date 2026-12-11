@@ -6,7 +6,8 @@ use std::os::raw::c_char;
 
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
-    panel_placement_scaled, scene, scene_for_dock, Dock, IslandMode, MascotExpression, Rect,
+    panel_placement_scaled, retarget_duration, scene, scene_for_dock, Dock, Easing, IslandMode,
+    MascotExpression, Rect,
 };
 
 fn dock(value: u32) -> Dock {
@@ -187,6 +188,41 @@ pub extern "C" fn qiyu_clamp_window_json(
     .into_raw()
 }
 
+/// Samples a shared easing transition. `easing`: 0 linear, 1 standard,
+/// 2 emphasized, 3 critically damped spring.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn qiyu_motion_value(
+    start: f32,
+    target: f32,
+    elapsed_ms: f64,
+    duration_ms: f64,
+    easing: u32,
+    spring_stiffness: f32,
+    reduce_motion: u32,
+) -> f32 {
+    qiyu_core::motion_value(
+        start,
+        target,
+        elapsed_ms,
+        duration_ms,
+        Easing::from_code(easing),
+        spring_stiffness,
+        reduce_motion != 0,
+    )
+}
+
+/// Returns the remaining duration after an in-flight transition is reversed.
+#[no_mangle]
+pub extern "C" fn qiyu_motion_retarget_duration(
+    base_duration_ms: f64,
+    minimum_duration_ms: f64,
+    current: f32,
+    target: f32,
+) -> f64 {
+    retarget_duration(base_duration_ms, minimum_duration_ms, current, target)
+}
+
 /// Returns the shared scaled panel placement for a top-left screen work area.
 ///
 /// `dock`: 0 top, 1 bottom, 2 left, 3 right. `mode`: 0 collapsed, 1 expanded.
@@ -295,6 +331,19 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["id"] == "mascot-head"));
+    }
+
+    #[test]
+    fn motion_value_uses_shared_endpoints_and_reduced_motion() {
+        assert_eq!(qiyu_motion_value(0.0, 1.0, 0.0, 260.0, 3, 7.0, 0), 0.0);
+        assert_eq!(qiyu_motion_value(0.0, 1.0, 260.0, 260.0, 3, 7.0, 0), 1.0);
+        assert_eq!(qiyu_motion_value(0.2, 1.0, 0.0, 260.0, 3, 7.0, 1), 1.0);
+    }
+
+    #[test]
+    fn motion_retarget_duration_honors_the_shared_minimum() {
+        let duration = qiyu_motion_retarget_duration(260.0, 72.0, 0.99, 1.0);
+        assert!((duration - 72.0).abs() < 0.001);
     }
 
     #[test]

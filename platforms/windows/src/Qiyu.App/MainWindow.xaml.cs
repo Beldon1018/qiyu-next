@@ -22,10 +22,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         _dock = Island.Dock;
         Loaded += OnLoaded;
+        Island.MouseEnter += OnIslandMouseEnter;
         Island.MouseMove += OnIslandMouseMove;
         Island.MouseLeave += OnIslandMouseLeave;
         Island.MouseLeftButtonDown += OnIslandMouseDown;
         Island.MouseLeftButtonUp += OnIslandMouseUp;
+        SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
+        Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(500)
@@ -70,6 +73,10 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(new Action(PlaceOnCurrentMonitor));
         }
+        else if (msg == NativeWindow.WmSettingChange)
+        {
+            Dispatcher.BeginInvoke(new Action(Island.RefreshMotionPreference));
+        }
         return IntPtr.Zero;
     }
 
@@ -111,14 +118,22 @@ public partial class MainWindow : Window
             }
         }
 
-        Island.SetExpanded(Island.ContainsPoint(e.GetPosition(Island)));
+        Island.RequestExpanded(Island.ContainsPoint(e.GetPosition(Island)));
+    }
+
+    private void OnIslandMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (!_dragArmed && !_dragging)
+        {
+            Island.RequestExpanded(true);
+        }
     }
 
     private void OnIslandMouseLeave(object sender, MouseEventArgs e)
     {
         if (!_dragArmed && !_dragging)
         {
-            Island.SetExpanded(false);
+            Island.RequestExpanded(false);
         }
     }
 
@@ -129,6 +144,7 @@ public partial class MainWindow : Window
         _dragging = false;
         _freePlacement = false;
         _dragCursor = MonitorService.CursorPixels();
+        Island.SetExpanded(true);
         if (MascotSelection.ExplicitValue is null)
         {
             Island.SetMascotExpression(QiyuMascotExpression.Happy);
@@ -183,6 +199,24 @@ public partial class MainWindow : Window
         }
         var seconds = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
         Island.SetOledOffset(PanelBridge.OledOffset(seconds));
+    }
+
+    private void OnSystemParametersChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) ||
+            e.PropertyName == nameof(SystemParameters.ClientAreaAnimation))
+        {
+            Island.RefreshMotionPreference();
+        }
+    }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
+        _monitorTimer?.Stop();
+        _monitorTimer = null;
+        _source?.RemoveHook(WndProc);
+        _source = null;
     }
 
     private void RefreshMonitorIfNeeded()

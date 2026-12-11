@@ -24,6 +24,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Shared 24×24 SVG icon source catalog, bundled native icon resources, and vector Path primitive
 - Scene-level shadow/rim semantics for both native renderers
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
+- Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -107,11 +108,14 @@ Theme presets can be selected with `QIYU_THEME=graphite|paper|nord|solar`.
 Set `QIYU_OLED_SHIFT=0` to disable the small OLED burn-in displacement.
 Mascot expressions can be pinned with
 `QIYU_MASCOT=idle|happy|curious|sleepy|alert|focus` for visual testing.
+Reduced motion can be forced with `QIYU_REDUCE_MOTION=0|1`; otherwise the
+macOS accessibility preference and Windows animation preference are used.
 
 The macOS static shell smoke is:
 
 ```bash
 ./scripts/macos-smoke.sh
+./scripts/macos-reduced-motion-smoke.sh
 ```
 
 The macOS visual fixture and regression commands are:
@@ -132,6 +136,8 @@ The final settings UI will replace these debug switches.
 All colors, geometry, spacing, and motion values must come from
 `design/tokens.json`. Native shells must not invent their own island geometry.
 See [`docs/VISUAL-PARITY.md`](docs/VISUAL-PARITY.md).
+The transition and accessibility contract is documented in
+[`docs/MOTION.md`](docs/MOTION.md).
 
 ## License
 

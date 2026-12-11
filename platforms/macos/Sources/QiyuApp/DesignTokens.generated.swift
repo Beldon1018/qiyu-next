@@ -37,10 +37,16 @@ enum QiyuTokens {
     static let spacingMd: CGFloat = 12
     static let spacingLg: CGFloat = 16
     static let spacingXl: CGFloat = 24
-    static let hoverIntentMs: Double = 180
-    static let expandMs: Double = 220
-    static let collapseMs: Double = 180
+    static let hoverIntentMs: Double = 140
+    static let expandMs: Double = 260
+    static let collapseMs: Double = 190
     static let moduleSwitchMs: Double = 160
+    static let frameIntervalMs: Double = 16.6667
+    static let minimumInterruptMs: Double = 72
+    static let springStiffness: Double = 7
+    static let expandEasing: UInt32 = 3
+    static let collapseEasing: UInt32 = 2
+    static let moduleEasing: UInt32 = 1
 
     static func palette(_ theme: QiyuTheme) -> QiyuPalette {
         switch theme {

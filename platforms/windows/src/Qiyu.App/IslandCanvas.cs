@@ -19,11 +19,12 @@ public sealed class IslandCanvas : FrameworkElement
     private double _progress;
     private double _target;
     private DateTime _animationStarted;
-    private double _animationStart;
     private System.Windows.Threading.DispatcherTimer? _timer;
     private System.Windows.Threading.DispatcherTimer? _mascotTimer;
     private DateTime _mascotEpoch = DateTime.UtcNow;
     private bool _mascotPaused;
+    private bool _reduceMotion = MotionPreferences.ReduceMotion;
+    private System.Windows.Threading.DispatcherTimer? _hoverTimer;
 
     public IslandCanvas()
     {
@@ -71,6 +72,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     public void CollapseNow()
     {
+        CancelHoverIntent();
         _timer?.Stop();
         _timer = null;
         StopMascotTimer();
@@ -81,6 +83,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     public void SetExpanded(bool expanded)
     {
+        CancelHoverIntent();
         var target = expanded ? 1.0 : 0.0;
         if (Math.Abs(target - _target) < 0.0001)
         {
@@ -88,35 +91,56 @@ public sealed class IslandCanvas : FrameworkElement
         }
 
         _target = target;
+        _timer?.Stop();
+        _timer = null;
         if (expanded)
         {
             if (MascotSelection.ExplicitValue is null)
             {
                 SetMascotExpression(QiyuMascotExpression.Curious);
             }
-            StartMascotTimer();
         }
         else if (MascotSelection.ExplicitValue is null)
         {
             SetMascotExpression(QiyuMascotExpression.Idle);
         }
-        _animationStart = _progress;
+
+        if (_reduceMotion)
+        {
+            _progress = target;
+            if (expanded)
+            {
+                RefreshMascot(0);
+            }
+            else
+            {
+                StopMascotTimer();
+            }
+            InvalidateVisual();
+            return;
+        }
+
+        var start = _progress;
         _animationStarted = DateTime.UtcNow;
-        _timer?.Stop();
+        var baseDuration = expanded ? QiyuTokens.ExpandMs : QiyuTokens.CollapseMs;
+        var duration = MotionBridge.RetargetDuration(baseDuration, start, target);
+        var easing = expanded ? QiyuTokens.ExpandEasing : QiyuTokens.CollapseEasing;
+        if (expanded)
+        {
+            StartMascotTimer();
+        }
         _timer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(1.0 / 60.0)
+            Interval = TimeSpan.FromMilliseconds(QiyuTokens.FrameIntervalMs)
         };
         _timer.Tick += (_, _) =>
         {
             var elapsed = (DateTime.UtcNow - _animationStarted).TotalMilliseconds;
-            var duration = Math.Max(QiyuTokens.ExpandMs, QiyuTokens.CollapseMs);
-            var t = Math.Min(1, elapsed / duration);
-            var eased = 1 - Math.Pow(1 - t, 3);
-            _progress = _animationStart + (_target - _animationStart) * eased;
+            _progress = MotionBridge.Value(start, target, _animationStarted, duration, easing, false);
             InvalidateVisual();
-            if (t >= 1)
+            if (elapsed >= duration)
             {
+                _progress = target;
                 _timer?.Stop();
                 _timer = null;
                 if (_target == 0)
@@ -126,6 +150,59 @@ public sealed class IslandCanvas : FrameworkElement
             }
         };
         _timer.Start();
+    }
+
+    internal void RequestExpanded(bool expanded)
+    {
+        if (!expanded)
+        {
+            CancelHoverIntent();
+            SetExpanded(false);
+            return;
+        }
+        if (Math.Abs(_target - 1) < 0.0001)
+        {
+            CancelHoverIntent();
+            return;
+        }
+        if (_progress > 0.001 || _reduceMotion)
+        {
+            CancelHoverIntent();
+            SetExpanded(true);
+            return;
+        }
+        if (_hoverTimer is not null) return;
+        _hoverTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(QiyuTokens.HoverIntentMs)
+        };
+        _hoverTimer.Tick += (_, _) =>
+        {
+            CancelHoverIntent();
+            SetExpanded(true);
+        };
+        _hoverTimer.Start();
+    }
+
+    internal void RefreshMotionPreference()
+    {
+        var updated = MotionPreferences.ReduceMotion;
+        if (updated == _reduceMotion) return;
+        _reduceMotion = updated;
+        if (updated)
+        {
+            CancelHoverIntent();
+            _timer?.Stop();
+            _timer = null;
+            _progress = _target;
+            StopMascotTimer();
+            RefreshMascot(0);
+        }
+        else if (_progress > 0.001)
+        {
+            StartMascotTimer();
+        }
+        InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext drawingContext)
@@ -182,11 +259,11 @@ public sealed class IslandCanvas : FrameworkElement
 
     private void StartMascotTimer()
     {
-        if (_mascotPaused || _mascotTimer is not null) return;
+        if (_reduceMotion || _mascotPaused || _mascotTimer is not null) return;
         _mascotEpoch = DateTime.UtcNow;
         _mascotTimer = new System.Windows.Threading.DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(1.0 / 60.0)
+            Interval = TimeSpan.FromMilliseconds(QiyuTokens.FrameIntervalMs)
         };
         _mascotTimer.Tick += (_, _) =>
         {
@@ -205,6 +282,12 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _mascotTimer?.Stop();
         _mascotTimer = null;
+    }
+
+    private void CancelHoverIntent()
+    {
+        _hoverTimer?.Stop();
+        _hoverTimer = null;
     }
 
     private void RefreshMascot(double seconds)

@@ -10,6 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "design" / "tokens.json"
 SWIFT_OUT = ROOT / "platforms" / "macos" / "Sources" / "QiyuApp" / "DesignTokens.generated.swift"
 CS_OUT = ROOT / "platforms" / "windows" / "src" / "Qiyu.App" / "DesignTokens.generated.cs"
+EASING_CODES = {
+    "linear": 0,
+    "standard": 1,
+    "emphasized": 2,
+    "spring": 3,
+}
 
 
 def load() -> dict:
@@ -63,8 +69,19 @@ def swift(tokens: dict) -> str:
     ]
     for name in ["xs", "sm", "md", "lg", "xl"]:
         lines.append(f"    static let spacing{name[:1].upper() + name[1:]}: CGFloat = {tokens['spacing'][name]}")
-    for name in ["hoverIntentMs", "expandMs", "collapseMs", "moduleSwitchMs"]:
+    for name in [
+        "hoverIntentMs",
+        "expandMs",
+        "collapseMs",
+        "moduleSwitchMs",
+        "frameIntervalMs",
+        "minimumInterruptMs",
+        "springStiffness",
+    ]:
         lines.append(f"    static let {name}: Double = {tokens['motion'][name]}")
+    for name in ["expandEasing", "collapseEasing", "moduleEasing"]:
+        code = EASING_CODES[tokens["motion"][name]]
+        lines.append(f"    static let {name}: UInt32 = {code}")
     lines += [
         "",
         "    static func palette(_ theme: QiyuTheme) -> QiyuPalette {",
@@ -128,8 +145,19 @@ def cs(tokens: dict) -> str:
     ]
     for name in ["xs", "sm", "md", "lg", "xl"]:
         lines.append(f"    public const double Spacing{name[:1].upper() + name[1:]} = {tokens['spacing'][name]};")
-    for name in ["hoverIntentMs", "expandMs", "collapseMs", "moduleSwitchMs"]:
+    for name in [
+        "hoverIntentMs",
+        "expandMs",
+        "collapseMs",
+        "moduleSwitchMs",
+        "frameIntervalMs",
+        "minimumInterruptMs",
+        "springStiffness",
+    ]:
         lines.append(f"    public const double {cs_identifier(name)} = {tokens['motion'][name]};")
+    for name in ["expandEasing", "collapseEasing", "moduleEasing"]:
+        code = EASING_CODES[tokens["motion"][name]]
+        lines.append(f"    public const uint {cs_identifier(name)} = {code};")
     lines += ["", "    public static QiyuPalette Palette(QiyuTheme theme) => theme switch {",]
     for name, palette in themes.items():
         args = []

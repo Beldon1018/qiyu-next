@@ -61,10 +61,16 @@ internal static class QiyuTokens {
     public const double SpacingMd = 12;
     public const double SpacingLg = 16;
     public const double SpacingXl = 24;
-    public const double HoverIntentMs = 180;
-    public const double ExpandMs = 220;
-    public const double CollapseMs = 180;
+    public const double HoverIntentMs = 140;
+    public const double ExpandMs = 260;
+    public const double CollapseMs = 190;
     public const double ModuleSwitchMs = 160;
+    public const double FrameIntervalMs = 16.6667;
+    public const double MinimumInterruptMs = 72;
+    public const double SpringStiffness = 7;
+    public const uint ExpandEasing = 3;
+    public const uint CollapseEasing = 2;
+    public const uint ModuleEasing = 1;
 
     public static QiyuPalette Palette(QiyuTheme theme) => theme switch {
         QiyuTheme.Graphite => new QiyuPalette(Color.FromRgb(15, 20, 24), Color.FromRgb(23, 30, 36), Color.FromRgb(44, 55, 64), Color.FromRgb(244, 247, 249), Color.FromRgb(156, 170, 181), Color.FromRgb(240, 179, 91), Color.FromRgb(104, 211, 145), Color.FromRgb(246, 200, 107), Color.FromRgb(240, 125, 125)),

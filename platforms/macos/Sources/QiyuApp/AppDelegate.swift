@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var localMonitor: Any?
     private var screenObserver: NSObjectProtocol?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var accessibilityObserver: NSObjectProtocol?
     private var fullscreenMonitor: FullscreenMonitor?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -48,6 +49,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.panel?.repositionForCurrentScreen()
         }
         let workspaceCenter = NSWorkspace.shared.notificationCenter
+        accessibilityObserver = workspaceCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.panel?.refreshMotionPreference()
+        }
         for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
             workspaceObservers.append(workspaceCenter.addObserver(
                 forName: name,
@@ -77,6 +85,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
+        }
+        if let accessibilityObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(accessibilityObserver)
         }
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
