@@ -35,6 +35,7 @@ Rust returns a scene containing primitive elements:
 - circle
 - line
 - text
+- image reference
 
 Each element carries a semantic role, not a platform color. The native shell
 maps the role through generated design tokens. This gives both platforms the
@@ -49,6 +50,8 @@ The first ABI version exposes:
 uint32_t qiyu_abi_version(void);
 char *qiyu_scene_json(uint32_t mode);
 char *qiyu_scene_for_dock_json(uint32_t mode, uint32_t dock);
+char *qiyu_media_scene_for_dock_json(uint32_t dock, uint32_t locale,
+                                     const char *session_json);
 char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height,
                       uint32_t dock, uint32_t mode);
 uint32_t qiyu_nearest_dock(float work_x, float work_y, float work_width, float work_height,

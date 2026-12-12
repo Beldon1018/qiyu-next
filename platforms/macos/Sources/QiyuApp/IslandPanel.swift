@@ -160,6 +160,34 @@ final class IslandPanel: NSPanel {
         islandView.applyMascotPreference(expression)
     }
 
+    func setMediaArtwork(_ image: NSImage?) {
+        islandView.setMediaArtwork(image)
+    }
+
+    var onMediaToggle: (() -> Void)? {
+        get { islandView.onMediaToggle }
+        set { islandView.onMediaToggle = newValue }
+    }
+
+    var onMediaPrevious: (() -> Void)? {
+        get { islandView.onMediaPrevious }
+        set { islandView.onMediaPrevious = newValue }
+    }
+
+    var onMediaNext: (() -> Void)? {
+        get { islandView.onMediaNext }
+        set { islandView.onMediaNext = newValue }
+    }
+
+    var onMediaSeek: ((Double) -> Void)? {
+        get { islandView.onMediaSeek }
+        set { islandView.onMediaSeek = newValue }
+    }
+
+    func applyMediaSession(_ session: QiyuMediaSession?) {
+        islandView.applyMediaSession(session)
+    }
+
     private func engageKeyboardFocus() {
         keyboardFocused = true
         islandView.setKeyboardFocusMode(true)
@@ -531,6 +559,10 @@ final class IslandView: NSView {
     private var hoverIntent: Timer?
     private(set) var reduceMotion: Bool
     private var expressionReset: DispatchWorkItem?
+    private var mediaArtwork: NSImage?
+    private var mediaSession: QiyuMediaSession?
+    private var mediaSeekPreviewMs: Double?
+    private var isSeekingMedia = false
     private var frameProbeTimestamps: [TimeInterval] = []
     private var frameProbeRenderMs: [Double] = []
     private var frameProbeActive = false
@@ -546,6 +578,10 @@ final class IslandView: NSView {
     var onRequestThemeEditor: (() -> Void)?
     var onEngageKeyboardFocus: (() -> Void)?
     var onExitKeyboardFocus: (() -> Void)?
+    var onMediaToggle: (() -> Void)?
+    var onMediaPrevious: (() -> Void)?
+    var onMediaNext: (() -> Void)?
+    var onMediaSeek: ((Double) -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
@@ -717,6 +753,11 @@ final class IslandView: NSView {
         onEngageKeyboardFocus?()
         cancelHoverIntent()
         setExpanded(true)
+        if let position = mediaSeekPosition(at: local) {
+            isSeekingMedia = true
+            updateMediaSeekPreview(position)
+            return
+        }
         dragStart = local
         dragLast = local
         isDragging = false
@@ -724,6 +765,13 @@ final class IslandView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if isSeekingMedia {
+            let local = convert(event.locationInWindow, from: nil)
+            if let position = mediaSeekPosition(at: local, requiresHit: false) {
+                updateMediaSeekPreview(position)
+            }
+            return
+        }
         guard let start = dragStart, let last = dragLast else { return }
         let local = convert(event.locationInWindow, from: nil)
         if !isDragging && hypot(local.x - start.x, local.y - start.y) > 4 {
@@ -739,6 +787,18 @@ final class IslandView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if isSeekingMedia {
+            let position = mediaSeekPreviewMs
+            isSeekingMedia = false
+            mediaSeekPreviewMs = nil
+            if let position {
+                onMediaSeek?(position)
+            }
+            expandedScene = sceneForModule(.music)
+            needsDisplay = true
+            showTransientExpression(.happy, duration: 0.75)
+            return
+        }
         let didDrag = isDragging
         if didDrag {
             onDragEnded?(NSEvent.mouseLocation)
@@ -747,6 +807,9 @@ final class IslandView: NSView {
         dragLast = nil
         isDragging = false
         showTransientExpression(didDrag ? .curious : .happy, duration: 0.75)
+        if !didDrag {
+            handleNonDragClick(at: convert(event.locationInWindow, from: nil))
+        }
     }
 
     override func keyDown(with event: NSEvent) {
@@ -771,12 +834,7 @@ final class IslandView: NSView {
         guard newModule != module else { return }
         let outgoing = expandedScene
         module = newModule
-        let incoming = SceneBridge.scene(
-            .expanded,
-            dock: dock,
-            module: module,
-            primaryActive: primaryState[module] ?? false
-        )
+        let incoming = sceneForModule(module)
         if animated, !reduceMotion, progress > 0.9 {
             outgoingModuleScene = outgoing
             expandedScene = incoming
@@ -796,15 +854,14 @@ final class IslandView: NSView {
     }
 
     func togglePrimaryAction() {
+        if module == .music, mediaSession != nil {
+            onMediaToggle?()
+            return
+        }
         let updated = !(primaryState[module] ?? false)
         primaryState[module] = updated
         let outgoing = expandedScene
-        expandedScene = SceneBridge.scene(
-            .expanded,
-            dock: dock,
-            module: module,
-            primaryActive: updated
-        )
+        expandedScene = sceneForModule(module)
         if !reduceMotion, progress > 0.9 {
             outgoingModuleScene = outgoing
             moduleProgress = 0
@@ -836,6 +893,12 @@ final class IslandView: NSView {
             return true
         case 20:
             selectModule(.tasks)
+            return true
+        case 123:
+            onMediaPrevious?()
+            return true
+        case 124:
+            onMediaNext?()
             return true
         default:
             return false
@@ -982,7 +1045,132 @@ final class IslandView: NSView {
     var isModuleAnimating: Bool { moduleAnimation != nil }
 
     func primaryActive(for module: QiyuModule) -> Bool {
-        primaryState[module] ?? false
+        if module == .music, let mediaSession {
+            return mediaSession.state == "playing"
+        }
+        return primaryState[module] ?? false
+    }
+
+    func applyMediaSession(_ session: QiyuMediaSession?) {
+        let previous = mediaSession
+        mediaSession = session
+        guard module == .music else { return }
+        if isSeekingMedia {
+            return
+        }
+        let outgoing = expandedScene
+        let incoming = sceneForModule(.music)
+        let metadataChanged = previous?.id != session?.id ||
+            previous?.title != session?.title ||
+            previous?.artist != session?.artist
+        if metadataChanged, !reduceMotion, progress > 0.9 {
+            outgoingModuleScene = outgoing
+            expandedScene = incoming
+            moduleProgress = 0
+            startModuleAnimation()
+        } else {
+            expandedScene = incoming
+        }
+        needsDisplay = true
+    }
+
+    private func sceneForModule(_ module: QiyuModule) -> QiyuScene {
+        if module == .music, let mediaSession,
+           let json = displayedMediaSession(mediaSession).jsonString,
+           let scene = SceneBridge.mediaScene(dock: dock, sessionJSON: json) {
+            return scene
+        }
+        return SceneBridge.scene(
+            .expanded,
+            dock: dock,
+            module: module,
+            primaryActive: primaryState[module] ?? false
+        )
+    }
+
+    private func displayedMediaSession(_ session: QiyuMediaSession) -> QiyuMediaSession {
+        guard let mediaSeekPreviewMs else { return session }
+        return session.replacingPosition(milliseconds: mediaSeekPreviewMs)
+    }
+
+    private func mediaSeekPosition(
+        at point: NSPoint,
+        requiresHit: Bool = true
+    ) -> Double? {
+        guard module == .music,
+              let session = mediaSession,
+              session.durationMs > 0,
+              let track = expandedScene.elements.first(where: {
+                  $0.id == "media-progress-track"
+              }) else {
+            return nil
+        }
+        let sceneX = point.x / scale - oledOffset.x
+        let sceneY = point.y / scale - oledOffset.y
+        if requiresHit {
+            let hit = NSRect(
+                x: CGFloat(track.x) - 8,
+                y: CGFloat(track.y) - 10,
+                width: CGFloat(track.width) + 16,
+                height: max(24, CGFloat(track.height) + 20)
+            )
+            guard hit.contains(NSPoint(x: sceneX, y: sceneY)) else { return nil }
+        }
+        let ratio = min(
+            1,
+            max(0, (sceneX - CGFloat(track.x)) / max(1, CGFloat(track.width)))
+        )
+        return Double(ratio) * session.durationMs
+    }
+
+    private func updateMediaSeekPreview(_ position: Double) {
+        mediaSeekPreviewMs = position
+        expandedScene = sceneForModule(.music)
+        needsDisplay = true
+    }
+
+    private func handleNonDragClick(at point: NSPoint) {
+        for module in QiyuModule.allCases {
+            let id = switch module {
+            case .music: "music"
+            case .focus: "focus"
+            case .tasks: "tasks"
+            }
+            if elementContains(id: id, point: point, minimumSize: 24) {
+                selectModule(module)
+                return
+            }
+        }
+        guard module == .music, mediaSession != nil else { return }
+        if elementContains(id: "media-toggle", point: point, minimumSize: 34) ||
+            elementContains(id: "media-toggle-right", point: point, minimumSize: 34) {
+            onMediaToggle?()
+        } else if elementContains(id: "media-previous", point: point, minimumSize: 28) {
+            onMediaPrevious?()
+        } else if elementContains(id: "media-next", point: point, minimumSize: 28) {
+            onMediaNext?()
+        }
+    }
+
+    private func elementContains(
+        id: String,
+        point: NSPoint,
+        minimumSize: CGFloat
+    ) -> Bool {
+        guard let element = expandedScene.elements.first(where: { element in
+            element.id == id || (id == "media-toggle" && element.id == "media-toggle")
+        }) else { return false }
+        let sceneX = point.x / scale - oledOffset.x
+        let sceneY = point.y / scale - oledOffset.y
+        let width = max(minimumSize, CGFloat(element.width))
+        let height = max(minimumSize, CGFloat(element.height))
+        let rect = NSRect(
+            x: CGFloat(element.x) - (width - CGFloat(element.width)) / 2,
+            y: CGFloat(element.y) - (height - CGFloat(element.height)) / 2,
+            width: width,
+            height: height
+        )
+        return rect.contains(NSPoint(x: sceneX, y: sceneY))
     }
 
     func beginFrameProbe() {
@@ -1051,12 +1239,7 @@ final class IslandView: NSView {
         stopModuleAnimation()
         outgoingModuleScene = nil
         moduleProgress = 1
-        expandedScene = SceneBridge.scene(
-            .expanded,
-            dock: dock,
-            module: module,
-            primaryActive: primaryState[module] ?? false
-        )
+        expandedScene = sceneForModule(module)
         refreshMascot(seconds: 0)
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
@@ -1097,6 +1280,12 @@ final class IslandView: NSView {
         mascotExpression = expression ?? .idle
         mascotEpoch = Date()
         refreshMascot(seconds: 0)
+        needsDisplay = true
+    }
+
+    func setMediaArtwork(_ image: NSImage?) {
+        guard image !== mediaArtwork else { return }
+        mediaArtwork = image
         needsDisplay = true
     }
 
@@ -1332,6 +1521,29 @@ final class IslandView: NSView {
                     color.setFill()
                     path.fill()
                 }
+            case "image":
+                guard let image = mediaArtwork else { continue }
+                let rect = NSRect(
+                    x: element.x,
+                    y: element.y,
+                    width: element.width,
+                    height: element.height
+                )
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(
+                    roundedRect: rect,
+                    xRadius: element.radius,
+                    yRadius: element.radius
+                ).addClip()
+                image.draw(
+                    in: rect,
+                    from: .zero,
+                    operation: .sourceOver,
+                    fraction: CGFloat(element.opacity) * alpha,
+                    respectFlipped: true,
+                    hints: nil
+                )
+                NSGraphicsContext.restoreGraphicsState()
             case "text":
                 guard let text = element.text else { continue }
                 let paragraph = NSMutableParagraphStyle()

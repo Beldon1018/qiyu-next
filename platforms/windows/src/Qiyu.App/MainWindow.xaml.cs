@@ -14,6 +14,7 @@ public partial class MainWindow : Window
     private uint _dock = DockSelection.Value;
     private bool _dragArmed;
     private bool _dragging;
+    private bool _mediaSeeking;
     private bool _freePlacement;
     private (int X, int Y) _dragCursor;
     private QiyuActiveTheme _activeTheme = ThemeStore.Current;
@@ -22,6 +23,7 @@ public partial class MainWindow : Window
     private OnboardingWindow? _onboardingWindow;
     private AboutWindow? _aboutWindow;
     private TrayController? _tray;
+    private WindowsMediaSessionManager? _mediaManager;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -40,6 +42,17 @@ public partial class MainWindow : Window
         Island.MouseRightButtonUp += OnIslandRightClick;
         PreviewKeyDown += OnPreviewKeyDown;
         Deactivated += OnDeactivated;
+        _mediaManager = new WindowsMediaSessionManager();
+        _mediaManager.Changed += (session, artwork) =>
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                Island.ApplyMediaSession(session);
+                Island.SetMediaArtwork(artwork);
+            }));
+        };
+        Island.MediaCommandRequested += command => _ = _mediaManager.SendAsync(command);
+        _mediaManager.Start();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -107,6 +120,11 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseMove(object sender, MouseEventArgs e)
     {
+        if (_mediaSeeking)
+        {
+            Island.UpdateMediaSeek(e.GetPosition(Island));
+            return;
+        }
         if (_dragArmed)
         {
             var cursor = MonitorService.CursorPixels();
@@ -157,7 +175,7 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseLeave(object sender, MouseEventArgs e)
     {
-        if (!_dragArmed && !_dragging)
+        if (!_dragArmed && !_dragging && !_mediaSeeking)
         {
             Island.RequestExpanded(false);
         }
@@ -166,12 +184,20 @@ public partial class MainWindow : Window
     private void OnIslandMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!Island.ContainsPoint(e.GetPosition(Island))) return;
+        EngageKeyboardFocus();
+        Island.SetExpanded(true);
+        if (Island.TryBeginMediaSeek(e.GetPosition(Island)))
+        {
+            _mediaSeeking = true;
+            _dragArmed = false;
+            _dragging = false;
+            Island.CaptureMouse();
+            return;
+        }
         _dragArmed = true;
         _dragging = false;
         _freePlacement = false;
         _dragCursor = MonitorService.CursorPixels();
-        EngageKeyboardFocus();
-        Island.SetExpanded(true);
         if (!Island.MascotPinned)
         {
             Island.SetMascotExpression(QiyuMascotExpression.Happy);
@@ -225,6 +251,12 @@ public partial class MainWindow : Window
             case Key.Tab:
                 Island.CycleModule((Keyboard.Modifiers & ModifierKeys.Shift) == 0);
                 break;
+            case Key.Left:
+                _ = _mediaManager?.SendAsync(QiyuMediaCommand.Previous);
+                break;
+            case Key.Right:
+                _ = _mediaManager?.SendAsync(QiyuMediaCommand.Next);
+                break;
             case Key.D1:
             case Key.NumPad1:
                 Island.SelectModule(QiyuModule.Music);
@@ -251,6 +283,23 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (_mediaSeeking)
+        {
+            Island.ReleaseMouseCapture();
+            _mediaSeeking = false;
+            var position = Island.CommitMediaSeek();
+            if (position is double milliseconds)
+            {
+                _ = _mediaManager?.SendAsync(QiyuMediaCommand.Seek, milliseconds);
+            }
+            if (!Island.MascotPinned)
+            {
+                Island.SetMascotExpression(QiyuMascotExpression.Happy);
+            }
+            _dragArmed = false;
+            _dragging = false;
+            return;
+        }
         if (!_dragArmed) return;
         Island.ReleaseMouseCapture();
         if (_dragging)
@@ -285,6 +334,10 @@ public partial class MainWindow : Window
                 // No nearest dock means free placement: keep the dropped window position.
                 _freePlacement = true;
             }
+        }
+        else
+        {
+            Island.HandleNonDragClick(e.GetPosition(Island));
         }
         _dragArmed = false;
         _dragging = false;
@@ -478,6 +531,8 @@ public partial class MainWindow : Window
         _aboutWindow = null;
         _tray?.Dispose();
         _tray = null;
+        _mediaManager?.Dispose();
+        _mediaManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

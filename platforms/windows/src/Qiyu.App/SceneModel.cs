@@ -22,7 +22,8 @@ internal sealed record QiyuElement(
     string Align,
     List<double[]>? Points = null,
     bool Closed = false,
-    bool Shadow = false);
+    bool Shadow = false,
+    string? ImageRef = null);
 
 internal sealed record QiyuRect(double X, double Y, double Width, double Height);
 

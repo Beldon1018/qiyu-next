@@ -177,6 +177,35 @@ pub extern "C" fn qiyu_scene_for_dock_module_localized_json(
     .into_raw()
 }
 
+/// Returns a dynamic Music scene for the supplied MediaSession JSON.
+///
+/// # Safety
+///
+/// `session_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_media_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    session_json: *const c_char,
+) -> *mut c_char {
+    if session_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(session_json) = std::ffi::CStr::from_ptr(session_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::media_scene_for_dock_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        session_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(serde_json::to_string(&scene).expect("media scene serialization cannot fail"))
+        .expect("media scene JSON cannot contain NUL")
+        .into_raw()
+}
+
 /// Returns the animated mascot-only scene for a dock and expression.
 ///
 /// `expression`: 0 idle, 1 happy, 2 curious, 3 sleepy, 4 alert, 5 focus.
@@ -493,6 +522,30 @@ mod tests {
             unsafe { qiyu_version_compare(right.as_ptr(), left.as_ptr()) },
             1
         );
+    }
+
+    #[test]
+    fn media_scene_json_uses_dynamic_metadata() {
+        let session = CString::new(
+            "{\"id\":\"system\",\"source\":\"Spotify\",\"title\":\"Track\",\"artist\":\"Artist\",\"durationMs\":1000,\"positionMs\":500,\"state\":\"playing\",\"canPrevious\":true,\"canNext\":true}",
+        )
+        .unwrap();
+        let output = unsafe { qiyu_media_scene_for_dock_json(0, 0, session.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["text"] == "Track"));
+    }
+
+    #[test]
+    fn media_scene_json_rejects_invalid_session_json() {
+        let invalid = CString::new("{not-json}").unwrap();
+        let output = unsafe { qiyu_media_scene_for_dock_json(0, 0, invalid.as_ptr()) };
+        assert!(output.is_null());
     }
 
     #[test]

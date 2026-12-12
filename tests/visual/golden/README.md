@@ -38,5 +38,13 @@ compare them with:
 ./scripts/macos-module-regression.sh
 ```
 
+`media/` contains the dynamic now-playing scene with deterministic metadata and
+album art:
+
+```bash
+./scripts/macos-media-fixture.sh
+./scripts/macos-media-regression.sh
+```
+
 `localization/zh-cn` contains the Chinese island plus structural onboarding,
 settings, theme-editor, and About captures.

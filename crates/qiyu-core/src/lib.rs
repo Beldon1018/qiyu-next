@@ -6,6 +6,7 @@
 pub mod layout;
 pub mod localization;
 pub mod mascot;
+pub mod media;
 pub mod motion;
 pub mod oled;
 pub mod placement;
@@ -19,6 +20,10 @@ pub use layout::{
 };
 pub use localization::{text as localized_text, Locale};
 pub use mascot::{mascot_pose_at, mascot_scene, MascotExpression, MascotPose};
+pub use media::{
+    media_scene_for_dock, media_scene_for_dock_json, scene_control_frame, MediaCommand,
+    MediaSession, PlaybackState,
+};
 pub use motion::{retarget_duration, sample as sample_easing, value as motion_value, Easing};
 pub use oled::{offset as oled_offset, OledOffset};
 pub use placement::{

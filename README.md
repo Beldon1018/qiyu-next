@@ -24,6 +24,8 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Shared 24×24 SVG icon source catalog, bundled native icon resources, and vector Path primitive
 - Scene-level shadow/rim semantics for both native renderers
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
+- Shared now-playing media contract with artwork, title, artist, timeline, playback state, and transport controls
+- macOS MediaRemote/Accessibility media adapters and Windows SMTC media adapter
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
@@ -140,6 +142,8 @@ The macOS static shell smoke is:
 ./scripts/macos-localization-capture.sh
 ./scripts/macos-localization-regression.sh
 ./scripts/macos-about-capture.sh
+./scripts/macos-media-fixture.sh
+./scripts/macos-media-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -176,6 +180,8 @@ See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
 [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.
 Support, update-feed, diagnostics, and restart behavior is documented in
 [`docs/SUPPORT.md`](docs/SUPPORT.md).
+Media adapters, artwork privacy, permissions, and platform limitations are
+documented in [`docs/MEDIA.md`](docs/MEDIA.md).
 
 ## License
 

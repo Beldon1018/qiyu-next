@@ -24,6 +24,7 @@ struct QiyuElement: Decodable {
     let points: [[Double]]?
     let closed: Bool?
     let shadow: Bool?
+    let imageRef: String?
 }
 
 enum QiyuMode: UInt32 {

@@ -33,6 +33,13 @@ gated by `scripts/macos-frame-baseline.sh`.
 Music, Focus, and Tasks pages are stored in `tests/visual/golden/modules` and
 checked by `scripts/macos-module-regression.sh`.
 
+The media fixture uses deterministic metadata and local album art:
+
+```bash
+./scripts/macos-media-fixture.sh
+./scripts/macos-media-regression.sh
+```
+
 The general settings window has a structural capture smoke:
 
 ```bash

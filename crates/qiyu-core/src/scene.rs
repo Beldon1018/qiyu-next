@@ -86,6 +86,7 @@ pub enum ElementKind {
     Circle,
     Line,
     Path,
+    Image,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,6 +127,8 @@ pub struct Element {
     pub closed: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub shadow: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_ref: Option<String>,
 }
 
 fn one() -> f32 {
@@ -159,6 +162,7 @@ impl Element {
             points: Vec::new(),
             closed: false,
             shadow: false,
+            image_ref: None,
         }
     }
 
@@ -191,6 +195,7 @@ impl Element {
             points: Vec::new(),
             closed: false,
             shadow: false,
+            image_ref: None,
         }
     }
 
@@ -220,6 +225,7 @@ impl Element {
             points: Vec::new(),
             closed: false,
             shadow: false,
+            image_ref: None,
         }
     }
 
@@ -241,6 +247,7 @@ impl Element {
             points: Vec::new(),
             closed: false,
             shadow: false,
+            image_ref: None,
         }
     }
 
@@ -270,7 +277,23 @@ impl Element {
             points,
             closed,
             shadow: false,
+            image_ref: None,
         }
+    }
+
+    pub fn image(
+        id: &str,
+        image_ref: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        radius: f32,
+    ) -> Self {
+        let mut element = Self::rect(id, "rim", x, y, width, height, radius);
+        element.kind = ElementKind::Image;
+        element.image_ref = Some(image_ref.into());
+        element
     }
 
     pub fn with_shadow(mut self) -> Self {

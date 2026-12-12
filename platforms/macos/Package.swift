@@ -13,9 +13,15 @@ let package = Package(
             path: "Sources/CQiyuFFI",
             publicHeadersPath: "include"
         ),
+        .target(
+            name: "CMediaRemote",
+            path: "Sources/CMediaRemote",
+            publicHeadersPath: "include",
+            linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("AppKit")]
+        ),
         .executableTarget(
             name: "QiyuApp",
-            dependencies: ["CQiyuFFI"],
+            dependencies: ["CQiyuFFI", "CMediaRemote"],
             path: "Sources/QiyuApp",
             resources: [.process("Resources")],
             linkerSettings: [

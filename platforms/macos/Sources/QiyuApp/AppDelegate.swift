@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindow?
     private var onboardingWindow: OnboardingWindow?
     private var aboutWindow: AboutWindow?
+    private var mediaManager: MediaSessionManager?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
     private var fullscreenActive = false
@@ -21,13 +22,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QiyuFonts.register()
         let panel = IslandPanel()
         self.panel = panel
+        let headless = ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" ||
+            ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] != nil
         panel.onRequestThemeEditor = { [weak self] in
             self?.openThemeEditor()
         }
         panel.onDockChanged = { dock in QiyuSettingsStore.dock = dock }
+        let media = MediaSessionManager()
+        media.onChange = { [weak panel] session, artwork in
+            panel?.applyMediaSession(session)
+            panel?.setMediaArtwork(artwork)
+        }
+        panel.onMediaToggle = { media.send(.toggle) }
+        panel.onMediaPrevious = { media.send(.previous) }
+        panel.onMediaNext = { media.send(.next) }
+        panel.onMediaSeek = { media.send(.seek(milliseconds: $0)) }
+        if !headless {
+            media.start()
+        }
+        mediaManager = media
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
+            panel.applyMediaSession(session)
+            if let artworkPath = ProcessInfo.processInfo.environment["QIYU_MEDIA_ARTWORK_FILE"] {
+                panel.setMediaArtwork(NSImage(contentsOfFile: artworkPath))
+            }
+        }
         reconcileIslandVisibility()
-        let headless = ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" ||
-            ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] != nil
         if !headless {
             statusBar = StatusBarController(
                 onToggleVisibility: { [weak self] in self?.toggleIslandVisibility() },
@@ -149,6 +171,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panel?.stopScreenTracking()
         fullscreenMonitor?.stop()
+        mediaManager?.stop()
+        mediaManager = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
