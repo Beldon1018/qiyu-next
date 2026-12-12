@@ -392,7 +392,7 @@ fn expanded() -> Scene {
             r.y + 432.0,
             500.0,
             16.0,
-            "Hover  ·  Space play  ·  Tab module  ·  Esc collapse",
+            "Hover  ·  Right-click theme  ·  Space play  ·  Esc",
             9.0,
             Align::Left,
         ),

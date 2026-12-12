@@ -8,11 +8,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var workspaceObservers: [NSObjectProtocol] = []
     private var accessibilityObserver: NSObjectProtocol?
     private var fullscreenMonitor: FullscreenMonitor?
+    private var themeEditor: ThemeEditorWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QiyuFonts.register()
         let panel = IslandPanel()
         self.panel = panel
+        panel.onRequestThemeEditor = { [weak self] in
+            self?.openThemeEditor()
+        }
         panel.orderFrontRegardless()
         panel.startScreenTracking()
         installPointerMonitors()
@@ -28,7 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fullscreenMonitor = fullscreen
         if ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                let ok = self?.panel?.runSmokeTest() ?? false
+                let editorOK = self?.panel.map {
+                    ThemeEditorWindow.smokeTest(current: $0.theme)
+                } ?? false
+                let ok = (self?.panel?.runSmokeTest() ?? false) && editorOK
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
                 NSApplication.shared.terminate(nil)
             }
@@ -94,6 +101,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panel?.stopScreenTracking()
         fullscreenMonitor?.stop()
+    }
+
+    private func openThemeEditor() {
+        guard let panel else { return }
+        if let themeEditor {
+            themeEditor.present()
+            return
+        }
+        let editor = ThemeEditorWindow(
+            current: panel.theme,
+            onPreview: { [weak panel] theme in panel?.applyTheme(theme) },
+            onSave: { [weak panel] theme in panel?.applyTheme(theme) },
+            onCancel: { [weak panel] theme in panel?.applyTheme(theme) }
+        )
+        editor.onClosed = { [weak self] in self?.themeEditor = nil }
+        themeEditor = editor
+        editor.present()
     }
 
     private func installPointerMonitors() {

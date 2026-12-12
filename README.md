@@ -25,6 +25,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Scene-level shadow/rim semantics for both native renderers
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
+- Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -110,12 +111,16 @@ Mascot expressions can be pinned with
 `QIYU_MASCOT=idle|happy|curious|sleepy|alert|focus` for visual testing.
 Reduced motion can be forced with `QIYU_REDUCE_MOTION=0|1`; otherwise the
 macOS accessibility preference and Windows animation preference are used.
+Right-click the island to open the theme editor. Built-in themes can be selected
+directly; edited palettes are saved as a reusable custom theme.
 
 The macOS static shell smoke is:
 
 ```bash
 ./scripts/macos-smoke.sh
 ./scripts/macos-reduced-motion-smoke.sh
+./scripts/macos-frame-baseline.sh
+./scripts/macos-theme-editor-capture.sh
 ```
 
 The macOS visual fixture and regression commands are:
@@ -138,6 +143,8 @@ All colors, geometry, spacing, and motion values must come from
 See [`docs/VISUAL-PARITY.md`](docs/VISUAL-PARITY.md).
 The transition and accessibility contract is documented in
 [`docs/MOTION.md`](docs/MOTION.md).
+Theme roles, validation, and persistence are documented in
+[`docs/THEMES.md`](docs/THEMES.md).
 
 ## License
 

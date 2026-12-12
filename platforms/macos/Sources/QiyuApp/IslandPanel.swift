@@ -1,10 +1,17 @@
 import AppKit
 
+struct QiyuFrameStats {
+    let frames: Int
+    let p95IntervalMs: Double
+    let p95RenderMs: Double
+    let maxIntervalMs: Double
+}
+
 final class IslandPanel: NSPanel {
     private let islandView: IslandView
     private let backdrop: MaterialBackdropView
     private(set) var dock: QiyuDock
-    private(set) var theme: QiyuTheme
+    private(set) var theme: QiyuActiveTheme
     private let scale: CGFloat
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
@@ -25,7 +32,7 @@ final class IslandPanel: NSPanel {
             height: QiyuTokens.canvasHeight * scale
         )
         let initialDock = QiyuDock.fromEnvironment()
-        let initialTheme = QiyuTheme.fromEnvironment()
+        let initialTheme = QiyuThemeStore.initialTheme()
         dock = initialDock
         theme = initialTheme
         self.scale = scale
@@ -58,6 +65,7 @@ final class IslandPanel: NSPanel {
         islandView.onDragBegan = { [weak self] in self?.beginDrag() }
         islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
         islandView.onDragEnded = { [weak self] point in self?.endDrag(at: point) }
+        islandView.onRequestThemeEditor = { [weak self] in self?.onRequestThemeEditor?() }
         let initialScreen = preferredScreen()
         activeScreen = initialScreen
         position(on: initialScreen)
@@ -65,6 +73,13 @@ final class IslandPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    var onRequestThemeEditor: (() -> Void)?
+
+    func applyTheme(_ theme: QiyuActiveTheme) {
+        self.theme = theme
+        islandView.setTheme(theme)
+    }
 
     func position(on screen: NSScreen?) {
         guard let screen else { return }
@@ -247,22 +262,20 @@ final class IslandPanel: NSPanel {
             guard islandView.currentProgress == 0, !islandView.isAnimating else {
                 return fail("hover intent expanded before the configured delay")
             }
-            RunLoop.main.run(
-                until: Date().addingTimeInterval(QiyuTokens.hoverIntentMs / 1000.0 + 0.06)
-            )
+            pumpRunLoop(for: QiyuTokens.hoverIntentMs / 1000.0 + 0.06)
             guard islandView.currentProgress > 0.01 else {
                 return fail("hover intent did not begin expansion")
             }
 
             islandView.setProgressForVisual(0)
             islandView.setExpanded(true)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+            pumpRunLoop(for: 0.08)
             let interruptedAt = islandView.currentProgress
             guard interruptedAt > 0.01, interruptedAt < 0.99 else {
                 return fail("expansion did not reach an interruptible midpoint")
             }
             islandView.setExpanded(false)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            pumpRunLoop(for: 0.05)
             guard islandView.currentProgress > 0.001,
                   islandView.currentProgress < interruptedAt else {
                 return fail(
@@ -272,13 +285,24 @@ final class IslandPanel: NSPanel {
             }
             islandView.setProgressForVisual(0)
 
-            islandView.setProgressForVisual(0.5)
-            let animatingFrames = islandView.renderedFrames
+            islandView.beginFrameProbe()
             islandView.setExpanded(true)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-            guard islandView.renderedFrames - animatingFrames >= 8,
+            pumpRunLoop(for: 0.9)
+            let frameStats = islandView.endFrameProbe()
+            print(
+                String(
+                    format: "QIYU_FRAME_BASELINE frames=%d p95=%.2fms render95=%.2fms max=%.2fms",
+                    frameStats.frames,
+                    frameStats.p95IntervalMs,
+                    frameStats.p95RenderMs,
+                    frameStats.maxIntervalMs
+                )
+            )
+            guard frameStats.frames >= 40,
+                  frameStats.p95IntervalMs <= 30.0,
+                  frameStats.p95RenderMs <= 15.0,
                   islandView.isAnimating else {
-                return fail("mascot animation did not sustain a smooth frame loop")
+                return fail("frame-time baseline regressed")
             }
         }
 
@@ -286,7 +310,7 @@ final class IslandPanel: NSPanel {
         islandView.setOledOffset(QiyuOffset(x: 0, y: 0))
         islandView.displayIfNeeded()
         let idleFrames = islandView.renderedFrames
-        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        pumpRunLoop(for: 0.7)
         guard islandView.renderedFrames == idleFrames else {
             return fail("static state redrew unexpectedly")
         }
@@ -297,6 +321,16 @@ final class IslandPanel: NSPanel {
         resume()
         guard isVisible else { return fail("resume left panel hidden") }
         return true
+    }
+
+    private func pumpRunLoop(for duration: TimeInterval) {
+        let deadline = Date().addingTimeInterval(duration)
+        while Date() < deadline {
+            RunLoop.main.run(
+                mode: .default,
+                before: min(deadline, Date().addingTimeInterval(0.02))
+            )
+        }
     }
 
     func exportVisualFixtures(to directory: URL) -> Bool {
@@ -366,7 +400,7 @@ final class IslandPanel: NSPanel {
 
 final class IslandView: NSView {
     private var dock: QiyuDock
-    private var theme: QiyuTheme
+    private var theme: QiyuActiveTheme
     private let scale: CGFloat
     private var collapsedScene: QiyuScene
     private var expandedScene: QiyuScene
@@ -385,6 +419,9 @@ final class IslandView: NSView {
     private var hoverIntent: Timer?
     private(set) var reduceMotion: Bool
     private var expressionReset: DispatchWorkItem?
+    private var frameProbeTimestamps: [TimeInterval] = []
+    private var frameProbeRenderMs: [Double] = []
+    private var frameProbeActive = false
     private var trackingArea: NSTrackingArea?
     private(set) var renderedFrames = 0
     private var oledOffset = QiyuOffset(x: 0, y: 0)
@@ -394,9 +431,10 @@ final class IslandView: NSView {
     var onDragBegan: (() -> Void)?
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
+    var onRequestThemeEditor: (() -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
-    init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuTheme) {
+    init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
         let mascotOverride = QiyuMascotExpression.environmentOverride
         let mascotExpression = mascotOverride ?? .idle
         self.dock = dock
@@ -473,6 +511,12 @@ final class IslandView: NSView {
         guard !isDragging else { return }
         let local = convert(event.locationInWindow, from: nil)
         requestExpanded(currentIslandRect.contains(local))
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let local = convert(event.locationInWindow, from: nil)
+        guard currentIslandRect.contains(local) else { return }
+        onRequestThemeEditor?()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -571,6 +615,7 @@ final class IslandView: NSView {
                 reduceMotion: false
             )
             self.needsDisplay = true
+            self.displayIfNeeded()
             if elapsed >= duration {
                 self.progress = target
                 timer.invalidate()
@@ -635,8 +680,7 @@ final class IslandView: NSView {
         hoverIntent = nil
     }
 
-    func setTheme(_ newTheme: QiyuTheme) {
-        guard newTheme != theme else { return }
+    func setTheme(_ newTheme: QiyuActiveTheme) {
         theme = newTheme
         needsDisplay = true
     }
@@ -644,6 +688,25 @@ final class IslandView: NSView {
     var isAnimating: Bool { animation != nil || mascotAnimation != nil }
     var isReducedMotion: Bool { reduceMotion }
     var currentProgress: CGFloat { progress }
+
+    func beginFrameProbe() {
+        frameProbeTimestamps.removeAll(keepingCapacity: true)
+        frameProbeRenderMs.removeAll(keepingCapacity: true)
+        frameProbeActive = true
+    }
+
+    func endFrameProbe() -> QiyuFrameStats {
+        frameProbeActive = false
+        let intervals = zip(frameProbeTimestamps.dropFirst(), frameProbeTimestamps).map {
+            ($0 - $1) * 1000.0
+        }
+        return QiyuFrameStats(
+            frames: frameProbeTimestamps.count,
+            p95IntervalMs: percentile(intervals, fraction: 0.95),
+            p95RenderMs: percentile(frameProbeRenderMs, fraction: 0.95),
+            maxIntervalMs: intervals.max() ?? 0
+        )
+    }
 
     func setProgressForVisual(_ value: CGFloat) {
         animation?.invalidate()
@@ -757,12 +820,13 @@ final class IslandView: NSView {
                 timer.invalidate()
                 return
             }
-            guard self.progress > 0.001 else {
+            guard self.progress > 0.001 || self.targetProgress > 0.001 else {
                 self.stopMascotAnimation()
                 return
             }
             self.refreshMascot(seconds: Date().timeIntervalSince(self.mascotEpoch))
             self.needsDisplay = true
+            self.displayIfNeeded()
         }
         mascotAnimation = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -812,7 +876,16 @@ final class IslandView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        let drawStartedAt = Date.timeIntervalSinceReferenceDate
         renderedFrames += 1
+        defer {
+            if frameProbeActive {
+                frameProbeTimestamps.append(drawStartedAt)
+                frameProbeRenderMs.append(
+                    (Date.timeIntervalSinceReferenceDate - drawStartedAt) * 1000.0
+                )
+            }
+        }
         NSColor.clear.setFill()
         dirtyRect.fill()
         guard let context = NSGraphicsContext.current?.cgContext else { return }
@@ -831,13 +904,20 @@ final class IslandView: NSView {
         onVisualUpdate?(currentIslandRect, currentIslandCornerRadius)
     }
 
+    private func percentile(_ values: [Double], fraction: Double) -> Double {
+        guard !values.isEmpty else { return .infinity }
+        let sorted = values.sorted()
+        let index = min(sorted.count - 1, Int(ceil(Double(sorted.count) * fraction)) - 1)
+        return sorted[max(0, index)]
+    }
+
     private var currentIslandCornerRadius: CGFloat {
         lerp(QiyuTokens.collapsedRadius * scale, QiyuTokens.expandedRadius * scale, progress)
     }
 
     private func draw(scene: QiyuScene, alpha: CGFloat) {
         for element in scene.elements {
-            let color = QiyuTokens.color(element.role, theme: theme).withAlphaComponent(CGFloat(element.opacity) * alpha)
+            let color = theme.color(element.role).withAlphaComponent(CGFloat(element.opacity) * alpha)
             switch element.kind {
             case "rect":
                 let rect = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)

@@ -1,0 +1,198 @@
+import AppKit
+import Foundation
+
+enum QiyuThemeRole: String, CaseIterable {
+    case surface
+    case surfaceRaised = "surface.raised"
+    case rim
+    case textPrimary = "text.primary"
+    case textSecondary = "text.secondary"
+    case accent
+    case success
+    case warning
+    case danger
+
+    var label: String {
+        switch self {
+        case .surface: return "Surface"
+        case .surfaceRaised: return "Raised Surface"
+        case .rim: return "Rim"
+        case .textPrimary: return "Primary Text"
+        case .textSecondary: return "Secondary Text"
+        case .accent: return "Accent"
+        case .success: return "Success"
+        case .warning: return "Warning"
+        case .danger: return "Danger"
+        }
+    }
+}
+
+struct QiyuThemeDefinition: Codable, Equatable {
+    var name: String
+    var colors: [String: String]
+
+    func color(_ role: QiyuThemeRole) -> String {
+        colors[role.rawValue] ?? "#000000"
+    }
+}
+
+struct QiyuActiveTheme {
+    let id: String
+    let name: String
+    let palette: QiyuPalette
+    let definition: QiyuThemeDefinition?
+    let isCustom: Bool
+
+    var editorDefinition: QiyuThemeDefinition {
+        definition ?? QiyuThemeDefinition(name: name, colors: palette.themeHexColors)
+    }
+}
+
+enum QiyuThemeStore {
+    private static let selectedKey = "qiyu.theme.selected"
+    private static let customKey = "qiyu.theme.custom"
+
+    static let builtInThemes: [QiyuActiveTheme] = QiyuTheme.allCases.map { theme in
+        QiyuActiveTheme(
+            id: theme.rawValue,
+            name: theme.rawValue.capitalized,
+            palette: QiyuTokens.palette(theme),
+            definition: nil,
+            isCustom: false
+        )
+    }
+
+    static func initialTheme() -> QiyuActiveTheme {
+        if let requested = ProcessInfo.processInfo.environment["QIYU_THEME"]?.lowercased(),
+           let builtIn = builtInThemes.first(where: { $0.id == requested }) {
+            return builtIn
+        }
+        let selected = UserDefaults.standard.string(forKey: selectedKey) ?? QiyuTokens.defaultTheme.rawValue
+        if selected == "custom", let custom = customTheme() {
+            return custom
+        }
+        return builtInThemes.first(where: { $0.id == selected }) ?? builtInThemes[0]
+    }
+
+    static func customTheme() -> QiyuActiveTheme? {
+        guard let data = UserDefaults.standard.data(forKey: customKey),
+              let definition = try? JSONDecoder().decode(QiyuThemeDefinition.self, from: data),
+              ThemeBridge.validate(definition)?.valid == true,
+              let palette = QiyuPalette(definition: definition) else {
+            return nil
+        }
+        return QiyuActiveTheme(
+            id: "custom",
+            name: definition.name,
+            palette: palette,
+            definition: definition,
+            isCustom: true
+        )
+    }
+
+    static func saveCustom(name: String, colors: [String: String]) -> QiyuActiveTheme? {
+        let definition = QiyuThemeDefinition(name: name, colors: colors)
+        guard let palette = QiyuPalette(definition: definition),
+              let data = try? JSONEncoder().encode(definition) else {
+            return nil
+        }
+        UserDefaults.standard.set(data, forKey: customKey)
+        UserDefaults.standard.set("custom", forKey: selectedKey)
+        return QiyuActiveTheme(
+            id: "custom",
+            name: definition.name,
+            palette: palette,
+            definition: definition,
+            isCustom: true
+        )
+    }
+
+    static func select(_ theme: QiyuActiveTheme) {
+        UserDefaults.standard.set(theme.isCustom ? "custom" : theme.id, forKey: selectedKey)
+    }
+}
+
+extension QiyuPalette {
+    init?(definition: QiyuThemeDefinition) {
+        guard let surface = NSColor(hex: definition.color(.surface)),
+              let surfaceRaised = NSColor(hex: definition.color(.surfaceRaised)),
+              let rim = NSColor(hex: definition.color(.rim)),
+              let textPrimary = NSColor(hex: definition.color(.textPrimary)),
+              let textSecondary = NSColor(hex: definition.color(.textSecondary)),
+              let accent = NSColor(hex: definition.color(.accent)),
+              let success = NSColor(hex: definition.color(.success)),
+              let warning = NSColor(hex: definition.color(.warning)),
+              let danger = NSColor(hex: definition.color(.danger)) else {
+            return nil
+        }
+        self.init(
+            surface: surface,
+            surfaceRaised: surfaceRaised,
+            rim: rim,
+            textPrimary: textPrimary,
+            textSecondary: textSecondary,
+            accent: accent,
+            success: success,
+            warning: warning,
+            danger: danger
+        )
+    }
+
+    var themeHexColors: [String: String] {
+        [
+            QiyuThemeRole.surface.rawValue: surface.hexString,
+            QiyuThemeRole.surfaceRaised.rawValue: surfaceRaised.hexString,
+            QiyuThemeRole.rim.rawValue: rim.hexString,
+            QiyuThemeRole.textPrimary.rawValue: textPrimary.hexString,
+            QiyuThemeRole.textSecondary.rawValue: textSecondary.hexString,
+            QiyuThemeRole.accent.rawValue: accent.hexString,
+            QiyuThemeRole.success.rawValue: success.hexString,
+            QiyuThemeRole.warning.rawValue: warning.hexString,
+            QiyuThemeRole.danger.rawValue: danger.hexString,
+        ]
+    }
+
+    func color(_ role: String) -> NSColor {
+        switch role {
+        case "surface": return surface
+        case "surface.raised": return surfaceRaised
+        case "rim": return rim
+        case "text.primary": return textPrimary
+        case "text.secondary": return textSecondary
+        case "accent": return accent
+        case "success": return success
+        case "warning": return warning
+        case "danger": return danger
+        default: return textSecondary
+        }
+    }
+}
+
+extension QiyuActiveTheme {
+    func color(_ role: String) -> NSColor { palette.color(role) }
+}
+
+extension NSColor {
+    convenience init?(hex: String) {
+        let value = hex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard value.count == 7, value.first == "#" else { return nil }
+        let raw = String(value.dropFirst())
+        guard let rgb = UInt64(raw, radix: 16) else { return nil }
+        self.init(
+            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255.0,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(rgb & 0xFF) / 255.0,
+            alpha: 1.0
+        )
+    }
+
+    var hexString: String {
+        guard let rgb = usingColorSpace(.sRGB) else { return "#000000" }
+        return String(
+            format: "#%02X%02X%02X",
+            Int(round(rgb.redComponent * 255.0)),
+            Int(round(rgb.greenComponent * 255.0)),
+            Int(round(rgb.blueComponent * 255.0))
+        )
+    }
+}

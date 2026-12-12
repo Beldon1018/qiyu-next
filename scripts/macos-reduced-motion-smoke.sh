@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 platforms/macos/scripts/build-app.sh >/tmp/qiyu-reduced-motion-build.log 2>&1
 pkill -x QiyuNext 2>/dev/null || true
-QIYU_SMOKE=1 QIYU_REDUCE_MOTION=1 QIYU_OLED_SHIFT=0 \
+QIYU_SMOKE=1 QIYU_REDUCE_MOTION=1 QIYU_THEME=graphite QIYU_OLED_SHIFT=0 \
   platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext >/tmp/qiyu-reduced-motion-smoke.log 2>&1 &
 pid=$!
 for _ in {1..80}; do

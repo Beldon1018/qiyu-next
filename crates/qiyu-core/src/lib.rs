@@ -9,6 +9,7 @@ pub mod motion;
 pub mod oled;
 pub mod placement;
 pub mod scene;
+pub mod theme;
 
 pub use layout::{island_rect, scene, scene_for_dock, CANVAS_HEIGHT, CANVAS_WIDTH};
 pub use mascot::{mascot_pose_at, mascot_scene, MascotExpression, MascotPose};
@@ -19,3 +20,6 @@ pub use placement::{
     Dock, PanelPlacement, SNAP_THRESHOLD,
 };
 pub use scene::{Align, Element, ElementKind, IslandMode, Rect, Scene};
+pub use theme::{
+    validate_theme, validate_theme_json, ThemeDefinition, ThemeValidation, THEME_ROLES,
+};

@@ -7,7 +7,7 @@ namespace Qiyu.Next;
 public sealed class IslandCanvas : FrameworkElement
 {
     private readonly double _scale = QiyuScale.Value;
-    private QiyuTheme _theme = ThemeSelection.Value;
+    private QiyuPalette _palette = ThemeStore.Current.Palette;
     private QiyuOffset _oledOffset = new(0, 0);
     private uint _dock;
     private QiyuScene _collapsed = null!;
@@ -50,6 +50,12 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     public bool ContainsPoint(Point point) => CurrentIslandRect.Contains(point);
+
+    internal void SetPalette(QiyuPalette palette)
+    {
+        _palette = palette;
+        InvalidateVisual();
+    }
 
     internal void SetOledOffset(QiyuOffset offset)
     {
@@ -212,12 +218,12 @@ public sealed class IslandCanvas : FrameworkElement
         drawingContext.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
         if (_progress < 0.999)
         {
-            DrawScene(drawingContext, _collapsed, 1 - _progress, _theme);
+            DrawScene(drawingContext, _collapsed, 1 - _progress, _palette);
         }
         if (_progress > 0.001)
         {
-            DrawScene(drawingContext, _expanded, _progress, _theme);
-            DrawScene(drawingContext, _mascot, _progress, _theme);
+            DrawScene(drawingContext, _expanded, _progress, _palette);
+            DrawScene(drawingContext, _mascot, _progress, _palette);
         }
         drawingContext.Pop();
         drawingContext.Pop();
@@ -267,7 +273,7 @@ public sealed class IslandCanvas : FrameworkElement
         };
         _mascotTimer.Tick += (_, _) =>
         {
-            if (_progress <= 0.001)
+            if (_progress <= 0.001 && _target <= 0.001)
             {
                 StopMascotTimer();
                 return;
@@ -295,11 +301,11 @@ public sealed class IslandCanvas : FrameworkElement
         _mascot = SceneBridge.LoadMascot(_dock, _mascotExpression, seconds);
     }
 
-    private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha, QiyuTheme theme)
+    private static void DrawScene(DrawingContext dc, QiyuScene scene, double alpha, QiyuPalette palette)
     {
         foreach (var element in scene.Elements)
         {
-            var color = QiyuTokens.RoleColor(element.Role, theme);
+            var color = RoleColor(element.Role, palette);
             color.A = (byte)Math.Clamp(element.Opacity * alpha * 255, 0, 255);
             var brush = new SolidColorBrush(color);
             switch (element.Kind)
@@ -395,4 +401,18 @@ public sealed class IslandCanvas : FrameworkElement
     private static Rect ToRect(QiyuRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 
     private static double Lerp(double a, double b, double t) => a + (b - a) * t;
+
+    private static Color RoleColor(string role, QiyuPalette palette) => role switch
+    {
+        "surface" => palette.Surface,
+        "surface.raised" => palette.SurfaceRaised,
+        "rim" => palette.Rim,
+        "text.primary" => palette.TextPrimary,
+        "text.secondary" => palette.TextSecondary,
+        "accent" => palette.Accent,
+        "success" => palette.Success,
+        "warning" => palette.Warning,
+        "danger" => palette.Danger,
+        _ => palette.TextSecondary
+    };
 }

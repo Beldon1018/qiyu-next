@@ -11,6 +11,9 @@ mkdir -p "$OUT"
 if [[ -z "${QIYU_MASCOT:-}" ]]; then
   export QIYU_MASCOT=idle
 fi
+if [[ -z "${QIYU_THEME:-}" ]]; then
+  export QIYU_THEME=graphite
+fi
 QIYU_VISUAL_DIR="$OUT" platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext >/tmp/qiyu-visual.log 2>&1 &
 pid=$!
 for _ in {1..100}; do

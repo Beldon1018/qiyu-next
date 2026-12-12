@@ -15,3 +15,7 @@ Generated files:
 
 - `platforms/macos/Sources/QiyuApp/DesignTokens.generated.swift`
 - `platforms/windows/src/Qiyu.App/DesignTokens.generated.cs`
+
+The custom theme editor does not modify generated files. It edits the same nine
+semantic roles at runtime and validates the resulting definition through the
+shared Rust theme contract.

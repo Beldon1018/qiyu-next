@@ -14,6 +14,8 @@
   native shells only request a timestamped mascot scene and composite it over the HUD.
 - Golden captures pin `QIYU_MASCOT` and timestamp zero so pointer hover cannot change fixtures.
 - Native shells receive a selected theme and never hard-code palette values.
+- Custom themes must provide all nine semantic roles and use the shared
+  `#RRGGBB` validation and contrast-warning contract.
 - Expansion, collapse, hover intent, frame cadence, curve identifiers, and
   interruption duration come from shared motion tokens.
 - Reduced motion resolves transitions immediately and freezes mascot idle loops.
@@ -38,6 +40,7 @@ expanded island: horizontal 720 × 440, anchored to the selected edge
 - Shell-specific shadows or rim widths
 - Platform default spring animations
 - Shell-local easing formulas, frame rates, or interruption thresholds
+- Shell-local custom-theme schemas or missing/renamed semantic roles
 - Different font sizes or spacing values
 - A Windows-only or macOS-only layout branch for product content
 - Platform-specific mascot geometry, expression rules, or hard-coded animation offsets

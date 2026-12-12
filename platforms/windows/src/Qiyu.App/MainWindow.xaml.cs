@@ -16,17 +16,21 @@ public partial class MainWindow : Window
     private bool _dragging;
     private bool _freePlacement;
     private (int X, int Y) _dragCursor;
+    private QiyuActiveTheme _activeTheme = ThemeStore.Current;
+    private ThemeEditorWindow? _themeEditor;
 
     public MainWindow()
     {
         InitializeComponent();
         _dock = Island.Dock;
+        Island.SetPalette(_activeTheme.Palette);
         Loaded += OnLoaded;
         Island.MouseEnter += OnIslandMouseEnter;
         Island.MouseMove += OnIslandMouseMove;
         Island.MouseLeave += OnIslandMouseLeave;
         Island.MouseLeftButtonDown += OnIslandMouseDown;
         Island.MouseLeftButtonUp += OnIslandMouseUp;
+        Island.MouseRightButtonUp += OnIslandRightClick;
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -190,6 +194,45 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnIslandRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!Island.ContainsPoint(e.GetPosition(Island))) return;
+        e.Handled = true;
+        OpenThemeEditor();
+    }
+
+    private void OpenThemeEditor()
+    {
+        if (_themeEditor is not null)
+        {
+            _themeEditor.Activate();
+            return;
+        }
+        var editor = new ThemeEditorWindow(
+            _activeTheme,
+            theme =>
+            {
+                _activeTheme = theme;
+                Island.SetPalette(theme.Palette);
+            },
+            theme =>
+            {
+                _activeTheme = theme;
+                Island.SetPalette(theme.Palette);
+            },
+            theme =>
+            {
+                _activeTheme = theme;
+                Island.SetPalette(theme.Palette);
+            })
+        {
+            Owner = this
+        };
+        editor.Closed += (_, _) => _themeEditor = null;
+        _themeEditor = editor;
+        editor.Show();
+    }
+
     private void RefreshOled()
     {
         if (Environment.GetEnvironmentVariable("QIYU_OLED_SHIFT") == "0")
@@ -217,6 +260,8 @@ public partial class MainWindow : Window
         _monitorTimer = null;
         _source?.RemoveHook(WndProc);
         _source = null;
+        _themeEditor?.Close();
+        _themeEditor = null;
     }
 
     private void RefreshMonitorIfNeeded()

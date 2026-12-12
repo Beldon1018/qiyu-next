@@ -25,3 +25,7 @@ rather than keeping separate layout definitions per platform.
 The macOS mascot expression matrix is stored in `tests/visual/golden/mascot`.
 It is generated and checked by `scripts/macos-mascot-matrix.sh` and
 `scripts/macos-mascot-regression.sh`.
+
+The theme editor has a structural capture smoke in
+`scripts/macos-theme-editor-capture.sh`. Animation cadence and render time are
+gated by `scripts/macos-frame-baseline.sh`.

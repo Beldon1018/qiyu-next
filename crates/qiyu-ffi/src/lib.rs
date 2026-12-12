@@ -7,7 +7,7 @@ use std::os::raw::c_char;
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
     panel_placement_scaled, retarget_duration, scene, scene_for_dock, Dock, Easing, IslandMode,
-    MascotExpression, Rect,
+    MascotExpression, Rect, ThemeValidation,
 };
 
 fn dock(value: u32) -> Dock {
@@ -223,6 +223,35 @@ pub extern "C" fn qiyu_motion_retarget_duration(
     retarget_duration(base_duration_ms, minimum_duration_ms, current, target)
 }
 
+/// Validates a custom theme definition and returns a structured JSON result.
+///
+/// # Safety
+///
+/// `theme_json` must be null or point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_theme_validate_json(theme_json: *const c_char) -> *mut c_char {
+    let validation = if theme_json.is_null() {
+        ThemeValidation {
+            valid: false,
+            errors: vec!["theme JSON pointer is null".into()],
+            warnings: Vec::new(),
+        }
+    } else {
+        let raw = std::ffi::CStr::from_ptr(theme_json);
+        match raw.to_str() {
+            Ok(json) => qiyu_core::validate_theme_json(json),
+            Err(error) => ThemeValidation {
+                valid: false,
+                errors: vec![format!("theme JSON is not UTF-8: {error}")],
+                warnings: Vec::new(),
+            },
+        }
+    };
+    CString::new(serde_json::to_string(&validation).expect("theme validation serialization"))
+        .expect("theme validation JSON cannot contain NUL")
+        .into_raw()
+}
+
 /// Returns the shared scaled panel placement for a top-left screen work area.
 ///
 /// `dock`: 0 top, 1 bottom, 2 left, 3 right. `mode`: 0 collapsed, 1 expanded.
@@ -344,6 +373,17 @@ mod tests {
     fn motion_retarget_duration_honors_the_shared_minimum() {
         let duration = qiyu_motion_retarget_duration(260.0, 72.0, 0.99, 1.0);
         assert!((duration - 72.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn theme_validation_round_trips_through_the_abi() {
+        let json = CString::new("{\"name\":\"Mine\",\"colors\":{}}").unwrap();
+        let output = unsafe { qiyu_theme_validate_json(json.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert_eq!(value["valid"], false);
+        assert!(value["errors"].as_array().unwrap().len() >= 9);
     }
 
     #[test]
