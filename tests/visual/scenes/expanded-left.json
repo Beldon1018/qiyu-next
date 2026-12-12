@@ -255,7 +255,7 @@
       "radius": 0.0,
       "opacity": 1.0,
       "strokeWidth": 0.0,
-      "text": "Tab / 1–5 module  ·  Space action  ·  Esc release  ·  Right-click theme",
+      "text": "Tab / 1–6 module  ·  Space action  ·  Esc release  ·  Right-click theme",
       "fontSize": 9.0,
       "align": "left"
     },
@@ -346,6 +346,21 @@
       "opacity": 1.0,
       "strokeWidth": 0.0,
       "text": "Shelf",
+      "fontSize": 13.0,
+      "align": "left"
+    },
+    {
+      "id": "mail",
+      "kind": "text",
+      "role": "text.secondary",
+      "x": 52.0,
+      "y": 347.0,
+      "width": 110.0,
+      "height": 20.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": "Mail",
       "fontSize": 13.0,
       "align": "left"
     },

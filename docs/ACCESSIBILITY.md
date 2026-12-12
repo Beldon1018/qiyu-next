@@ -5,7 +5,7 @@
 The custom-drawn island exposes itself as an accessibility group. While expanded,
 it publishes child button elements for:
 
-- Music, Focus, Tasks, and Today module selection
+- Music, Focus, Tasks, Today, Shelf, and Mail module selection when enabled
 - the current module's primary action
 
 Each child has a localized label, selection help, screen-space frame, and press
@@ -29,4 +29,4 @@ number keys, Space, and Escape.
 - Live telemetry and notification banners are still visual-only; they do not yet
   expose separate screen-reader actions.
 - macOS smoke asserts that at least five actionable accessibility children exist
-  while the island is expanded (four modules plus the primary action).
+  while the island is expanded (the default four modules plus the primary action).

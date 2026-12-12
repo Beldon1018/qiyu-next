@@ -1,0 +1,92 @@
+# IMAP Mail and Verification Codes
+
+## Scope
+
+The optional `Mail` module reads the latest messages from an IMAP inbox and
+surfaces verification codes in the shared island scene.
+
+- Mail is disabled by default.
+- Enable it from **Settings → Manage Modules…**.
+- Configure an account from **Settings → Mail account…**.
+- Configured provider presets include iCloud, Gmail / Google Workspace,
+  Outlook / Microsoft 365, QQ Mail, and 163 Mail.
+- Custom IMAP hosts are supported.
+
+## Connection protocol
+
+The network client lives in the separate Rust crate `qiyu-mail`, keeping
+`qiyu-core` filesystem/network-free.
+
+- Direct TLS IMAP, default port `993`
+- Certificate and hostname verification through platform-native TLS
+- 10-second TCP connect timeout and 15-second read/write timeout
+- Latest five messages from the configured mailbox
+- Header fetch plus the first 16 KiB of message text
+- No attachments are downloaded
+- Passwords are never included in diagnostics or scene JSON
+
+The Mail scene shows:
+
+- unread indicators
+- sender, subject, time, and a short text snippet
+- a highlighted verification code when one is detected
+- copy-code and manual-refresh actions
+- setup, loading, empty, and authentication-error states
+
+## Verification code detection
+
+The shared parser recognizes common English and Chinese phrases such as:
+
+- verification code
+- security code
+- one-time code
+- OTP
+- 验证码
+- 校验码
+- 动态码
+- 认证码
+
+Only 4–8 digit runs near one of those phrases are accepted. The first detected
+code is also sent through the native reminder surface once per changed value.
+
+## Credential storage
+
+- macOS uses the system Keychain through `Security.framework`.
+- Windows uses Windows Credential Manager (`CredWriteW` / `CredReadW`).
+- Non-secret server, port, mailbox, and username settings use the normal app
+  settings store.
+- Passwords are read only when a fetch or explicit connection test is required.
+
+Removing an account deletes its stored password.
+
+## Provider notes
+
+Many providers require an app-specific password rather than the normal account
+password. Some accounts or organizations disable password-based IMAP entirely.
+This milestone does not implement OAuth2, Microsoft Graph, Google OAuth, or
+Exchange Web Services.
+
+## Verification
+
+```bash
+./scripts/macos-mail-credential-smoke.sh
+./scripts/macos-mail-regression.sh
+./scripts/macos-mail-account-capture.sh
+cargo test -p qiyu-mail
+cargo test -p qiyu-core mail
+```
+
+The smoke test writes and removes a temporary Keychain item. The visual fixtures
+cover a populated Mail card and the IMAP account sheet. Network login itself
+requires a real account and is not run in CI.
+
+## Known limits
+
+- IMAP only; no OAuth2 or Microsoft Graph
+- no message body viewer, reply, delete, archive, or mark-read actions
+- no attachment or image handling
+- no background fetch after the app quits
+- Windows Credential Manager and live IMAP behavior still need native Windows
+  runtime verification
+- the stable `imap` 2.4 dependency currently emits a future-incompatibility warning
+  from `imap-proto`; replacing or auditing it remains part of H10 dependency work

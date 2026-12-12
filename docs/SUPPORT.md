@@ -60,6 +60,7 @@ version comparison through the C ABI and Rust tests.
 
 ## Module and clipboard diagnostics
 
-Diagnostics intentionally exclude clipboard contents. Support reports may include
-the count of enabled modules, their order, and whether Shelf capture is enabled,
-but never clipboard text or pinned snippets.
+Diagnostics intentionally exclude clipboard contents and mail passwords. Support
+reports may include the count of enabled modules, their order, whether Shelf
+capture is enabled, and whether an IMAP account is configured, but never clipboard
+text, pinned snippets, credentials, mail bodies, or verification codes.

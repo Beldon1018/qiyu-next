@@ -9,3 +9,12 @@ The bundled UI font is Inter, sourced from the Google Fonts Inter distribution.
 - License text: `assets/fonts/OFL.txt`
 
 The font is bundled as an application resource on both macOS and Windows.
+
+## Rust IMAP and mail parsing
+
+- `imap` 2.4.1 — MIT OR Apache-2.0
+- `mailparse` 0.19.0 — 0BSD
+- `native-tls` 0.2.18 — MIT OR Apache-2.0
+
+These crates implement the separate `qiyu-mail` connector. They are not linked
+into the platform-independent `qiyu-core` domain crate.

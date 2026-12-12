@@ -255,7 +255,7 @@
       "radius": 0.0,
       "opacity": 1.0,
       "strokeWidth": 0.0,
-      "text": "Tab / 1–5 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
+      "text": "Tab / 1–6 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
       "fontSize": 9.0,
       "align": "left"
     },
@@ -346,6 +346,21 @@
       "opacity": 1.0,
       "strokeWidth": 0.0,
       "text": "置物架",
+      "fontSize": 13.0,
+      "align": "left"
+    },
+    {
+      "id": "mail",
+      "kind": "text",
+      "role": "text.secondary",
+      "x": 64.0,
+      "y": 335.0,
+      "width": 110.0,
+      "height": 20.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": "邮件",
       "fontSize": 13.0,
       "align": "left"
     },

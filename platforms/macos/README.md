@@ -40,6 +40,9 @@ Clipboard history, Shelf controls, and module ordering have separate checks:
 ./scripts/macos-shelf-regression.sh
 ./scripts/macos-module-order-regression.sh
 ./scripts/macos-module-settings-capture.sh
+./scripts/macos-mail-credential-smoke.sh
+./scripts/macos-mail-regression.sh
+./scripts/macos-mail-account-capture.sh
 ```
 
 `QIYU_SCREEN=0` pins the island to the first display. `QIYU_SCALE` accepts

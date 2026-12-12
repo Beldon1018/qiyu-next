@@ -17,6 +17,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action _onDailySettings;
     private readonly Action _onProductivitySettings;
     private readonly Action _onModules;
+    private readonly Action _onMailAccount;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly Action _onAbout;
@@ -60,6 +61,7 @@ internal sealed class SettingsWindow : Window
         Action onDailySettings,
         Action onProductivitySettings,
         Action onModules,
+        Action onMailAccount,
         Action<bool> onVisibility,
         Action onEditTheme,
         Action onAbout)
@@ -74,6 +76,7 @@ internal sealed class SettingsWindow : Window
         _onDailySettings = onDailySettings;
         _onProductivitySettings = onProductivitySettings;
         _onModules = onModules;
+        _onMailAccount = onMailAccount;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _onAbout = onAbout;
@@ -82,7 +85,7 @@ internal sealed class SettingsWindow : Window
 
         Title = L10n.T("Qiyu Settings");
         Width = 580;
-        Height = 850;
+        Height = 890;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
@@ -239,6 +242,14 @@ internal sealed class SettingsWindow : Window
         };
         manageModules.Click += (_, _) => _onModules();
         AddBlock(root, Row(L10n.T("Modules"), manageModules));
+
+        var mailAccount = new Button
+        {
+            Content = L10n.T("Mail account…"),
+            Width = 160
+        };
+        mailAccount.Click += (_, _) => _onMailAccount();
+        AddBlock(root, Row(L10n.T("Mail"), mailAccount));
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();

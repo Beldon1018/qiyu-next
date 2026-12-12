@@ -32,6 +32,8 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuScene? _focusScene;
     private QiyuShelfSnapshot? _shelfSnapshot;
     private QiyuScene? _shelfScene;
+    private QiyuMailSnapshot? _mailSnapshot;
+    private QiyuScene? _mailScene;
     private QiyuModulePreferences _modulePreferences = QiyuModulePreferences.Standard;
     private QiyuScene? _outgoingModule;
     private QiyuScene? _outgoingDetail;
@@ -67,6 +69,8 @@ public sealed class IslandCanvas : FrameworkElement
     internal event Action<string>? ToggleShelfPinRequested;
     internal event Action<string>? DeleteShelfItemRequested;
     internal event Action? ClearShelfRequested;
+    internal event Action? RefreshMailRequested;
+    internal event Action? CopyMailCodeRequested;
 
     public IslandCanvas()
     {
@@ -173,6 +177,13 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _shelfSnapshot = snapshot;
         _shelfScene = snapshot is null ? null : SceneBridge.LoadShelf(_dock, snapshot);
+        InvalidateVisual();
+    }
+
+    internal void ApplyMailSnapshot(QiyuMailSnapshot? snapshot)
+    {
+        _mailSnapshot = snapshot;
+        _mailScene = snapshot is null ? null : SceneBridge.LoadMail(_dock, snapshot);
         InvalidateVisual();
     }
 
@@ -383,6 +394,18 @@ public sealed class IslandCanvas : FrameworkElement
             CopyShelfItemRequested?.Invoke(shelfItem.Id);
             return;
         }
+        if (_module == QiyuModule.Mail)
+        {
+            if (_mailSnapshot?.VerificationCode is not null)
+            {
+                CopyMailCodeRequested?.Invoke();
+            }
+            else
+            {
+                RefreshMailRequested?.Invoke();
+            }
+            return;
+        }
         var updated = !_primaryState.GetValueOrDefault(_module);
         _primaryState[_module] = updated;
         var outgoing = _expanded;
@@ -529,6 +552,19 @@ public sealed class IslandCanvas : FrameworkElement
                     CopyShelfItemRequested?.Invoke(item.Id);
                     return;
                 }
+            }
+        }
+        if (_module == QiyuModule.Mail && _mailSnapshot is not null)
+        {
+            if (ElementContains("mail-refresh-hit", point, 28))
+            {
+                RefreshMailRequested?.Invoke();
+                return;
+            }
+            if (ElementContains("mail-copy-code-hit", point, 30))
+            {
+                CopyMailCodeRequested?.Invoke();
+                return;
             }
         }
         if (_module != QiyuModule.Music || _mediaSession is null) return;
@@ -795,6 +831,9 @@ public sealed class IslandCanvas : FrameworkElement
         _shelfScene = _shelfSnapshot is null
             ? null
             : SceneBridge.LoadShelf(dock, _shelfSnapshot);
+        _mailScene = _mailSnapshot is null
+            ? null
+            : SceneBridge.LoadMail(dock, _mailSnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
@@ -909,6 +948,7 @@ public sealed class IslandCanvas : FrameworkElement
         QiyuModule.Tasks => _tasksScene,
         QiyuModule.Focus => _focusScene,
         QiyuModule.Shelf => _shelfScene,
+        QiyuModule.Mail => _mailScene,
         _ => null
     };
 

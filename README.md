@@ -34,13 +34,14 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Open-Meteo weather with hourly forecast plus an opt-in local calendar Today module
 - Local tasks, a 25/5 focus timer, due reminders, and opt-in water/standing wellness reminders
 - Opt-in local text clipboard shelf with duplicate collapse, pinning, quick copy, and history clearing
+- Secure IMAP mail account setup with verification-code detection and native credential storage
 - Live module visibility, ordering, and keyboard navigation managed from an independent module settings window
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
-- Module-aware Music/Focus/Tasks/Today scenes with retained per-module state and shared switch animation
+- Module-aware Music/Focus/Tasks/Today/Shelf/Mail scenes with dynamic visibility, ordering, and shared switch animation
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
-- Independent settings windows for module management, theme, dock, scale, motion, mascot, notifications, productivity reminders, and island visibility
+- Independent settings windows for module management, IMAP mail, theme, dock, scale, motion, mascot, notifications, productivity reminders, and island visibility
 - First-run onboarding with explicit permission policy and no empty system prompts
 - Shared English and Simplified Chinese localization for island scenes and native windows
 - VoiceOver/Narrator semantics for module navigation and the current primary action
@@ -135,7 +136,7 @@ directly; edited palettes are saved as a reusable custom theme.
 Click the island once to engage keyboard mode:
 
 - `Tab` / `Shift+Tab` cycle modules
-- `1`, `2`, `3`, `4` select Music, Focus, Tasks, or Today
+- `1`–`6` select the first through sixth currently visible modules
 - `Space` toggles the active module's primary state
 - `Esc` releases keyboard focus and collapses the island
 
@@ -164,6 +165,12 @@ The macOS static shell smoke is:
 ./scripts/macos-today-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
+./scripts/macos-clipboard-smoke.sh
+./scripts/macos-shelf-regression.sh
+./scripts/macos-module-order-regression.sh
+./scripts/macos-mail-credential-smoke.sh
+./scripts/macos-mail-regression.sh
+./scripts/macos-mail-account-capture.sh
 ```
 
 The macOS visual fixture and regression commands are:
@@ -212,6 +219,8 @@ Tasks, focus, persistence, and wellness reminders are documented in
 [`docs/PRODUCTIVITY.md`](docs/PRODUCTIVITY.md).
 Clipboard privacy, Shelf behavior, and module ordering are documented in
 [`docs/CLIPBOARD.md`](docs/CLIPBOARD.md).
+IMAP account setup, verification-code detection, and credential storage are
+documented in [`docs/MAIL.md`](docs/MAIL.md).
 
 ## License
 

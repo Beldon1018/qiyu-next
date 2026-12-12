@@ -28,7 +28,8 @@ let package = Package(
                 .unsafeFlags(["-L", "Vendor/QiyuCore", "-lqiyu_ffi"]),
                 .linkedLibrary("sqlite3"),
                 .linkedFramework("EventKit"),
-                .linkedFramework("UserNotifications")
+                .linkedFramework("UserNotifications"),
+                .linkedFramework("Security")
             ]
         )
     ],

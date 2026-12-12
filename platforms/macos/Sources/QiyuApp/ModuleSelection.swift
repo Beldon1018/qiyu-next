@@ -6,6 +6,7 @@ enum QiyuModule: UInt32, CaseIterable, Codable {
     case tasks = 2
     case today = 3
     case shelf = 4
+    case mail = 5
 
     var key: String {
         switch self {
@@ -14,6 +15,7 @@ enum QiyuModule: UInt32, CaseIterable, Codable {
         case .tasks: return "tasks"
         case .today: return "today"
         case .shelf: return "shelf"
+        case .mail: return "mail"
         }
     }
 
@@ -31,6 +33,7 @@ enum QiyuModule: UInt32, CaseIterable, Codable {
         case .tasks: return L10n.text("Tasks")
         case .today: return L10n.text("Today")
         case .shelf: return L10n.text("Shelf")
+        case .mail: return L10n.text("Mail")
         }
     }
 
@@ -75,7 +78,10 @@ struct QiyuModulePreferences: Codable, Equatable {
     static var standard: QiyuModulePreferences {
         QiyuModulePreferences(
             modules: QiyuModule.allCases.map {
-                QiyuModulePreference(module: $0, enabled: $0 != .shelf)
+                QiyuModulePreference(
+                    module: $0,
+                    enabled: $0 != .shelf && $0 != .mail
+                )
             }
         )
     }
@@ -123,7 +129,7 @@ struct QiyuModulePreferences: Codable, Equatable {
         for module in QiyuModule.allCases where !values.contains(where: { $0.module == module }) {
             values.append(QiyuModulePreference(
                 module: module,
-                enabled: module != .shelf
+                enabled: module != .shelf && module != .mail
             ))
         }
         if values.allSatisfy({ !$0.enabled }) {

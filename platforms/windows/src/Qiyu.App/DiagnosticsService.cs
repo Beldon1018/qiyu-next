@@ -12,7 +12,8 @@ internal sealed record QiyuDiagnosticSnapshot(
     QiyuLanguageMode Language,
     bool Visible,
     string Modules,
-    bool ClipboardEnabled);
+    bool ClipboardEnabled,
+    bool MailConfigured);
 
 internal static class QiyuDiagnosticsService
 {
@@ -33,6 +34,7 @@ internal static class QiyuDiagnosticsService
         Mascot: {snapshot.Mascot}
         Modules: {snapshot.Modules}
         Clipboard Capture: {snapshot.ClipboardEnabled}
+        Mail Account Configured: {snapshot.MailConfigured}
         Visible: {snapshot.Visible}
         Update Feed Configured: {QiyuUpdateService.FeedUrl is not null}
         Primary Screen: {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}

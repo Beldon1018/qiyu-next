@@ -2,8 +2,9 @@
 
 ## Today module
 
-`Today` is the fourth shared product module (`1` = Music, `2` = Focus,
-`3` = Tasks, `4` = Today). Its main card is a shared overlay produced by
+`Today` is the fourth default product module (`1` = Music, `2` = Focus,
+`3` = Tasks, `4` = Today). Shelf and Mail are optional additional modules. Its
+main card is a shared overlay produced by
 `qiyu_today_scene_for_dock_json`; the base module remains a lightweight
 placeholder while data is loading.
 

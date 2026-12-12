@@ -67,6 +67,14 @@ pub fn text(locale: Locale, key: &'static str) -> &'static str {
         (Locale::ZhCn, "shelf_subtitle") => "本机剪贴板历史",
         (Locale::En, "shelf_empty") => "Copy text to start a private, local history.",
         (Locale::ZhCn, "shelf_empty") => "复制文本后会在本机生成剪贴板历史。",
+        (Locale::En, "mail") => "Mail",
+        (Locale::ZhCn, "mail") => "邮件",
+        (Locale::En, "mail_title") => "Mail",
+        (Locale::ZhCn, "mail_title") => "邮件",
+        (Locale::En, "mail_subtitle") => "IMAP inbox and verification codes",
+        (Locale::ZhCn, "mail_subtitle") => "IMAP 收件箱与验证码",
+        (Locale::En, "mail_empty") => "Add an IMAP account in Settings.",
+        (Locale::ZhCn, "mail_empty") => "请在设置中添加 IMAP 账户。",
         (Locale::En, "today_title") => "Today at a glance",
         (Locale::ZhCn, "today_title") => "今日一览",
         (Locale::En, "today_subtitle") => "Weather and calendar",
@@ -99,6 +107,10 @@ pub fn text(locale: Locale, key: &'static str) -> &'static str {
             "Tab / 1–5 module  ·  Space action  ·  Esc release  ·  Right-click theme"
         }
         (Locale::ZhCn, "footer_5") => "Tab / 1–5 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
+        (Locale::En, "footer_6") => {
+            "Tab / 1–6 module  ·  Space action  ·  Esc release  ·  Right-click theme"
+        }
+        (Locale::ZhCn, "footer_6") => "Tab / 1–6 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
         (_, _) => key,
     }
 }

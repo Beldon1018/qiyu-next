@@ -10,7 +10,8 @@ internal enum QiyuModule : uint
     Focus = 1,
     Tasks = 2,
     Today = 3,
-    Shelf = 4
+    Shelf = 4,
+    Mail = 5
 }
 
 internal sealed record QiyuModulePreference(QiyuModule Module, bool Enabled);
@@ -28,7 +29,9 @@ internal sealed class QiyuModulePreferences
     public static QiyuModulePreferences Standard => new()
     {
         Modules = Enum.GetValues<QiyuModule>()
-            .Select(module => new QiyuModulePreference(module, module != QiyuModule.Shelf))
+            .Select(module => new QiyuModulePreference(
+                module,
+                module != QiyuModule.Shelf && module != QiyuModule.Mail))
             .ToList()
     };
 
@@ -84,7 +87,9 @@ internal sealed class QiyuModulePreferences
         {
             if (values.All(item => item.Module != module))
             {
-                values.Add(new QiyuModulePreference(module, module != QiyuModule.Shelf));
+                values.Add(new QiyuModulePreference(
+                    module,
+                    module != QiyuModule.Shelf && module != QiyuModule.Mail));
             }
         }
         if (values.All(item => !item.Enabled))
@@ -132,6 +137,7 @@ internal sealed class QiyuModulePreferences
             "tasks" => QiyuModule.Tasks,
             "today" => QiyuModule.Today,
             "shelf" => QiyuModule.Shelf,
+            "mail" => QiyuModule.Mail,
             _ => null
         };
     }
@@ -182,6 +188,7 @@ internal static class ModuleSelection
         QiyuModule.Tasks => "tasks",
         QiyuModule.Today => "today",
         QiyuModule.Shelf => "shelf",
+        QiyuModule.Mail => "mail",
         _ => "music"
     };
 

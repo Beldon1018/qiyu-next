@@ -6,6 +6,7 @@
 pub mod layout;
 pub mod localization;
 pub mod lyrics;
+pub mod mail;
 pub mod mascot;
 pub mod media;
 pub mod module_preferences;
@@ -29,6 +30,9 @@ pub use layout::{
 };
 pub use localization::{text as localized_text, Locale};
 pub use lyrics::{active_line_index, parse_lrc, LyricsLine};
+pub use mail::{
+    extract_verification_code, mail_scene_for_dock, MailMessage, MailSnapshot, MailState,
+};
 pub use mascot::{mascot_pose_at, mascot_scene, MascotExpression, MascotPose};
 pub use media::{
     media_scene_for_dock, media_scene_for_dock_configured, media_scene_for_dock_configured_json,

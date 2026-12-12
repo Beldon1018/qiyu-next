@@ -575,6 +575,65 @@ pub unsafe extern "C" fn qiyu_shelf_scene_for_dock_json(
     .into_raw()
 }
 
+/// Fetches recent IMAP messages and verification codes.
+///
+/// # Safety
+///
+/// `config_json` must point to a valid NUL-terminated UTF-8 string. The JSON
+/// contains the account password; callers must pass it from secure storage and
+/// must never log the payload.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_mail_fetch_json(config_json: *const c_char) -> *mut c_char {
+    if config_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(config_json) = std::ffi::CStr::from_ptr(config_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let response = match serde_json::from_str::<qiyu_mail::MailFetchConfig>(config_json) {
+        Ok(config) => qiyu_mail::fetch_mail(&config),
+        Err(error) => qiyu_mail::MailFetchResponse {
+            result: None,
+            error: Some(format!("Invalid mail configuration: {error}")),
+        },
+    };
+    CString::new(serde_json::to_string(&response).expect("mail response serialization cannot fail"))
+        .expect("mail response JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Returns the Mail module overlay for a snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_mail_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(snapshot) = serde_json::from_str::<qiyu_core::MailSnapshot>(snapshot_json) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(
+        serde_json::to_string(&qiyu_core::mail_scene_for_dock(
+            dock(dock_value),
+            Locale::from_code(locale_value),
+            &snapshot,
+        ))
+        .expect("mail scene serialization cannot fail"),
+    )
+    .expect("mail scene JSON cannot contain NUL")
+    .into_raw()
+}
+
 fn dock_number(dock: Dock) -> u32 {
     match dock {
         Dock::Top => 0,
@@ -922,6 +981,43 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["id"] == "shelf-delete-1"));
+    }
+
+    #[test]
+    fn mail_scene_json_contains_code_and_messages() {
+        let snapshot = CString::new(
+            r#"{"state":"ready","accountLabel":"me@example.com","messages":[{"id":"m1","from":"GitHub","subject":"Your verification code","snippet":"Use 482193 to sign in","receivedLabel":"12:40","unread":true,"verificationCode":"482193"}],"verificationCode":"482193"}"#,
+        )
+        .unwrap();
+        let output = unsafe { qiyu_mail_scene_for_dock_json(0, 1, snapshot.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "mail-code"));
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "mail-subject-0"));
+    }
+
+    #[test]
+    fn mail_fetch_rejects_invalid_config_without_network() {
+        let config = CString::new(r#"{"host":"https://invalid","port":993,"username":"me","password":"secret","mailbox":"INBOX"}"#)
+            .unwrap();
+        let output = unsafe { qiyu_mail_fetch_json(config.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["error"]
+            .as_str()
+            .unwrap()
+            .contains("without a URL scheme"));
+        assert!(!value["error"].as_str().unwrap().contains("secret"));
     }
 
     #[test]

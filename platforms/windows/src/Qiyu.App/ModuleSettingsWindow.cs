@@ -17,7 +17,7 @@ internal sealed class ModuleSettingsWindow : Window
         _onChange = onChange;
         Title = L10n.T("Modules");
         Width = 540;
-        Height = 520;
+        Height = 600;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;

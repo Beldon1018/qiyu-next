@@ -28,11 +28,13 @@ The independent settings window provides:
 - weather city and opt-in calendar access
 - independent water and standing wellness reminders
 - module visibility and ordering through **Manage Modules…**
+- IMAP mail account setup, connection testing, and password removal
 - island visibility
 
-The Shelf module is disabled by default because enabling it starts local
-clipboard capture. Disabling Shelf stops capture immediately without deleting
-existing history.
+The Shelf and Mail modules are disabled by default. Enabling Shelf starts local
+clipboard capture; disabling it stops capture immediately without deleting
+existing history. Mail secrets are stored in macOS Keychain or Windows Credential
+Manager, never in the regular settings file.
 
 Theme, dock, motion, mascot, notification, productivity, and visibility changes
 apply immediately. Scale and language are stored and applied on the next launch.
@@ -57,6 +59,8 @@ variables still override persisted values for deterministic tests.
 ./scripts/macos-productivity-smoke.sh
 ./scripts/macos-clipboard-smoke.sh
 ./scripts/macos-module-settings-capture.sh
+./scripts/macos-mail-account-capture.sh
+./scripts/macos-mail-credential-smoke.sh
 ```
 
 Smoke coverage checks the status menu structure, settings-window construction,

@@ -17,15 +17,18 @@ native UI shells
         ▼
 qiyu-ffi
         │
-        ▼
-qiyu-core
-    domain state
-    layout engine
+        ├───────────────┐
+        ▼               ▼
+qiyu-core          qiyu-mail
+    domain state      IMAP/TLS connector
+    layout engine     message parsing
     scene model
 ```
 
 `qiyu-core` must not depend on AppKit, Win32, WPF, web views, network services,
-or the filesystem. Native shells must not calculate island geometry themselves.
+or the filesystem. Network-backed connectors live in separate crates such as
+`qiyu-mail`; they may depend on `qiyu-core` but never the reverse. Native shells
+must not calculate island geometry themselves.
 
 ## Scene contract
 
@@ -61,6 +64,9 @@ char *qiyu_telemetry_scene_for_dock_json(uint32_t dock, uint32_t locale,
                                          const char *snapshot_json);
 char *qiyu_temporal_scene_for_dock_json(uint32_t dock, uint32_t locale,
                                         const char *snapshot_json);
+char *qiyu_mail_scene_for_dock_json(uint32_t dock, uint32_t locale,
+                                    const char *snapshot_json);
+char *qiyu_mail_fetch_json(const char *config_json);
 char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height,
                       uint32_t dock, uint32_t mode);
 uint32_t qiyu_nearest_dock(float work_x, float work_y, float work_width, float work_height,

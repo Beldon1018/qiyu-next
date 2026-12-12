@@ -49,6 +49,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onDailySettings: () -> Void
     private let onProductivitySettings: () -> Void
     private let onModules: () -> Void
+    private let onMailAccount: () -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private let onAbout: () -> Void
@@ -79,6 +80,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onDailySettings: @escaping () -> Void,
         onProductivitySettings: @escaping () -> Void,
         onModules: @escaping () -> Void,
+        onMailAccount: @escaping () -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void,
         onAbout: @escaping () -> Void
@@ -93,6 +95,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onDailySettings = onDailySettings
         self.onProductivitySettings = onProductivitySettings
         self.onModules = onModules
+        self.onMailAccount = onMailAccount
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         self.onAbout = onAbout
@@ -101,7 +104,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 850),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 890),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -169,6 +172,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onDailySettings: {},
             onProductivitySettings: {},
             onModules: {},
+            onMailAccount: {},
             onVisibility: { _ in },
             onEditTheme: {},
             onAbout: {}
@@ -351,6 +355,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             row(label: L10n.text("Modules"), controls: [manageModules])
         )
 
+        let mailAccount = NSButton(
+            title: L10n.text("Mail account…"),
+            target: self,
+            action: #selector(openMailAccount)
+        )
+        stack.addArrangedSubview(
+            row(label: L10n.text("Mail"), controls: [mailAccount])
+        )
+
         visibilityCheck.state = visible ? .on : .off
         visibilityCheck.target = self
         visibilityCheck.action = #selector(visibilityChanged)
@@ -498,6 +511,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func openModules() {
         onModules()
+    }
+
+    @objc private func openMailAccount() {
+        onMailAccount()
     }
 
     @objc private func visibilityChanged() {

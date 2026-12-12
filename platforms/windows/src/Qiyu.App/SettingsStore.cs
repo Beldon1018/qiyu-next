@@ -36,7 +36,11 @@ internal sealed record QiyuSettingsData(
     bool WaterRemindersEnabled = false,
     bool StandRemindersEnabled = false,
     List<string>? ModuleOrder = null,
-    List<string>? ModuleEnabled = null);
+    List<string>? ModuleEnabled = null,
+    string MailHost = "",
+    ushort MailPort = 993,
+    string MailUsername = "",
+    string MailMailbox = "INBOX");
 
 internal static class QiyuSettingsStore
 {
@@ -64,7 +68,12 @@ internal static class QiyuSettingsStore
                             Mascot = loaded.Mascot ?? "adaptive",
                             Language = loaded.Language ?? "system",
                             NotificationPreview = loaded.NotificationPreview ?? "full",
-                            WeatherCity = loaded.WeatherCity ?? "上海"
+                            WeatherCity = loaded.WeatherCity ?? "上海",
+                            MailHost = loaded.MailHost ?? "",
+                            MailUsername = loaded.MailUsername ?? "",
+                            MailMailbox = string.IsNullOrWhiteSpace(loaded.MailMailbox)
+                                ? "INBOX"
+                                : loaded.MailMailbox
                         };
                     }
                 }
@@ -79,7 +88,7 @@ internal static class QiyuSettingsStore
 
     private static QiyuSettingsData Defaults =>
         new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false, false, false,
-            null, null);
+            null, null, "", 993, "", "INBOX");
 
     public static string Dock
     {
@@ -184,6 +193,26 @@ internal static class QiyuSettingsStore
         set => Save(Data with { StandRemindersEnabled = value });
     }
 
+    public static QiyuMailAccountSettings MailAccount
+    {
+        get
+        {
+            var data = Data;
+            return new QiyuMailAccountSettings(
+                data.MailHost ?? "",
+                data.MailPort == 0 ? (ushort)993 : data.MailPort,
+                data.MailUsername ?? "",
+                string.IsNullOrWhiteSpace(data.MailMailbox) ? "INBOX" : data.MailMailbox);
+        }
+        set => Save(Data with
+        {
+            MailHost = value.Host,
+            MailPort = value.Port,
+            MailUsername = value.Username,
+            MailMailbox = value.Mailbox
+        });
+    }
+
     public static QiyuModulePreferences ModulePreferences
     {
         get
@@ -209,7 +238,9 @@ internal static class QiyuSettingsStore
                 {
                     if (modules.All(item => item.Module != module))
                     {
-                        modules.Add(new QiyuModulePreference(module, module != QiyuModule.Shelf));
+                        modules.Add(new QiyuModulePreference(
+                            module,
+                            module != QiyuModule.Shelf && module != QiyuModule.Mail));
                     }
                 }
                 baseValue = new QiyuModulePreferences { Modules = modules }.Normalized();

@@ -30,7 +30,9 @@ public partial class MainWindow : Window
     private WindowsDailyBriefingManager? _dailyManager;
     private WindowsProductivityManager? _productivityManager;
     private WindowsClipboardHistoryManager? _clipboardManager;
+    private WindowsMailManager? _mailManager;
     private ModuleSettingsWindow? _moduleSettingsWindow;
+    private MailAccountWindow? _mailAccountWindow;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -118,6 +120,19 @@ public partial class MainWindow : Window
         Island.DeleteShelfItemRequested += id => _clipboardManager?.DeleteItem(id);
         Island.ClearShelfRequested += () => _clipboardManager?.ClearUnpinned();
         Island.ApplyShelfSnapshot(_clipboardManager.Snapshot());
+
+        _mailManager = new WindowsMailManager();
+        _mailManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyMailSnapshot(snapshot)));
+        };
+        _mailManager.Reminder += (title, body) =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => _tray?.ShowNotification(title, body)));
+        };
+        Island.RefreshMailRequested += () => _mailManager?.Refresh(true);
+        Island.CopyMailCodeRequested += CopyMailCode;
+        Island.ApplyMailSnapshot(QiyuMailSnapshot.Disabled);
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -146,6 +161,8 @@ public partial class MainWindow : Window
         _productivityManager?.Start();
         _clipboardManager?.SetMonitoringEnabled(
             QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf));
+        _mailManager?.SetModuleEnabled(
+            QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Mail));
         if (!QiyuSettingsStore.OnboardingCompleted)
         {
             Dispatcher.BeginInvoke(new Action(ShowOnboarding));
@@ -358,6 +375,10 @@ public partial class MainWindow : Window
             case Key.NumPad5:
                 SelectVisibleModule(4);
                 break;
+            case Key.D6:
+            case Key.NumPad6:
+                SelectVisibleModule(5);
+                break;
             default:
                 handled = false;
                 break;
@@ -505,6 +526,48 @@ public partial class MainWindow : Window
         var value = QiyuSettingsStore.ModulePreferences;
         Island.ApplyModulePreferences(value);
         _clipboardManager?.SetMonitoringEnabled(value.IsEnabled(QiyuModule.Shelf));
+        _mailManager?.SetModuleEnabled(value.IsEnabled(QiyuModule.Mail));
+    }
+
+    private void OpenMailAccount()
+    {
+        if (_mailAccountWindow is not null)
+        {
+            _mailAccountWindow.Activate();
+            return;
+        }
+        var settings = QiyuSettingsStore.MailAccount;
+        var hasPassword = !string.IsNullOrEmpty(
+            WindowsMailCredentialStore.LoadPassword(settings.CredentialAccount));
+        var window = new MailAccountWindow(
+            settings,
+            hasPassword,
+            (value, password) =>
+            {
+                QiyuSettingsStore.MailAccount = value;
+                if (!string.IsNullOrEmpty(password))
+                {
+                    WindowsMailCredentialStore.SavePassword(password, value.CredentialAccount);
+                }
+                _mailManager?.SettingsChanged();
+            },
+            () =>
+            {
+                WindowsMailCredentialStore.DeletePassword(settings.CredentialAccount);
+                QiyuSettingsStore.MailAccount = QiyuMailAccountSettings.Empty;
+                _mailManager?.SettingsChanged();
+            },
+            (value, password) => _mailManager?.TestConnectionAsync(value, password)
+                ?? Task.FromResult<string?>("Mail manager unavailable."));
+        window.Closed += (_, _) => _mailAccountWindow = null;
+        _mailAccountWindow = window;
+        window.Show();
+    }
+
+    private void CopyMailCode()
+    {
+        if (string.IsNullOrEmpty(_mailManager?.CurrentCode)) return;
+        Clipboard.SetText(_mailManager.CurrentCode);
     }
 
     private void OpenSettings()
@@ -546,6 +609,7 @@ public partial class MainWindow : Window
             () => _dailyManager?.SettingsChanged(),
             () => _productivityManager?.SettingsChanged(),
             OpenModuleSettings,
+            OpenMailAccount,
             SetIslandVisible,
             OpenThemeEditor,
             () => OpenAbout());
@@ -586,7 +650,8 @@ public partial class MainWindow : Window
             QiyuSettingsStore.Language,
             _userVisible,
             string.Join(",", QiyuSettingsStore.ModulePreferences.VisibleModules.Select(module => module.Key())),
-            QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf)));
+            QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf),
+            QiyuSettingsStore.MailAccount.IsConfigured));
     }
 
     private void RestartApplication()
@@ -666,6 +731,8 @@ public partial class MainWindow : Window
         _aboutWindow = null;
         _moduleSettingsWindow?.Close();
         _moduleSettingsWindow = null;
+        _mailAccountWindow?.Close();
+        _mailAccountWindow = null;
         _tray?.Dispose();
         _tray = null;
         _mediaManager?.Dispose();
@@ -682,6 +749,8 @@ public partial class MainWindow : Window
         _productivityManager = null;
         _clipboardManager?.Dispose();
         _clipboardManager = null;
+        _mailManager?.Dispose();
+        _mailManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

@@ -33,3 +33,9 @@ The optional Shelf module stores local text clipboard history in
 `%LOCALAPPDATA%\QiyuNext\clipboard.json`. Capture stops immediately when Shelf
 is disabled. Module visibility and order are configured from **Settings →
 Manage Modules…**.
+
+## Mail
+
+The optional Mail module reads direct-TLS IMAP inboxes through the shared Rust
+`qiyu-mail` connector. Configure an account from **Settings → Mail account…**.
+macOS stores the password in Keychain; Windows uses Windows Credential Manager.

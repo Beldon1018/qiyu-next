@@ -17,5 +17,7 @@ cargo run -q -p qiyu-core --example export_scene -- expanded top today > \
   "tests/visual/scenes/expanded-module-today.json"
 cargo run -q -p qiyu-core --example export_scene -- expanded top shelf > \
   "tests/visual/scenes/expanded-module-shelf.json"
+cargo run -q -p qiyu-core --example export_scene -- expanded top mail > \
+  "tests/visual/scenes/expanded-module-mail.json"
 cargo run -q -p qiyu-core --example export_scene -- expanded top music false zh-cn > \
   "tests/visual/scenes/expanded-zh-cn.json"

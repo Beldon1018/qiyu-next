@@ -2,13 +2,14 @@
 
 ## Modules
 
-The shared core owns five module scenes:
+The shared core owns six module scenes:
 
 - `Music`
 - `Focus`
 - `Tasks`
 - `Today`
 - `Shelf`
+- `Mail`
 
 Each module has its own main-card content and a boolean primary-action state.
 The state is retained when switching away and back. Module geometry and copy
@@ -19,7 +20,7 @@ Modules can be enabled, disabled, and reordered from **Settings → Modules**.
 The shared core receives the complete order and filters disabled modules before
 drawing the navigation rail. At least one module must remain enabled.
 
-`QIYU_MODULE=music|focus|tasks|today|shelf` pins the initial module for visual
+`QIYU_MODULE=music|focus|tasks|today|shelf|mail` pins the initial module for visual
 fixtures. `QIYU_MODULES` and `QIYU_MODULE_ORDER` provide deterministic enabled
 sets and orderings for tests.
 
@@ -36,10 +37,9 @@ Clicking the island explicitly engages keyboard mode:
 
 - `Tab` cycles forward
 - `Shift+Tab` cycles backward
-- `1`–`5` select the first through fifth currently visible modules
+- `1`–`6` select the first through sixth currently visible modules
 - `Space` performs the current module's primary action
-- `S` is not reserved; module position, not a fixed hard-coded identity, drives
-  number-key selection
+- number-key selection follows visible module position, not a fixed hard-coded identity
 - `Esc` collapses the island and releases keyboard focus
 
 Clicking outside the island or a normal window deactivation also releases
@@ -58,10 +58,11 @@ The macOS smoke test covers:
 - state retention after switching modules
 - dynamic module filtering/order and number-key selection
 - Shelf copy/pin/delete/clear hit regions
+- Mail refresh and verification-code copy hit regions
 - Tab cycling
 - Esc releasing keyboard focus
 
-All five module scenes also have a PNG regression matrix:
+All six module scenes also have a PNG regression matrix:
 
 ```bash
 ./scripts/macos-module-matrix.sh

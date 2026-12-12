@@ -30,6 +30,10 @@ enum QiyuSettingsStore {
     private static let standRemindersKey = "qiyu.settings.standReminders"
     private static let moduleOrderKey = "qiyu.settings.moduleOrder"
     private static let moduleEnabledKey = "qiyu.settings.moduleEnabled"
+    private static let mailHostKey = "qiyu.settings.mailHost"
+    private static let mailPortKey = "qiyu.settings.mailPort"
+    private static let mailUsernameKey = "qiyu.settings.mailUsername"
+    private static let mailMailboxKey = "qiyu.settings.mailMailbox"
 
     static var dock: QiyuDock {
         get {
@@ -151,6 +155,28 @@ enum QiyuSettingsStore {
         set { UserDefaults.standard.set(newValue, forKey: standRemindersKey) }
     }
 
+    static var mailAccount: QiyuMailAccountSettings {
+        get {
+            let host = UserDefaults.standard.string(forKey: mailHostKey) ?? ""
+            let portValue = UserDefaults.standard.integer(forKey: mailPortKey)
+            let port = portValue > 0 ? UInt16(clamping: portValue) : 993
+            let username = UserDefaults.standard.string(forKey: mailUsernameKey) ?? ""
+            let mailbox = UserDefaults.standard.string(forKey: mailMailboxKey) ?? "INBOX"
+            return QiyuMailAccountSettings(
+                host: host,
+                port: port,
+                username: username,
+                mailbox: mailbox.isEmpty ? "INBOX" : mailbox
+            )
+        }
+        set {
+            UserDefaults.standard.set(newValue.host, forKey: mailHostKey)
+            UserDefaults.standard.set(Int(newValue.port), forKey: mailPortKey)
+            UserDefaults.standard.set(newValue.username, forKey: mailUsernameKey)
+            UserDefaults.standard.set(newValue.mailbox, forKey: mailMailboxKey)
+        }
+    }
+
     static var modulePreferences: QiyuModulePreferences {
         get {
             let defaults = UserDefaults.standard
@@ -173,7 +199,7 @@ enum QiyuSettingsStore {
                 where !modules.contains(where: { $0.module == module }) {
                     modules.append(QiyuModulePreference(
                         module: module,
-                        enabled: module != .shelf
+                        enabled: module != .shelf && module != .mail
                     ))
                 }
                 base = QiyuModulePreferences(modules: modules).normalized()
@@ -203,6 +229,7 @@ enum QiyuSettingsStore {
         let originalWater = waterRemindersEnabled
         let originalStand = standRemindersEnabled
         let originalModules = modulePreferences
+        let originalMailAccount = mailAccount
         defer {
             dock = originalDock
             scale = originalScale
@@ -216,6 +243,7 @@ enum QiyuSettingsStore {
             waterRemindersEnabled = originalWater
             standRemindersEnabled = originalStand
             modulePreferences = originalModules
+            mailAccount = originalMailAccount
         }
         dock = .left
         scale = 1.2
@@ -238,6 +266,12 @@ enum QiyuSettingsStore {
         modules.setEnabled(false, for: .today)
         modulePreferences = modules
         let storedModules = modulePreferences
+        mailAccount = QiyuMailAccountSettings(
+            host: "imap.example.com",
+            port: 993,
+            username: "me@example.com",
+            mailbox: "INBOX"
+        )
         return dock == .left && abs(scale - 1.2) < 0.0001 &&
             reduceMotionMode == .on && mascot == .focus &&
             language == .simplifiedChinese && onboardingCompleted &&
@@ -248,6 +282,8 @@ enum QiyuSettingsStore {
             waterRemindersEnabled && standRemindersEnabled &&
             storedModules.visibleModules.first == .shelf &&
             storedModules.visibleModules.contains(.shelf) &&
-            !storedModules.isEnabled(.today)
+            !storedModules.isEnabled(.today) &&
+            mailAccount.host == "imap.example.com" &&
+            mailAccount.username == "me@example.com"
     }
 }

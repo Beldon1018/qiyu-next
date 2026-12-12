@@ -110,6 +110,7 @@ pub const fn module_key(module: IslandModule) -> &'static str {
         IslandModule::Tasks => "tasks",
         IslandModule::Today => "today",
         IslandModule::Shelf => "shelf",
+        IslandModule::Mail => "mail",
     }
 }
 
@@ -136,8 +137,8 @@ mod tests {
         };
         let normalized = preferences.normalized();
         assert_eq!(normalized.modules.len(), IslandModule::ALL.len());
-        assert_eq!(normalized.modules[0].module, IslandModule::Shelf);
-        assert_eq!(normalized.visible_modules(), vec![IslandModule::Shelf]);
+        assert_eq!(normalized.modules[0].module, IslandModule::Mail);
+        assert_eq!(normalized.visible_modules(), vec![IslandModule::Mail]);
     }
 
     #[test]
@@ -162,6 +163,10 @@ mod tests {
                 },
                 ModulePreference {
                     module: IslandModule::Shelf,
+                    enabled: false,
+                },
+                ModulePreference {
+                    module: IslandModule::Mail,
                     enabled: false,
                 },
             ],

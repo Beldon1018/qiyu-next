@@ -276,10 +276,10 @@ fn expanded(
         .position(|item| *item == selected_module)
         .unwrap_or(0);
     let nav_selection_y = r.y + 151.0 + selected_index as f32 * 34.0;
-    let footer_key = if visible_modules.len() > 4 {
-        "footer_5"
-    } else {
-        "footer_4"
+    let footer_key = match visible_modules.len() {
+        0..=4 => "footer_4",
+        5 => "footer_5",
+        _ => "footer_6",
     };
     let mut elements = vec![
         Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0)
@@ -476,7 +476,10 @@ fn expanded(
         11.0,
         Align::Left,
     ));
-    if !matches!(selected_module, IslandModule::Today | IslandModule::Shelf) {
+    if !matches!(
+        selected_module,
+        IslandModule::Today | IslandModule::Shelf | IslandModule::Mail
+    ) {
         append_primary_icon(&mut elements, r, primary_active);
     }
 
@@ -486,6 +489,7 @@ fn expanded(
         IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active, locale),
         IslandModule::Today => append_today_content(&mut elements, r, locale),
         IslandModule::Shelf => append_shelf_content(&mut elements, r, locale),
+        IslandModule::Mail => append_mail_content(&mut elements, r, locale),
     }
 
     Scene {
@@ -546,6 +550,7 @@ fn module_copy(
         ),
         IslandModule::Today => (text(locale, "today_title"), text(locale, "today_subtitle")),
         IslandModule::Shelf => (text(locale, "shelf_title"), text(locale, "shelf_subtitle")),
+        IslandModule::Mail => (text(locale, "mail_title"), text(locale, "mail_subtitle")),
     }
 }
 
@@ -783,6 +788,20 @@ fn append_today_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
     ));
 }
 
+fn append_mail_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
+    elements.push(Element::text(
+        "mail-placeholder",
+        "text.secondary",
+        r.x + 214.0,
+        r.y + 190.0,
+        300.0,
+        36.0,
+        text(locale, "mail_empty"),
+        11.0,
+        Align::Left,
+    ));
+}
+
 fn append_shelf_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
     elements.push(Element::text(
         "shelf-placeholder",
@@ -879,6 +898,7 @@ mod tests {
         let tasks = scene_for_module(IslandMode::Expanded, IslandModule::Tasks, false);
         let today = scene_for_module(IslandMode::Expanded, IslandModule::Today, false);
         let shelf = scene_for_module(IslandMode::Expanded, IslandModule::Shelf, false);
+        let mail = scene_for_module(IslandMode::Expanded, IslandModule::Mail, false);
         assert!(music
             .elements
             .iter()
@@ -899,6 +919,10 @@ mod tests {
             .elements
             .iter()
             .any(|element| element.id == "shelf-placeholder"));
+        assert!(mail
+            .elements
+            .iter()
+            .any(|element| element.id == "mail-placeholder"));
         let idle = focus
             .elements
             .iter()
@@ -1021,6 +1045,7 @@ mod tests {
                 Dock::Top,
                 "expanded-module-shelf.json",
             ),
+            (IslandMode::Expanded, Dock::Top, "expanded-module-mail.json"),
             (IslandMode::Expanded, Dock::Top, "expanded-zh-cn.json"),
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1036,6 +1061,8 @@ mod tests {
                 IslandModule::Today
             } else if file.contains("module-shelf") {
                 IslandModule::Shelf
+            } else if file.contains("module-mail") {
+                IslandModule::Mail
             } else {
                 IslandModule::Music
             };

@@ -19,8 +19,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dailyManager: DailyBriefingManager?
     private var productivityManager: ProductivityManager?
     private var clipboardManager: ClipboardHistoryManager?
+    private var mailManager: MailManager?
     private let productivityReminderNotifier = ProductivityReminderNotifier()
     private var moduleSettingsWindow: ModuleSettingsWindow?
+    private var mailAccountWindow: MailAccountWindow?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -37,6 +39,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["QIYU_CLIPBOARD_SMOKE"] == "1" {
             let ok = ClipboardHistoryManager.smokeTest()
             print(ok ? "QIYU_CLIPBOARD_SMOKE_OK" : "QIYU_CLIPBOARD_SMOKE_FAIL")
+            NSApplication.shared.terminate(nil)
+            return
+        }
+        if ProcessInfo.processInfo.environment["QIYU_MAIL_CREDENTIAL_SMOKE"] == "1" {
+            let ok = MailCredentialStore.smokeTest()
+            print(ok ? "QIYU_MAIL_CREDENTIAL_SMOKE_OK" : "QIYU_MAIL_CREDENTIAL_SMOKE_FAIL")
             NSApplication.shared.terminate(nil)
             return
         }
@@ -139,6 +147,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         clipboardManager = clipboard
 
+        let mail = MailManager()
+        mail.onChange = { [weak panel] snapshot in
+            panel?.applyMailSnapshot(snapshot)
+        }
+        mail.onReminder = { [weak self] title, body in
+            self?.productivityReminderNotifier.notify(title: title, body: body)
+        }
+        panel.onRefreshMail = { [weak mail] in mail?.refresh(force: true) }
+        panel.onCopyMailCode = { [weak self] in self?.copyMailCode() }
+        if !headless {
+            mail.setModuleEnabled(preferences.isEnabled(.mail))
+        }
+        mailManager = mail
+
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
@@ -195,6 +217,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let snapshot = try? JSONDecoder().decode(QiyuShelfSnapshot.self, from: data) {
             panel.applyShelfSnapshot(snapshot)
         }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_MAIL_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(QiyuMailSnapshot.self, from: data) {
+            panel.applyMailSnapshot(snapshot)
+        }
         reconcileIslandVisibility()
         if !headless {
             statusBar = StatusBarController(
@@ -236,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let statusOK = StatusBarController.smokeTest()
                 let onboardingOK = OnboardingWindow.smokeTest()
                 let moduleSettingsOK = ModuleSettingsWindow.smokeTest()
+                let mailAccountOK = MailAccountWindow.smokeTest()
                 let clipboardOK = ClipboardHistoryManager.smokeTest()
                 let aboutOK = self?.panel == nil
                     ? false
@@ -245,14 +273,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let storeOK = QiyuSettingsStore.smokeTest()
                 let ok = panelOK && editorOK && settingsOK && statusOK &&
                     onboardingOK && aboutOK && moduleSettingsOK &&
-                    clipboardOK && storeOK
+                    mailAccountOK && clipboardOK && storeOK
                 if !ok {
                     print(
                         "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
                         "settings=\(settingsOK) status=\(statusOK) " +
                         "onboarding=\(onboardingOK) about=\(aboutOK) " +
-                        "modules=\(moduleSettingsOK) clipboard=\(clipboardOK) " +
-                        "store=\(storeOK)"
+                        "modules=\(moduleSettingsOK) mailAccount=\(mailAccountOK) " +
+                        "clipboard=\(clipboardOK) store=\(storeOK)"
                     )
                 }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
@@ -336,7 +364,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         productivityManager = nil
         clipboardManager?.stop()
         clipboardManager = nil
+        mailManager?.stop()
+        mailManager = nil
         moduleSettingsWindow = nil
+        mailAccountWindow = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
@@ -467,6 +498,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let value = QiyuSettingsStore.modulePreferences
         panel?.applyModulePreferences(value)
         clipboardManager?.setMonitoringEnabled(value.isEnabled(.shelf))
+        mailManager?.setModuleEnabled(value.isEnabled(.mail))
+    }
+
+    private func openMailAccount() {
+        guard panel != nil else { return }
+        if let mailAccountWindow {
+            mailAccountWindow.present()
+            return
+        }
+        let settings = QiyuSettingsStore.mailAccount
+        let hasPassword = MailCredentialStore.loadPassword(
+            account: settings.credentialAccount
+        )?.isEmpty == false
+        let controller = MailAccountWindow(
+            settings: settings,
+            hasStoredPassword: hasPassword,
+            onSave: { [weak self] settings, password in
+                QiyuSettingsStore.mailAccount = settings
+                if let password, !password.isEmpty {
+                    _ = MailCredentialStore.savePassword(
+                        password,
+                        account: settings.credentialAccount
+                    )
+                }
+                self?.mailManager?.settingsDidChange()
+            },
+            onRemove: { [weak self] in
+                _ = MailCredentialStore.deletePassword(account: settings.credentialAccount)
+                QiyuSettingsStore.mailAccount = .empty
+                self?.mailManager?.settingsDidChange()
+            },
+            onTest: { [weak self] settings, password, completion in
+                self?.mailManager?.testConnection(
+                    settings: settings,
+                    password: password,
+                    completion: completion
+                ) ?? completion("Mail manager unavailable.")
+            }
+        )
+        controller.onClosed = { [weak self] in self?.mailAccountWindow = nil }
+        mailAccountWindow = controller
+        controller.present()
+    }
+
+    private func copyMailCode() {
+        guard let code = mailManager?.currentCode, !code.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
     }
 
     private func openSettings() {
@@ -504,6 +583,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onDailySettings: { [weak self] in self?.dailyManager?.settingsDidChange() },
             onProductivitySettings: { [weak self] in self?.productivityManager?.settingsDidChange() },
             onModules: { [weak self] in self?.openModuleSettings() },
+            onMailAccount: { [weak self] in self?.openMailAccount() },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() },
             onAbout: { [weak self] in self?.openAbout() }
@@ -556,7 +636,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             language: QiyuSettingsStore.language,
             visible: userVisibleIsland,
             modules: QiyuSettingsStore.modulePreferences.visibleModules.map(\.key).joined(separator: ","),
-            clipboardEnabled: QiyuSettingsStore.modulePreferences.isEnabled(.shelf)
+            clipboardEnabled: QiyuSettingsStore.modulePreferences.isEnabled(.shelf),
+            mailConfigured: QiyuSettingsStore.mailAccount.isConfigured
         ))
     }
 

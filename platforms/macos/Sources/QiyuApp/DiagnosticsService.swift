@@ -12,6 +12,7 @@ struct QiyuDiagnosticSnapshot {
     let visible: Bool
     let modules: String
     let clipboardEnabled: Bool
+    let mailConfigured: Bool
 }
 
 enum QiyuDiagnosticsService {
@@ -35,6 +36,7 @@ enum QiyuDiagnosticsService {
         Mascot: \(snapshot.mascot.rawValue)
         Modules: \(snapshot.modules)
         Clipboard Capture: \(snapshot.clipboardEnabled)
+        Mail Account Configured: \(snapshot.mailConfigured)
         Visible: \(snapshot.visible)
         Update Feed Configured: \(QiyuUpdateService.feedURL != nil)
         \(screens)
@@ -64,7 +66,8 @@ enum QiyuDiagnosticsService {
             language: .system,
             visible: true,
             modules: "music,focus,tasks,today",
-            clipboardEnabled: false
+            clipboardEnabled: false,
+            mailConfigured: false
         ))
         guard report.contains("Qiyu Next Diagnostics"),
               report.contains("App Version:"),

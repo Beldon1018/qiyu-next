@@ -254,6 +254,20 @@ final class IslandPanel: NSPanel {
         set { islandView.onClearShelf = newValue }
     }
 
+    func applyMailSnapshot(_ snapshot: QiyuMailSnapshot?) {
+        islandView.applyMailSnapshot(snapshot)
+    }
+
+    var onRefreshMail: (() -> Void)? {
+        get { islandView.onRefreshMail }
+        set { islandView.onRefreshMail = newValue }
+    }
+
+    var onCopyMailCode: (() -> Void)? {
+        get { islandView.onCopyMailCode }
+        set { islandView.onCopyMailCode = newValue }
+    }
+
     var onAddTask: (() -> Void)? {
         get { islandView.onAddTask }
         set { islandView.onAddTask = newValue }
@@ -548,6 +562,13 @@ final class IslandPanel: NSPanel {
                 return fail("number key 5 did not select Shelf")
             }
             pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            shelfPreferences.setEnabled(true, for: .mail)
+            islandView.applyModulePreferences(shelfPreferences)
+            guard islandView.performKeyboardAction(keyCode: 22),
+                  islandView.currentModule == .mail else {
+                return fail("number key 6 did not select Mail")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
         }
 
         engageKeyboardFocus()
@@ -577,6 +598,9 @@ final class IslandPanel: NSPanel {
         }
         guard islandView.runShelfHitSmokeTest() else {
             return fail("shelf controls hit-testing failed")
+        }
+        guard islandView.runMailHitSmokeTest() else {
+            return fail("mail controls hit-testing failed")
         }
 
         suspend()
@@ -712,6 +736,8 @@ final class IslandView: NSView {
     private var focusScene: QiyuScene?
     private var shelfSnapshot: QiyuShelfSnapshot?
     private var shelfScene: QiyuScene?
+    private var mailSnapshot: QiyuMailSnapshot?
+    private var mailScene: QiyuScene?
     private var modulePreferences: QiyuModulePreferences
     private var hasConnectedWirelessDevice: Bool {
         wirelessSnapshot?.devices.contains(where: \.connected) == true
@@ -749,6 +775,8 @@ final class IslandView: NSView {
     var onToggleShelfPin: ((String) -> Void)?
     var onDeleteShelfItem: ((String) -> Void)?
     var onClearShelf: (() -> Void)?
+    var onRefreshMail: (() -> Void)?
+    var onCopyMailCode: (() -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
@@ -1039,6 +1067,16 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyMailSnapshot(_ snapshot: QiyuMailSnapshot?) {
+        mailSnapshot = snapshot
+        if let json = snapshot?.jsonString {
+            mailScene = SceneBridge.mailScene(dock: dock, snapshotJSON: json)
+        } else {
+            mailScene = nil
+        }
+        needsDisplay = true
+    }
+
     func applyModulePreferences(_ preferences: QiyuModulePreferences) {
         modulePreferences = preferences.normalized()
         stopModuleAnimation()
@@ -1097,6 +1135,14 @@ final class IslandView: NSView {
             onCopyShelfItem?(first.id)
             return
         }
+        if module == .mail {
+            if mailSnapshot?.verificationCode != nil {
+                onCopyMailCode?()
+            } else {
+                onRefreshMail?()
+            }
+            return
+        }
         let updated = !(primaryState[module] ?? false)
         primaryState[module] = updated
         let outgoing = expandedScene
@@ -1124,9 +1170,9 @@ final class IslandView: NSView {
         case 48:
             cycleModule(forward: !modifiers.contains(.shift))
             return true
-        case 18, 19, 20, 21, 23:
+        case 18, 19, 20, 21, 22, 23:
             let visible = modulePreferences.visibleModules
-            let index = [18, 19, 20, 21, 23].firstIndex(of: keyCode) ?? 0
+            let index = [18, 19, 20, 21, 23, 22].firstIndex(of: keyCode) ?? 0
             guard visible.indices.contains(index) else { return true }
             selectModule(visible[index])
             return true
@@ -1540,6 +1586,46 @@ final class IslandView: NSView {
             deleted == "shelf-two" && cleared
     }
 
+    func runMailHitSmokeTest() -> Bool {
+        let snapshot = QiyuMailSnapshot(
+            state: .ready,
+            accountLabel: "me@example.com",
+            messages: [],
+            verificationCode: "482193",
+            error: nil
+        )
+        let previousSnapshot = mailSnapshot
+        let previousPreferences = modulePreferences
+        let previousModule = module
+        let previousRefresh = onRefreshMail
+        let previousCopy = onCopyMailCode
+        var refreshed = false
+        var copied = false
+        onRefreshMail = { refreshed = true }
+        onCopyMailCode = { copied = true }
+        defer {
+            onRefreshMail = previousRefresh
+            onCopyMailCode = previousCopy
+            applyMailSnapshot(previousSnapshot)
+            applyModulePreferences(previousPreferences)
+            selectModule(previousModule, animated: false)
+            setProgressForVisual(0)
+        }
+
+        var preferences = QiyuModulePreferences.standard
+        preferences.setEnabled(true, for: .mail)
+        preferences.move(.mail, by: -5)
+        applyModulePreferences(preferences)
+        applyMailSnapshot(snapshot)
+        selectModule(.mail, animated: false)
+        setProgressForVisual(1)
+        guard clickSceneElement(id: "mail-refresh-hit", scene: mailScene),
+              clickSceneElement(id: "mail-copy-code-hit", scene: mailScene) else {
+            return false
+        }
+        return refreshed && copied
+    }
+
     private func clickSceneElement(id: String, scene: QiyuScene?) -> Bool {
         guard let element = scene?.elements.first(where: { $0.id == id }) else { return false }
         let point = NSPoint(
@@ -1586,6 +1672,8 @@ final class IslandView: NSView {
             return focusScene
         case .shelf:
             return shelfScene
+        case .mail:
+            return mailScene
         default:
             return nil
         }
@@ -1696,6 +1784,16 @@ final class IslandView: NSView {
                     onCopyShelfItem?(item.id)
                     return
                 }
+            }
+        }
+        if module == .mail, mailSnapshot != nil {
+            if elementContains(id: "mail-refresh-hit", point: point, minimumSize: 28) {
+                onRefreshMail?()
+                return
+            }
+            if elementContains(id: "mail-copy-code-hit", point: point, minimumSize: 30) {
+                onCopyMailCode?()
+                return
             }
         }
         guard module == .music, mediaSession != nil else { return }
@@ -1864,6 +1962,9 @@ final class IslandView: NSView {
         }
         if let snapshot = shelfSnapshot, let json = snapshot.jsonString {
             shelfScene = SceneBridge.shelfScene(dock: dock, snapshotJSON: json)
+        }
+        if let snapshot = mailSnapshot, let json = snapshot.jsonString {
+            mailScene = SceneBridge.mailScene(dock: dock, snapshotJSON: json)
         }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,

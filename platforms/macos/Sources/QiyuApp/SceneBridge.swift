@@ -269,6 +269,36 @@ enum SceneBridge {
         )
     }
 
+    static func mailFetch(configJSON: String) -> QiyuMailFetchResponse? {
+        let pointer = configJSON.withCString { qiyu_mail_fetch_json($0) }
+        guard let pointer else { return nil }
+        defer { qiyu_string_free(pointer) }
+        return try? JSONDecoder().decode(
+            QiyuMailFetchResponse.self,
+            from: Data(String(cString: pointer).utf8)
+        )
+    }
+
+    static func mailScene(
+        dock: QiyuDock,
+        snapshotJSON: String,
+        locale: QiyuLocale? = nil
+    ) -> QiyuScene? {
+        let scene = snapshotJSON.withCString {
+            qiyu_mail_scene_for_dock_json(
+                dock.rawValue,
+                (locale ?? .current).rawValue,
+                $0
+            )
+        }
+        guard let scene else { return nil }
+        defer { qiyu_string_free(scene) }
+        return try? JSONDecoder().decode(
+            QiyuScene.self,
+            from: Data(String(cString: scene).utf8)
+        )
+    }
+
     static var abiVersion: UInt32 {
         qiyu_abi_version()
     }
