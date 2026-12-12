@@ -46,5 +46,12 @@ album art, lyrics, and system-volume state:
 ./scripts/macos-media-regression.sh
 ```
 
+`notification/` contains the persistent collapsed notification banner:
+
+```bash
+./scripts/macos-notification-fixture.sh
+./scripts/macos-notification-regression.sh
+```
+
 `localization/zh-cn` contains the Chinese island plus structural onboarding,
 settings, theme-editor, and About captures.

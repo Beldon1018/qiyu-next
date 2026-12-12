@@ -27,7 +27,10 @@ internal sealed record QiyuSettingsData(
     string ReduceMotion,
     string Mascot,
     string Language,
-    bool OnboardingCompleted);
+    bool OnboardingCompleted,
+    bool NotificationEnabled = false,
+    string NotificationPreview = "full",
+    bool NotificationDnd = false);
 
 internal static class QiyuSettingsStore
 {
@@ -53,7 +56,8 @@ internal static class QiyuSettingsStore
                             Dock = loaded.Dock ?? "top",
                             ReduceMotion = loaded.ReduceMotion ?? "automatic",
                             Mascot = loaded.Mascot ?? "adaptive",
-                            Language = loaded.Language ?? "system"
+                            Language = loaded.Language ?? "system",
+                            NotificationPreview = loaded.NotificationPreview ?? "full"
                         };
                     }
                 }
@@ -67,7 +71,7 @@ internal static class QiyuSettingsStore
     }
 
     private static QiyuSettingsData Defaults =>
-        new("top", 1.0, "automatic", "adaptive", "system", false);
+        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false);
 
     public static string Dock
     {
@@ -115,6 +119,30 @@ internal static class QiyuSettingsStore
     {
         get => Data.OnboardingCompleted;
         set => Save(Data with { OnboardingCompleted = value });
+    }
+
+    public static QiyuNotificationSettings NotificationSettings
+    {
+        get
+        {
+            var data = Data;
+            var preview = data.NotificationPreview.ToLowerInvariant() switch
+            {
+                "titleonly" => QiyuNotificationPreviewMode.TitleOnly,
+                "hidden" => QiyuNotificationPreviewMode.Hidden,
+                _ => QiyuNotificationPreviewMode.Full
+            };
+            return new QiyuNotificationSettings(
+                data.NotificationEnabled,
+                preview,
+                data.NotificationDnd);
+        }
+        set => Save(Data with
+        {
+            NotificationEnabled = value.Enabled,
+            NotificationPreview = value.PreviewMode.ToString().ToLowerInvariant(),
+            NotificationDnd = value.DoNotDisturb
+        });
     }
 
     private static void Save(QiyuSettingsData data)

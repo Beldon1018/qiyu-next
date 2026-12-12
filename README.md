@@ -28,12 +28,13 @@ core, new native shells, new design tokens, and a new release pipeline.
 - macOS MediaRemote/Accessibility media adapters and Windows SMTC media adapter
 - LRCLIB lyrics with shared LRC parsing, disk cache, retry, and synchronized current-line rendering
 - CoreAudio/SMTC-adjacent system volume and mute controls from the music card
+- Persistent WeChat/QQ/WeCom notification queue with privacy previews and do-not-disturb filtering
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
-- Independent settings window for theme, dock, scale, motion, mascot, and island visibility
+- Independent settings window for theme, dock, scale, motion, mascot, notifications, and island visibility
 - First-run onboarding with explicit permission policy and no empty system prompts
 - Shared English and Simplified Chinese localization for island scenes and native windows
 - VoiceOver/Narrator semantics for module navigation and the current primary action
@@ -147,6 +148,8 @@ The macOS static shell smoke is:
 ./scripts/macos-media-fixture.sh
 ./scripts/macos-media-regression.sh
 ./scripts/macos-lyrics-smoke.sh
+./scripts/macos-notification-fixture.sh
+./scripts/macos-notification-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -185,6 +188,8 @@ Support, update-feed, diagnostics, and restart behavior is documented in
 [`docs/SUPPORT.md`](docs/SUPPORT.md).
 Media adapters, artwork privacy, permissions, and platform limitations are
 documented in [`docs/MEDIA.md`](docs/MEDIA.md).
+Notification sources, permissions, privacy previews, and queue behavior are
+documented in [`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md).
 
 ## License
 

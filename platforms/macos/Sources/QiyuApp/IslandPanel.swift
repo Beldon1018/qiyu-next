@@ -141,7 +141,7 @@ final class IslandPanel: NSPanel {
     func updateMousePassthrough(at screenPoint: NSPoint) {
         guard !isDragging else { return }
         updateActiveScreen(at: screenPoint)
-        let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
+        let inside = islandView.interactiveRectInScreen(window: self).contains(screenPoint)
         ignoresMouseEvents = !inside
     }
 
@@ -196,6 +196,29 @@ final class IslandPanel: NSPanel {
 
     func applyMediaSession(_ session: QiyuMediaSession?) {
         islandView.applyMediaSession(session)
+    }
+
+    func applyNotificationSnapshot(_ snapshot: QiyuNotificationSnapshot?) {
+        islandView.applyNotificationSnapshot(snapshot)
+    }
+
+    func setNotificationIcon(_ image: NSImage?) {
+        islandView.setNotificationIcon(image)
+    }
+
+    var onNotificationOpen: (() -> Void)? {
+        get { islandView.onNotificationOpen }
+        set { islandView.onNotificationOpen = newValue }
+    }
+
+    var onNotificationDismiss: (() -> Void)? {
+        get { islandView.onNotificationDismiss }
+        set { islandView.onNotificationDismiss = newValue }
+    }
+
+    var onNotificationClearAll: (() -> Void)? {
+        get { islandView.onNotificationClearAll }
+        set { islandView.onNotificationClearAll = newValue }
     }
 
     private func engageKeyboardFocus() {
@@ -457,6 +480,10 @@ final class IslandPanel: NSPanel {
         }
         guard !islandView.isAnimating else { return fail("animation timer still active") }
 
+        guard islandView.runNotificationSmokeTest() else {
+            return fail("notification banner hit-testing failed")
+        }
+
         suspend()
         guard !isVisible else { return fail("suspend left panel visible") }
         resume()
@@ -573,6 +600,10 @@ final class IslandView: NSView {
     private var mediaSession: QiyuMediaSession?
     private var mediaSeekPreviewMs: Double?
     private var isSeekingMedia = false
+    private var notificationSnapshot: QiyuNotificationSnapshot?
+    private var notificationScene: QiyuScene?
+    private var notificationIcon: NSImage?
+    private var notificationClickArmed = false
     private var frameProbeTimestamps: [TimeInterval] = []
     private var frameProbeRenderMs: [Double] = []
     private var frameProbeActive = false
@@ -594,6 +625,9 @@ final class IslandView: NSView {
     var onMediaSeek: ((Double) -> Void)?
     var onMediaToggleMute: (() -> Void)?
     var onMediaVolumeAdjust: ((Double) -> Void)?
+    var onNotificationOpen: (() -> Void)?
+    var onNotificationDismiss: (() -> Void)?
+    var onNotificationClearAll: (() -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
@@ -730,7 +764,7 @@ final class IslandView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        return currentIslandRect.contains(local) ? self : nil
+        return currentIslandRect.contains(local) || notificationHitRect.contains(local) ? self : nil
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -770,6 +804,10 @@ final class IslandView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
+        if notificationHitRect.contains(local) {
+            notificationClickArmed = true
+            return
+        }
         guard currentIslandRect.contains(local) else { return }
         onEngageKeyboardFocus?()
         cancelHoverIntent()
@@ -808,6 +846,11 @@ final class IslandView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if notificationClickArmed {
+            notificationClickArmed = false
+            handleNotificationClick(at: convert(event.locationInWindow, from: nil))
+            return
+        }
         if isSeekingMedia {
             let position = mediaSeekPreviewMs
             isSeekingMedia = false
@@ -1095,6 +1138,68 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyNotificationSnapshot(_ snapshot: QiyuNotificationSnapshot?) {
+        notificationSnapshot = snapshot
+        if let json = snapshot?.jsonString {
+            notificationScene = SceneBridge.notificationScene(
+                dock: dock,
+                snapshotJSON: json
+            )
+        } else {
+            notificationScene = nil
+        }
+        needsDisplay = true
+    }
+
+    func setNotificationIcon(_ image: NSImage?) {
+        notificationIcon = image
+        needsDisplay = true
+    }
+
+    func runNotificationSmokeTest() -> Bool {
+        let snapshot = QiyuNotificationSnapshot(
+            items: [
+                QiyuNotificationItem(
+                    id: "smoke-notification",
+                    sourceId: "com.tencent.xinwechat",
+                    appName: "微信",
+                    title: "Smoke",
+                    body: "Notification",
+                    receivedAtMs: 1,
+                    priority: .high,
+                    hasAppIcon: false
+                ),
+            ],
+            previewMode: .full,
+            doNotDisturb: false
+        )
+        applyNotificationSnapshot(snapshot)
+        setProgressForVisual(0)
+        var opened = false
+        var dismissed = false
+        let previousOpen = onNotificationOpen
+        let previousDismiss = onNotificationDismiss
+        onNotificationOpen = { opened = true }
+        onNotificationDismiss = { dismissed = true }
+        defer {
+            onNotificationOpen = previousOpen
+            onNotificationDismiss = previousDismiss
+            applyNotificationSnapshot(nil)
+            setProgressForVisual(0)
+        }
+        let surface = notificationHitRect
+        guard !surface.isEmpty else { return false }
+        handleNotificationClick(at: NSPoint(x: surface.midX, y: surface.midY))
+        guard let dismiss = notificationScene?.elements.first(where: {
+            $0.id == "notification-dismiss-hit"
+        }) else { return false }
+        handleNotificationClick(at: NSPoint(
+            x: CGFloat(dismiss.x + dismiss.width / 2) * scale + oledOffset.x * scale,
+            y: CGFloat(dismiss.y + dismiss.height / 2) * scale + oledOffset.y * scale
+        ))
+        return opened && dismissed
+    }
+
     private func sceneForModule(_ module: QiyuModule) -> QiyuScene {
         if module == .music, let mediaSession,
            let json = displayedMediaSession(mediaSession).jsonString,
@@ -1151,6 +1256,10 @@ final class IslandView: NSView {
     }
 
     private func handleNonDragClick(at point: NSPoint) {
+        if progress < 0.2, notificationHitRect.contains(point) {
+            handleNotificationClick(at: point)
+            return
+        }
         for module in QiyuModule.allCases {
             let id = switch module {
             case .music: "music"
@@ -1173,6 +1282,45 @@ final class IslandView: NSView {
         } else if elementContains(id: "media-next", point: point, minimumSize: 28) {
             onMediaNext?()
         }
+    }
+
+    private func handleNotificationClick(at point: NSPoint) {
+        guard progress < 0.2,
+              let scene = notificationScene,
+              let dismiss = scene.elements.first(where: {
+                  $0.id == "notification-dismiss-hit"
+              }) else {
+            return
+        }
+        let sceneX = point.x / scale - oledOffset.x
+        let sceneY = point.y / scale - oledOffset.y
+        let dismissRect = NSRect(
+            x: CGFloat(dismiss.x),
+            y: CGFloat(dismiss.y),
+            width: max(28, CGFloat(dismiss.width)),
+            height: max(28, CGFloat(dismiss.height))
+        )
+        if dismissRect.contains(NSPoint(x: sceneX, y: sceneY)) {
+            onNotificationDismiss?()
+        } else {
+            onNotificationOpen?()
+        }
+    }
+
+    private var notificationHitRect: NSRect {
+        guard progress < 0.2,
+              let scene = notificationScene,
+              let element = scene.elements.first(where: {
+                  $0.id == "notification-surface"
+              }) else {
+            return .zero
+        }
+        return NSRect(
+            x: CGFloat(element.x) * scale + oledOffset.x * scale,
+            y: CGFloat(element.y) * scale + oledOffset.y * scale,
+            width: CGFloat(element.width) * scale,
+            height: CGFloat(element.height) * scale
+        )
     }
 
     private func elementContains(
@@ -1264,6 +1412,12 @@ final class IslandView: NSView {
         moduleProgress = 1
         expandedScene = sceneForModule(module)
         refreshMascot(seconds: 0)
+        if let snapshot = notificationSnapshot, let json = snapshot.jsonString {
+            notificationScene = SceneBridge.notificationScene(
+                dock: dock,
+                snapshotJSON: json
+            )
+        }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
@@ -1443,6 +1597,20 @@ final class IslandView: NSView {
         )
     }
 
+    func interactiveRectInScreen(window: NSWindow) -> NSRect {
+        let island = islandRectInScreen(window: window)
+        if notificationHitRect.isEmpty {
+            return island
+        }
+        let notification = NSRect(
+            x: window.frame.minX + notificationHitRect.minX,
+            y: window.frame.maxY - notificationHitRect.maxY,
+            width: notificationHitRect.width,
+            height: notificationHitRect.height
+        )
+        return island.union(notification)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let drawStartedAt = Date.timeIntervalSinceReferenceDate
         renderedFrames += 1
@@ -1463,6 +1631,9 @@ final class IslandView: NSView {
         context.setShouldAntialias(true)
         if progress < 0.999 {
             draw(scene: collapsedScene, alpha: 1 - progress)
+            if let notificationScene, progress < 0.2 {
+                draw(scene: notificationScene, alpha: 1 - progress / 0.2)
+            }
         }
         if progress > 0.001 {
             if let outgoingModuleScene, moduleProgress < 0.999 {
@@ -1545,7 +1716,10 @@ final class IslandView: NSView {
                     path.fill()
                 }
             case "image":
-                guard let image = mediaArtwork else { continue }
+                let image = element.imageRef == "notification-icon"
+                    ? notificationIcon
+                    : mediaArtwork
+                guard let image else { continue }
                 let rect = NSRect(
                     x: element.x,
                     y: element.y,

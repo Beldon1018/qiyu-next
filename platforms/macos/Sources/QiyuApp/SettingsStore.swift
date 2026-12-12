@@ -21,6 +21,9 @@ enum QiyuSettingsStore {
     private static let mascotKey = "qiyu.settings.mascot"
     private static let languageKey = "qiyu.settings.language"
     private static let onboardingKey = "qiyu.onboarding.completed"
+    private static let notificationPreviewKey = "qiyu.settings.notificationPreview"
+    private static let notificationDndKey = "qiyu.settings.notificationDnd"
+    private static let notificationEnabledKey = "qiyu.settings.notificationEnabled"
 
     static var dock: QiyuDock {
         get {
@@ -94,6 +97,26 @@ enum QiyuSettingsStore {
         set { UserDefaults.standard.set(newValue, forKey: onboardingKey) }
     }
 
+    static var notificationSettings: QiyuNotificationSettings {
+        get {
+            let preview = QiyuNotificationPreviewMode(
+                rawValue: UserDefaults.standard.string(forKey: notificationPreviewKey) ?? ""
+            ) ?? .full
+            return QiyuNotificationSettings(
+                enabled: UserDefaults.standard.object(forKey: notificationEnabledKey) == nil
+                    ? false
+                    : UserDefaults.standard.bool(forKey: notificationEnabledKey),
+                previewMode: preview,
+                doNotDisturb: UserDefaults.standard.bool(forKey: notificationDndKey)
+            )
+        }
+        set {
+            UserDefaults.standard.set(newValue.enabled, forKey: notificationEnabledKey)
+            UserDefaults.standard.set(newValue.previewMode.rawValue, forKey: notificationPreviewKey)
+            UserDefaults.standard.set(newValue.doNotDisturb, forKey: notificationDndKey)
+        }
+    }
+
     static func smokeTest() -> Bool {
         let originalDock = dock
         let originalScale = scale
@@ -101,6 +124,7 @@ enum QiyuSettingsStore {
         let originalMascot = mascot
         let originalLanguage = language
         let originalOnboarding = onboardingCompleted
+        let originalNotification = notificationSettings
         defer {
             dock = originalDock
             scale = originalScale
@@ -108,6 +132,7 @@ enum QiyuSettingsStore {
             mascot = originalMascot
             language = originalLanguage
             onboardingCompleted = originalOnboarding
+            notificationSettings = originalNotification
         }
         dock = .left
         scale = 1.2
@@ -115,8 +140,16 @@ enum QiyuSettingsStore {
         mascot = .focus
         language = .simplifiedChinese
         onboardingCompleted = true
+        notificationSettings = QiyuNotificationSettings(
+            enabled: true,
+            previewMode: .titleOnly,
+            doNotDisturb: true
+        )
         return dock == .left && abs(scale - 1.2) < 0.0001 &&
             reduceMotionMode == .on && mascot == .focus &&
-            language == .simplifiedChinese && onboardingCompleted
+            language == .simplifiedChinese && onboardingCompleted &&
+            notificationSettings.enabled &&
+            notificationSettings.previewMode == .titleOnly &&
+            notificationSettings.doNotDisturb
     }
 }

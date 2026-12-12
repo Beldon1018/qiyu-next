@@ -7,6 +7,17 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let motionPopup = NSPopUpButton()
     private let mascotPopup = NSPopUpButton()
     private let languagePopup = NSPopUpButton()
+    private let notificationPreviewPopup = NSPopUpButton()
+    private let notificationEnabledCheck = NSButton(
+        checkboxWithTitle: L10n.text("Enable notifications"),
+        target: nil,
+        action: nil
+    )
+    private let notificationDndCheck = NSButton(
+        checkboxWithTitle: L10n.text("Do not disturb"),
+        target: nil,
+        action: nil
+    )
     private let visibilityCheck = NSButton(
         checkboxWithTitle: L10n.text("Show Island"),
         target: nil,
@@ -18,6 +29,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onReduceMotion: (QiyuReduceMotionMode) -> Void
     private let onMascot: (QiyuMascotPreference) -> Void
     private let onLanguage: (QiyuLanguageMode) -> Void
+    private let onNotificationSettings: (QiyuNotificationSettings) -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private let onAbout: () -> Void
@@ -32,6 +44,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         reduceMotionMode: QiyuReduceMotionMode,
         mascot: QiyuMascotPreference,
         language: QiyuLanguageMode,
+        notificationSettings: QiyuNotificationSettings,
         visible: Bool,
         onTheme: @escaping (QiyuActiveTheme) -> Void,
         onDock: @escaping (QiyuDock) -> Void,
@@ -39,6 +52,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onReduceMotion: @escaping (QiyuReduceMotionMode) -> Void,
         onMascot: @escaping (QiyuMascotPreference) -> Void,
         onLanguage: @escaping (QiyuLanguageMode) -> Void,
+        onNotificationSettings: @escaping (QiyuNotificationSettings) -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void,
         onAbout: @escaping () -> Void
@@ -49,6 +63,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onReduceMotion = onReduceMotion
         self.onMascot = onMascot
         self.onLanguage = onLanguage
+        self.onNotificationSettings = onNotificationSettings
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         self.onAbout = onAbout
@@ -57,7 +72,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 590),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -74,6 +89,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             reduceMotionMode: reduceMotionMode,
             mascot: mascot,
             language: language,
+            notificationSettings: notificationSettings,
             visible: visible
         )
     }
@@ -104,6 +120,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             reduceMotionMode: QiyuSettingsStore.reduceMotionMode,
             mascot: QiyuSettingsStore.mascot,
             language: QiyuSettingsStore.language,
+            notificationSettings: QiyuSettingsStore.notificationSettings,
             visible: visible,
             onTheme: { _ in },
             onDock: { _ in },
@@ -111,6 +128,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onReduceMotion: { _ in },
             onMascot: { _ in },
             onLanguage: { _ in },
+            onNotificationSettings: { _ in },
             onVisibility: { _ in },
             onEditTheme: {},
             onAbout: {}
@@ -148,6 +166,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         reduceMotionMode: QiyuReduceMotionMode,
         mascot: QiyuMascotPreference,
         language: QiyuLanguageMode,
+        notificationSettings: QiyuNotificationSettings,
         visible: Bool
     ) {
         guard let content = window?.contentView else { return }
@@ -220,6 +239,35 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         languagePopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
         stack.addArrangedSubview(row(label: L10n.text("Language"), controls: [languagePopup]))
 
+        notificationPreviewPopup.addItems(
+            withTitles: QiyuNotificationPreviewMode.allCases.map(\.title)
+        )
+        notificationPreviewPopup.selectItem(
+            at: QiyuNotificationPreviewMode.allCases.firstIndex(
+                of: notificationSettings.previewMode
+            ) ?? 0
+        )
+        notificationPreviewPopup.target = self
+        notificationPreviewPopup.action = #selector(notificationPreviewChanged)
+        notificationPreviewPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        stack.addArrangedSubview(
+            row(label: L10n.text("Notification preview"), controls: [notificationPreviewPopup])
+        )
+
+        notificationDndCheck.state = notificationSettings.doNotDisturb ? .on : .off
+        notificationDndCheck.target = self
+        notificationDndCheck.action = #selector(notificationDndChanged)
+        stack.addArrangedSubview(
+            row(label: L10n.text("Do not disturb"), controls: [notificationDndCheck])
+        )
+
+        notificationEnabledCheck.state = notificationSettings.enabled ? .on : .off
+        notificationEnabledCheck.target = self
+        notificationEnabledCheck.action = #selector(notificationEnabledChanged)
+        stack.addArrangedSubview(
+            row(label: L10n.text("Notifications"), controls: [notificationEnabledCheck])
+        )
+
         visibilityCheck.state = visible ? .on : .off
         visibilityCheck.target = self
         visibilityCheck.action = #selector(visibilityChanged)
@@ -227,7 +275,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         let note = NSTextField(
             wrappingLabelWithString: L10n.text(
-                "Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart."
+                "Theme, dock, motion, mascot, notification, and language changes are saved. Scale and language apply after restart."
             )
         )
         note.textColor = .secondaryLabelColor
@@ -253,7 +301,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let caption = NSTextField(labelWithString: label)
         caption.alignment = .right
         caption.translatesAutoresizingMaskIntoConstraints = false
-        caption.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        caption.widthAnchor.constraint(equalToConstant: 130).isActive = true
         let row = NSStackView(views: [caption] + controls)
         row.orientation = .horizontal
         row.alignment = .centerY
@@ -309,6 +357,43 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let mode = modes[languagePopup.indexOfSelectedItem]
         QiyuSettingsStore.language = mode
         onLanguage(mode)
+    }
+
+    @objc private func notificationPreviewChanged() {
+        let modes = QiyuNotificationPreviewMode.allCases
+        guard modes.indices.contains(notificationPreviewPopup.indexOfSelectedItem) else {
+            return
+        }
+        let settings = QiyuNotificationSettings(
+            enabled: notificationEnabledCheck.state == .on,
+            previewMode: modes[notificationPreviewPopup.indexOfSelectedItem],
+            doNotDisturb: notificationDndCheck.state == .on
+        )
+        QiyuSettingsStore.notificationSettings = settings
+        onNotificationSettings(settings)
+    }
+
+    @objc private func notificationDndChanged() {
+        let settings = QiyuNotificationSettings(
+            enabled: notificationEnabledCheck.state == .on,
+            previewMode: QiyuNotificationPreviewMode.allCases[
+                max(0, notificationPreviewPopup.indexOfSelectedItem)
+            ],
+            doNotDisturb: notificationDndCheck.state == .on
+        )
+        QiyuSettingsStore.notificationSettings = settings
+        onNotificationSettings(settings)
+    }
+
+    @objc private func notificationEnabledChanged() {
+        let modes = QiyuNotificationPreviewMode.allCases
+        let settings = QiyuNotificationSettings(
+            enabled: notificationEnabledCheck.state == .on,
+            previewMode: modes[max(0, notificationPreviewPopup.indexOfSelectedItem)],
+            doNotDisturb: notificationDndCheck.state == .on
+        )
+        QiyuSettingsStore.notificationSettings = settings
+        onNotificationSettings(settings)
     }
 
     @objc private func visibilityChanged() {

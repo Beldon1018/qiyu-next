@@ -225,6 +225,37 @@ pub unsafe extern "C" fn qiyu_lyrics_timeline_json(lrc: *const c_char) -> *mut c
         .into_raw()
 }
 
+/// Returns the compact notification overlay scene for a dock and snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_notification_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::notification_scene_for_dock_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        snapshot_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(
+        serde_json::to_string(&scene).expect("notification scene serialization cannot fail"),
+    )
+    .expect("notification scene JSON cannot contain NUL")
+    .into_raw()
+}
+
 /// Returns the animated mascot-only scene for a dock and expression.
 ///
 /// `expression`: 0 idle, 1 happy, 2 curious, 3 sleepy, 4 alert, 5 focus.
@@ -576,6 +607,23 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
         assert_eq!(value[0]["timeMs"], 1000.0);
         assert_eq!(value[1]["text"], "Two");
+    }
+
+    #[test]
+    fn notification_scene_json_contains_persistent_banner() {
+        let snapshot = CString::new(
+            "{\"items\":[{\"id\":\"n1\",\"sourceId\":\"com.tencent.xinwechat\",\"appName\":\"微信\",\"title\":\"Alice\",\"body\":\"Hello\",\"receivedAtMs\":1,\"priority\":\"high\",\"hasAppIcon\":false}],\"previewMode\":\"full\",\"doNotDisturb\":false}",
+        )
+        .unwrap();
+        let output = unsafe { qiyu_notification_scene_for_dock_json(0, 1, snapshot.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "notification-surface"));
     }
 
     #[test]

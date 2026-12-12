@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingWindow: OnboardingWindow?
     private var aboutWindow: AboutWindow?
     private var mediaManager: MediaSessionManager?
+    private var notificationManager: NotificationCenterManager?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -48,12 +49,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             media.start()
         }
         mediaManager = media
+        let notifications = NotificationCenterManager()
+        notifications.onChange = { [weak panel] snapshot, icon in
+            panel?.applyNotificationSnapshot(snapshot)
+            panel?.setNotificationIcon(icon)
+        }
+        panel.onNotificationOpen = { notifications.openLatest() }
+        panel.onNotificationDismiss = { notifications.dismissLatest() }
+        panel.onNotificationClearAll = { notifications.clearAll() }
+        if !headless {
+            notifications.start()
+        }
+        notificationManager = notifications
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
             panel.applyMediaSession(session)
             if let artworkPath = ProcessInfo.processInfo.environment["QIYU_MEDIA_ARTWORK_FILE"] {
                 panel.setMediaArtwork(NSImage(contentsOfFile: artworkPath))
+            }
+        }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_NOTIFICATION_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(
+               QiyuNotificationSnapshot.self,
+               from: data
+           ) {
+            panel.applyNotificationSnapshot(snapshot)
+            if let iconPath = ProcessInfo.processInfo.environment["QIYU_NOTIFICATION_ICON_FILE"] {
+                panel.setNotificationIcon(NSImage(contentsOfFile: iconPath))
             }
         }
         reconcileIslandVisibility()
@@ -180,6 +204,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fullscreenMonitor?.stop()
         mediaManager?.stop()
         mediaManager = nil
+        notificationManager?.stop()
+        notificationManager = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
@@ -250,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reduceMotionMode: QiyuSettingsStore.reduceMotionMode,
             mascot: QiyuSettingsStore.mascot,
             language: QiyuSettingsStore.language,
+            notificationSettings: QiyuSettingsStore.notificationSettings,
             visible: userVisibleIsland,
             onTheme: { [weak panel] theme in panel?.applyTheme(theme) },
             onDock: { [weak panel] dock in
@@ -263,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 panel?.applyMascotPreference(preference.expression)
             },
             onLanguage: { _ in },
+            onNotificationSettings: { [weak self] _ in self?.notificationManager?.settingsDidChange() },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() },
             onAbout: { [weak self] in self?.openAbout() }

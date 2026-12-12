@@ -15,8 +15,11 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuScene _expanded = null!;
     private QiyuScene _mascot = null!;
     private ImageSource? _mediaArtwork;
+    private ImageSource? _notificationArtwork;
     private QiyuMediaSession? _mediaSession;
     private double? _mediaSeekPreviewMs;
+    private QiyuNotificationSnapshot? _notificationSnapshot;
+    private QiyuScene? _notificationScene;
     private QiyuScene? _outgoingModule;
     private QiyuModule _module = ModuleSelection.Value;
     private readonly Dictionary<QiyuModule, bool> _primaryState =
@@ -39,6 +42,8 @@ public sealed class IslandCanvas : FrameworkElement
     private System.Windows.Threading.DispatcherTimer? _hoverTimer;
     internal event Action<QiyuMediaCommand>? MediaCommandRequested;
     internal event Action? MediaMuteRequested;
+    internal event Action? NotificationOpenRequested;
+    internal event Action? NotificationDismissRequested;
 
     public IslandCanvas()
     {
@@ -67,7 +72,11 @@ public sealed class IslandCanvas : FrameworkElement
         }
     }
 
-    public bool ContainsPoint(Point point) => CurrentIslandRect.Contains(point);
+    public bool ContainsPoint(Point point) =>
+        MainIslandContainsPoint(point) ||
+        (_progress < 0.2 && NotificationRect.Contains(point));
+
+    internal bool MainIslandContainsPoint(Point point) => CurrentIslandRect.Contains(point);
 
     internal void SetPalette(QiyuPalette palette)
     {
@@ -78,6 +87,21 @@ public sealed class IslandCanvas : FrameworkElement
     internal void SetMediaArtwork(ImageSource? image)
     {
         _mediaArtwork = image;
+        InvalidateVisual();
+    }
+
+    internal void ApplyNotificationSnapshot(QiyuNotificationSnapshot? snapshot)
+    {
+        _notificationSnapshot = snapshot;
+        _notificationScene = snapshot is null
+            ? null
+            : SceneBridge.LoadNotification(_dock, snapshot);
+        InvalidateVisual();
+    }
+
+    internal void SetNotificationArtwork(ImageSource? image)
+    {
+        _notificationArtwork = image;
         InvalidateVisual();
     }
 
@@ -365,6 +389,25 @@ public sealed class IslandCanvas : FrameworkElement
         }
     }
 
+    internal bool IsNotificationAction(Point point) =>
+        _progress < 0.2 && NotificationRect.Contains(point);
+
+    internal void HandleNotificationClick(Point point)
+    {
+        if (_notificationScene?.Elements.FirstOrDefault(element =>
+                element.Id == "notification-dismiss-hit") is { } dismiss &&
+            ElementScreenRect(dismiss).Contains(point))
+        {
+            NotificationDismissRequested?.Invoke();
+            return;
+        }
+        if (_notificationScene?.Elements.Any(element =>
+                element.Id == "notification-surface") == true)
+        {
+            NotificationOpenRequested?.Invoke();
+        }
+    }
+
     internal IReadOnlyList<IslandAccessibilityActionInfo> AccessibilityActionInfos()
     {
         var actions = new List<IslandAccessibilityActionInfo>();
@@ -444,7 +487,23 @@ public sealed class IslandCanvas : FrameworkElement
         drawingContext.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
         if (_progress < 0.999)
         {
-            DrawScene(drawingContext, _collapsed, 1 - _progress, _palette, _mediaArtwork);
+            DrawScene(
+                drawingContext,
+                _collapsed,
+                1 - _progress,
+                _palette,
+                _mediaArtwork,
+                _notificationArtwork);
+            if (_notificationScene is not null && _progress < 0.2)
+            {
+                DrawScene(
+                    drawingContext,
+                    _notificationScene,
+                    1 - _progress / 0.2,
+                    _palette,
+                    _mediaArtwork,
+                    _notificationArtwork);
+            }
         }
         if (_progress > 0.001)
         {
@@ -455,19 +514,33 @@ public sealed class IslandCanvas : FrameworkElement
                     _outgoingModule,
                     _progress * (1 - _moduleProgress),
                     _palette,
-                    _mediaArtwork);
+                    _mediaArtwork,
+                    _notificationArtwork);
                 DrawScene(
                     drawingContext,
                     _expanded,
                     _progress * _moduleProgress,
                     _palette,
-                    _mediaArtwork);
+                    _mediaArtwork,
+                    _notificationArtwork);
             }
             else
             {
-                DrawScene(drawingContext, _expanded, _progress, _palette, _mediaArtwork);
+                DrawScene(
+                    drawingContext,
+                    _expanded,
+                    _progress,
+                    _palette,
+                    _mediaArtwork,
+                    _notificationArtwork);
             }
-            DrawScene(drawingContext, _mascot, _progress, _palette, _mediaArtwork);
+            DrawScene(
+                drawingContext,
+                _mascot,
+                _progress,
+                _palette,
+                _mediaArtwork,
+                _notificationArtwork);
         }
         drawingContext.Pop();
         drawingContext.Pop();
@@ -477,6 +550,9 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _collapsed = SceneBridge.Load(false, dock);
         _expanded = SceneForModule(_module);
+        _notificationScene = _notificationSnapshot is null
+            ? null
+            : SceneBridge.LoadNotification(dock, _notificationSnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
@@ -636,12 +712,29 @@ public sealed class IslandCanvas : FrameworkElement
         return new Rect(x, y, width, height).Contains(point);
     }
 
+    private Rect NotificationRect
+    {
+        get
+        {
+            var element = _notificationScene?.Elements.FirstOrDefault(candidate =>
+                candidate.Id == "notification-surface");
+            return element is null ? Rect.Empty : ElementScreenRect(element);
+        }
+    }
+
+    private Rect ElementScreenRect(QiyuElement element) => new(
+        element.X * _scale + _oledOffset.X * _scale,
+        element.Y * _scale + _oledOffset.Y * _scale,
+        element.Width * _scale,
+        element.Height * _scale);
+
     private static void DrawScene(
         DrawingContext dc,
         QiyuScene scene,
         double alpha,
         QiyuPalette palette,
-        ImageSource? artwork)
+        ImageSource? artwork,
+        ImageSource? notificationArtwork)
     {
         foreach (var element in scene.Elements)
         {
@@ -710,7 +803,10 @@ public sealed class IslandCanvas : FrameworkElement
                     }
                     break;
                 case "image":
-                    if (artwork is null) break;
+                    var image = element.ImageRef == "notification-icon"
+                        ? notificationArtwork
+                        : artwork;
+                    if (image is null) break;
                     var imageRect = new Rect(
                         element.X,
                         element.Y,
@@ -721,7 +817,7 @@ public sealed class IslandCanvas : FrameworkElement
                         element.Radius,
                         element.Radius));
                     dc.PushOpacity(element.Opacity * alpha);
-                    dc.DrawImage(artwork, imageRect);
+                    dc.DrawImage(image, imageRect);
                     dc.Pop();
                     dc.Pop();
                     break;

@@ -72,9 +72,18 @@ enum L10n {
         "Mascot": "吉祥物",
         "Visibility": "可见性",
         "Language": "语言",
+        "Notifications": "通知",
+        "Enable notifications": "启用通知",
+        "Do not disturb": "勿扰模式",
+        "Notification preview": "通知预览",
+        "Full preview": "完整预览",
+        "Title only": "仅标题",
+        "App name only": "仅应用名",
         "Applies after restart.": "重启后生效。",
         "Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart.":
             "主题、停靠、动态效果和吉祥物会立即保存。缩放和语言在重启后生效。",
+        "Theme, dock, motion, mascot, notification, and language changes are saved. Scale and language apply after restart.":
+            "主题、停靠、动态效果、吉祥物和通知会立即保存。缩放和语言在重启后生效。",
         "Close": "关闭",
         "Theme Tokens": "主题令牌",
         "Choose a built-in palette or tune every semantic color.": "选择内置色板，或调整每个语义颜色。",

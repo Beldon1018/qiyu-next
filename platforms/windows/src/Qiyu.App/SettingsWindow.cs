@@ -13,6 +13,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action<QiyuReduceMotionMode> _onMotion;
     private readonly Action<QiyuMascotPreference> _onMascot;
     private readonly Action<QiyuLanguageMode> _onLanguage;
+    private readonly Action<QiyuNotificationSettings> _onNotifications;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly Action _onAbout;
@@ -22,6 +23,9 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _motionBox = new();
     private readonly ComboBox _mascotBox = new();
     private readonly ComboBox _languageBox = new();
+    private readonly ComboBox _notificationPreviewBox = new();
+    private readonly CheckBox _notificationEnabled = new() { Content = L10n.T("Enable notifications") };
+    private readonly CheckBox _notificationDnd = new() { Content = L10n.T("Do not disturb") };
     private readonly CheckBox _visibility = new() { Content = L10n.T("Show Island") };
     private readonly double[] _scales = [0.8, 1.0, 1.2, 1.4];
     private bool _loading;
@@ -33,6 +37,7 @@ internal sealed class SettingsWindow : Window
         QiyuReduceMotionMode motion,
         QiyuMascotPreference mascot,
         QiyuLanguageMode language,
+        QiyuNotificationSettings notifications,
         bool visible,
         Action<QiyuActiveTheme> onTheme,
         Action<uint> onDock,
@@ -40,6 +45,7 @@ internal sealed class SettingsWindow : Window
         Action<QiyuReduceMotionMode> onMotion,
         Action<QiyuMascotPreference> onMascot,
         Action<QiyuLanguageMode> onLanguage,
+        Action<QiyuNotificationSettings> onNotifications,
         Action<bool> onVisibility,
         Action onEditTheme,
         Action onAbout)
@@ -50,6 +56,7 @@ internal sealed class SettingsWindow : Window
         _onMotion = onMotion;
         _onMascot = onMascot;
         _onLanguage = onLanguage;
+        _onNotifications = onNotifications;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _onAbout = onAbout;
@@ -58,13 +65,21 @@ internal sealed class SettingsWindow : Window
 
         Title = L10n.T("Qiyu Settings");
         Width = 580;
-        Height = 520;
+        Height = 610;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
         Topmost = true;
         FontFamily = QiyuFonts.Family;
-        BuildInterface(currentTheme, currentDock, scale, motion, mascot, language, visible);
+        BuildInterface(
+            currentTheme,
+            currentDock,
+            scale,
+            motion,
+            mascot,
+            language,
+            notifications,
+            visible);
     }
 
     private void BuildInterface(
@@ -74,6 +89,7 @@ internal sealed class SettingsWindow : Window
         QiyuReduceMotionMode motion,
         QiyuMascotPreference mascot,
         QiyuLanguageMode language,
+        QiyuNotificationSettings notifications,
         bool visible)
     {
         _loading = true;
@@ -145,6 +161,32 @@ internal sealed class SettingsWindow : Window
         _languageBox.SelectionChanged += (_, _) => LanguageChanged();
         AddBlock(root, Row(L10n.T("Language"), _languageBox));
 
+        _notificationPreviewBox.ItemsSource = new[]
+        {
+            L10n.T("Full preview"),
+            L10n.T("Title only"),
+            L10n.T("App name only")
+        };
+        _notificationPreviewBox.SelectedIndex = notifications.PreviewMode switch
+        {
+            QiyuNotificationPreviewMode.TitleOnly => 1,
+            QiyuNotificationPreviewMode.Hidden => 2,
+            _ => 0
+        };
+        _notificationPreviewBox.Width = 180;
+        _notificationPreviewBox.SelectionChanged += (_, _) => NotificationChanged();
+        AddBlock(root, Row(L10n.T("Notification preview"), _notificationPreviewBox));
+
+        _notificationEnabled.IsChecked = notifications.Enabled;
+        _notificationEnabled.Checked += (_, _) => NotificationChanged();
+        _notificationEnabled.Unchecked += (_, _) => NotificationChanged();
+        AddBlock(root, Row(L10n.T("Notifications"), _notificationEnabled));
+
+        _notificationDnd.IsChecked = notifications.DoNotDisturb;
+        _notificationDnd.Checked += (_, _) => NotificationChanged();
+        _notificationDnd.Unchecked += (_, _) => NotificationChanged();
+        AddBlock(root, Row(L10n.T("Do not disturb"), _notificationDnd));
+
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
         _visibility.Unchecked += (_, _) => VisibilityChanged();
@@ -152,7 +194,7 @@ internal sealed class SettingsWindow : Window
 
         AddBlock(root, new TextBlock
         {
-            Text = L10n.T("Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart."),
+            Text = L10n.T("Theme, dock, motion, mascot, notification, and language changes are saved. Scale and language apply after restart."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.Gray,
             Width = 500
@@ -191,7 +233,7 @@ internal sealed class SettingsWindow : Window
         row.Children.Add(new TextBlock
         {
             Text = label,
-            Width = 100,
+            Width = 130,
             TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 12, 0)
@@ -268,6 +310,22 @@ internal sealed class SettingsWindow : Window
         };
         QiyuSettingsStore.Language = mode;
         _onLanguage(mode);
+    }
+
+    private void NotificationChanged()
+    {
+        if (_loading) return;
+        var settings = new QiyuNotificationSettings(
+            _notificationEnabled.IsChecked == true,
+            _notificationPreviewBox.SelectedIndex switch
+            {
+                1 => QiyuNotificationPreviewMode.TitleOnly,
+                2 => QiyuNotificationPreviewMode.Hidden,
+                _ => QiyuNotificationPreviewMode.Full
+            },
+            _notificationDnd.IsChecked == true);
+        QiyuSettingsStore.NotificationSettings = settings;
+        _onNotifications(settings);
     }
 
     private void VisibilityChanged()

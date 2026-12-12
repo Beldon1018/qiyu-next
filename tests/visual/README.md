@@ -41,6 +41,13 @@ and system-volume state:
 ./scripts/macos-media-regression.sh
 ```
 
+The notification fixture uses a deterministic WeChat snapshot:
+
+```bash
+./scripts/macos-notification-fixture.sh
+./scripts/macos-notification-regression.sh
+```
+
 The general settings window has a structural capture smoke:
 
 ```bash

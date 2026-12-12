@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     private AboutWindow? _aboutWindow;
     private TrayController? _tray;
     private WindowsMediaSessionManager? _mediaManager;
+    private WindowsNotificationManager? _notificationManager;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -55,6 +56,14 @@ public partial class MainWindow : Window
         Island.MediaCommandRequested += command => _ = _mediaManager.SendAsync(command);
         Island.MediaMuteRequested += () => _mediaManager?.ToggleSystemMute();
         _mediaManager.Start();
+        _notificationManager = new WindowsNotificationManager();
+        _notificationManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyNotificationSnapshot(snapshot)));
+        };
+        Island.NotificationOpenRequested += () => _notificationManager?.OpenLatest();
+        Island.NotificationDismissRequested += () => _notificationManager?.DismissLatest();
+        _ = _notificationManager.StartAsync();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -164,12 +173,12 @@ public partial class MainWindow : Window
             }
         }
 
-        Island.RequestExpanded(Island.ContainsPoint(e.GetPosition(Island)));
+        Island.RequestExpanded(Island.MainIslandContainsPoint(e.GetPosition(Island)));
     }
 
     private void OnIslandMouseEnter(object sender, MouseEventArgs e)
     {
-        if (!_dragArmed && !_dragging)
+        if (!_dragArmed && !_dragging && Island.MainIslandContainsPoint(e.GetPosition(Island)))
         {
             Island.RequestExpanded(true);
         }
@@ -193,6 +202,12 @@ public partial class MainWindow : Window
     private void OnIslandMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (!Island.ContainsPoint(e.GetPosition(Island))) return;
+        if (Island.IsNotificationAction(e.GetPosition(Island)))
+        {
+            Island.HandleNotificationClick(e.GetPosition(Island));
+            e.Handled = true;
+            return;
+        }
         EngageKeyboardFocus();
         Island.SetExpanded(true);
         if (Island.TryBeginMediaSeek(e.GetPosition(Island)))
@@ -406,6 +421,7 @@ public partial class MainWindow : Window
             QiyuSettingsStore.ReduceMotionMode,
             QiyuSettingsStore.Mascot,
             QiyuSettingsStore.Language,
+            QiyuSettingsStore.NotificationSettings,
             _userVisible,
             theme =>
             {
@@ -422,6 +438,7 @@ public partial class MainWindow : Window
             _ => Island.RefreshMotionPreference(),
             preference => Island.ApplyMascotPreference(preference),
             _ => { },
+            _ => _notificationManager?.PublishSettingsChanged(),
             SetIslandVisible,
             OpenThemeEditor,
             () => OpenAbout());
@@ -542,6 +559,8 @@ public partial class MainWindow : Window
         _tray = null;
         _mediaManager?.Dispose();
         _mediaManager = null;
+        _notificationManager?.Dispose();
+        _notificationManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

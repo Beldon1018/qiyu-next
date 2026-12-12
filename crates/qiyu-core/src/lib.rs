@@ -9,6 +9,7 @@ pub mod lyrics;
 pub mod mascot;
 pub mod media;
 pub mod motion;
+pub mod notification;
 pub mod oled;
 pub mod placement;
 pub mod scene;
@@ -27,6 +28,11 @@ pub use media::{
     MediaSession, PlaybackState,
 };
 pub use motion::{retarget_duration, sample as sample_easing, value as motion_value, Easing};
+pub use notification::{
+    normalize_notifications, notification_card_rect, notification_scene_for_dock,
+    notification_scene_for_dock_json, NotificationItem, NotificationPreviewMode,
+    NotificationPriority, NotificationSnapshot, NOTIFICATION_QUEUE_LIMIT,
+};
 pub use oled::{offset as oled_offset, OledOffset};
 pub use placement::{
     clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
