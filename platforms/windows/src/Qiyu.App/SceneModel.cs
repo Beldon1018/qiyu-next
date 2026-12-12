@@ -5,7 +5,8 @@ internal sealed record QiyuScene(
     double Height,
     string Mode,
     List<QiyuElement> Elements,
-    QiyuPageInsets? PageInsets = null);
+    QiyuPageInsets? PageInsets = null,
+    string? Activity = null);
 
 internal readonly record struct QiyuPageInsets(double Top, double Bottom)
 {
@@ -39,4 +40,6 @@ internal sealed record QiyuRect(double X, double Y, double Width, double Height)
 internal sealed record QiyuOffset(double X, double Y);
 
 internal sealed record QiyuGlance(
-    string Time, string Date, string Title, bool Playing, bool Artwork, string Focus, string Temperature);
+    string Time, string Date, string Title, bool Playing, bool Artwork, string Focus, string Temperature,
+    string FocusPhase, double FocusProgress, string HeadsetName, IReadOnlyList<QiyuBatteryPart> Battery,
+    string NotificationApp, int Unread);

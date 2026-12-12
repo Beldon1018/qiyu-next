@@ -72,6 +72,11 @@ The queue is persisted at:
 
 ## Privacy and do not disturb
 
+The collapsed island displays the source app and unread count of the filtered
+queue. The compact summary receives neither sender nor message body. Clicking
+the banner still opens the source app. A drag temporarily hides the banner and
+preserves the queue.
+
 The settings window exposes:
 
 - Enable notifications

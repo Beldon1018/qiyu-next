@@ -14,6 +14,56 @@ public sealed class IslandCanvas : FrameworkElement
     private string? _hoveredControl;
     private QiyuGlance? _glance;
     private bool _compactPlaying;
+    private QiyuScene? _previousGlance;
+    private DateTime _activityStart;
+    private double _activityProgress = 1;
+    private QiyuWirelessDevice? _headsetNotice;
+    private readonly System.Windows.Threading.DispatcherTimer _headsetExpiry = new()
+    {
+        Interval = TimeSpan.FromMilliseconds(QiyuTokens.HeadsetNoticeMs)
+    };
+    private ImageSource? _dragArtwork;
+    private bool _dragging;
+    private bool _awaitingPointerExit;
+
+    internal Rect CompactRect
+    {
+        get
+        {
+            var rect = ToRect(_collapsedPlacement.Island);
+            rect.Offset(_oledOffset.X * _scale, _oledOffset.Y * _scale);
+            return rect;
+        }
+    }
+
+    internal bool ArmPress()
+    {
+        CancelHoverIntent();
+        _awaitingPointerExit = false;
+        _timer?.Stop();
+        _timer = null;
+        _target = _progress;
+        return _progress > 0.8;
+    }
+
+    internal void BeginCompactDrag()
+    {
+        _dragging = true;
+        _dragArtwork = _mediaArtwork;
+        UpdateHover(null);
+        SuspendMascotAnimation();
+        CollapseNow();
+    }
+
+    internal void FinishCompactDrag(bool underPointer)
+    {
+        _awaitingPointerExit = underPointer;
+        _dragging = false;
+        _dragArtwork = null;
+        RefreshGlance();
+        ResumeMascotAnimation();
+        InvalidateVisual();
+    }
     private bool _outgoingOverview;
     internal bool ShowingOverview { get; private set; }
     private double? _barSeconds;
@@ -63,7 +113,25 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuPageInsets TargetInsets => ShowingOverview ? default :
         (DetailScene(_module) ?? _expanded).PageInsets ?? default;
     private QiyuPageInsets PageInsets => _resizeStart.Interpolate(TargetInsets, _moduleProgress);
-    private double PageOriginY => _oledOffset.Y + PageInsets.Top;
+    private Vector _floatingShift;
+    private double PageOriginX => _oledOffset.X + _floatingShift.X;
+    private double NoticeOriginY => _oledOffset.Y + _floatingShift.Y;
+    private double PageTranslationY
+    {
+        get
+        {
+            var inset = PageInsets;
+            var shift = _floatingShift.Y;
+            return inset.Top + Math.Max(0, shift - inset.Top) + Math.Min(0, shift + inset.Bottom);
+        }
+    }
+    private double PageOriginY => _oledOffset.Y + PageTranslationY;
+
+    internal void SetFloatingShift(double x, double y)
+    {
+        _floatingShift = new Vector(x, y);
+        InvalidateVisual();
+    }
     private DateTime _mascotEpoch = DateTime.UtcNow;
     private bool _mascotPaused;
     private bool _reduceMotion = MotionPreferences.ReduceMotion;
@@ -87,6 +155,12 @@ public sealed class IslandCanvas : FrameworkElement
 
     public IslandCanvas()
     {
+        _headsetExpiry.Tick += (_, _) =>
+        {
+            _headsetExpiry.Stop();
+            _headsetNotice = null;
+            RefreshGlance();
+        };
         _dock = DockSelection.Value;
         _modulePreferences = QiyuSettingsStore.ModulePreferences;
         _module = _modulePreferences.SelectedModule(ModuleSelection.Override ?? VisibleModules[0]);
@@ -108,7 +182,8 @@ public sealed class IslandCanvas : FrameworkElement
             var collapsed = ToRect(_collapsedPlacement.Island);
             var expanded = ToRect(_expandedPlacement.Island);
             var insets = PageInsets;
-            expanded.Y += insets.Top * _scale;
+            expanded.X += _floatingShift.X * _scale;
+            expanded.Y += PageTranslationY * _scale;
             expanded.Height -= (insets.Top + insets.Bottom) * _scale;
             return new Rect(
                 Lerp(collapsed.X, expanded.X, _progress) + _oledOffset.X * _scale,
@@ -145,19 +220,35 @@ public sealed class IslandCanvas : FrameworkElement
 
     private void RefreshGlance()
     {
+        if (_dragging) return;
         var media = _modulePreferences.IsEnabled(QiyuModule.Music) ? _mediaSession : null;
         var focus = _productivitySnapshot?.Focus;
         var remaining = _modulePreferences.IsEnabled(QiyuModule.Focus) && focus?.Phase is "focus" or "break" or "paused"
             ? $"{focus.RemainingSeconds / 60:00}:{focus.RemainingSeconds % 60:00}" : "";
         var weather = _modulePreferences.IsEnabled(QiyuModule.Today) ? _dailySnapshot?.Weather : null;
+        var app = _notificationScene?.Elements.FirstOrDefault(e => e.Id == "notification-app")?.Text ?? "";
+        var count = _notificationScene?.Elements.FirstOrDefault(e => e.Id == "notification-count")?.Text;
+        var elapsed = remaining.Length > 0 && focus is { TotalSeconds: > 0 }
+            ? 1 - (double)focus.RemainingSeconds / focus.TotalSeconds : 0;
         var value = new QiyuGlance(_clockText, _telemetrySnapshot?.DateLabel ?? "", media?.Title ?? "",
             media?.State == "playing", media?.ArtworkRef is not null, remaining,
-            weather is null ? "" : $"{weather.TemperatureC:0}°");
+            weather is null ? "" : $"{weather.TemperatureC:0}°",
+            remaining.Length > 0 ? focus!.Phase : "", elapsed,
+            _headsetNotice?.Name ?? "", _headsetNotice?.BatteryParts is { } parts ? parts : Array.Empty<QiyuBatteryPart>(),
+            app, app.Length == 0 ? 0 : int.TryParse(count, out var unread) ? unread : 1);
         if (_glance == value) return;
+        var incoming = SceneBridge.LoadGlance(_dock, value);
+        if (_glance is not null && !_reduceMotion && !_mascotPaused && !IsMouseCaptured && _progress == 0 && _target == 0 &&
+            (incoming.Activity != _collapsed.Activity || (incoming.Activity is "playing" or "paused" && _glance.Title != value.Title)))
+        {
+            _previousGlance = _collapsed;
+            _activityProgress = 0;
+            _activityStart = DateTime.UtcNow;
+        }
         _glance = value;
-        _collapsed = SceneBridge.LoadGlance(_dock, value);
+        _collapsed = incoming;
         _compactPlaying = _collapsed.Elements.Any(element => element.MusicBar.HasValue);
-        if (_compactPlaying && _progress < 1) StartMascotTimer();
+        if (_previousGlance is not null || (_compactPlaying && _progress < 1)) StartMascotTimer();
         else if (_target == 0 && _progress == 0) StopMascotTimer();
         InvalidateVisual();
     }
@@ -180,6 +271,7 @@ public sealed class IslandCanvas : FrameworkElement
         _notificationScene = snapshot is null
             ? null
             : SceneBridge.LoadNotification(_dock, snapshot);
+        RefreshGlance();
         InvalidateVisual();
     }
 
@@ -191,7 +283,23 @@ public sealed class IslandCanvas : FrameworkElement
 
     internal void ApplyWirelessSnapshot(QiyuWirelessSnapshot? snapshot)
     {
+        var audio = snapshot?.Devices.Where(device => device.Connected &&
+            device.Kind is QiyuWirelessKind.Earbuds or QiyuWirelessKind.Headphones).ToList() ?? new();
+        var added = audio.FirstOrDefault(device =>
+            _wirelessSnapshot?.Devices.Any(previous => previous.Connected && previous.Id == device.Id) != true);
         _wirelessSnapshot = snapshot;
+        if (added is not null)
+        {
+            _headsetNotice = added;
+            _headsetExpiry.Stop();
+            _headsetExpiry.Start();
+        }
+        else if (_headsetNotice is { } current)
+        {
+            _headsetNotice = audio.FirstOrDefault(device => device.Id == current.Id);
+            if (_headsetNotice is null) _headsetExpiry.Stop();
+        }
+        RefreshGlance();
         if (!ShowingOverview) return;
         RefreshWireless();
         InvalidateVisual();
@@ -339,6 +447,7 @@ public sealed class IslandCanvas : FrameworkElement
         }
 
         _target = target;
+        FinishGlanceTransition();
         _timer?.Stop();
         _timer = null;
         if (expanded)
@@ -404,6 +513,12 @@ public sealed class IslandCanvas : FrameworkElement
 
     internal void RequestExpanded(bool expanded)
     {
+        if (_dragging) return;
+        if (_awaitingPointerExit)
+        {
+            if (expanded) return;
+            _awaitingPointerExit = false;
+        }
         if (!expanded)
         {
             CancelHoverIntent();
@@ -415,7 +530,7 @@ public sealed class IslandCanvas : FrameworkElement
             CancelHoverIntent();
             return;
         }
-        if (_progress > 0.001 || _reduceMotion)
+        if (_progress > 0.001)
         {
             CancelHoverIntent();
             SetExpanded(true);
@@ -742,7 +857,7 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     internal bool IsNotificationAction(Point point) =>
-        _progress < 0.2 && _notificationScene?.Elements.FirstOrDefault(element =>
+        !_dragging && _progress < 0.2 && _notificationScene?.Elements.FirstOrDefault(element =>
             element.Id == "notification-surface") is { } surface &&
         RoundedContains(ElementScreenRect(surface), surface.Radius * _scale, point);
 
@@ -809,10 +924,10 @@ public sealed class IslandCanvas : FrameworkElement
         var element = candidates.FirstOrDefault(candidate => candidate.Id == id);
         if (element is null) return null;
         var origin = PointToScreen(new Point(
-            element.X * _scale + _oledOffset.X * _scale,
+            element.X * _scale + PageOriginX * _scale,
             element.Y * _scale + PageOriginY * _scale));
         var extent = PointToScreen(new Point(
-            (element.X + Math.Max(1, element.Width)) * _scale + _oledOffset.X * _scale,
+            (element.X + Math.Max(1, element.Width)) * _scale + PageOriginX * _scale,
             (element.Y + Math.Max(minimumHeight, element.Height)) * _scale +
             PageOriginY * _scale));
         return new Rect(origin, extent);
@@ -848,17 +963,21 @@ public sealed class IslandCanvas : FrameworkElement
         base.OnRender(dc);
         var outline = new RectangleGeometry(CurrentIslandRect, CornerRadius, CornerRadius);
         var surface = _palette.Surface;
-        surface.A = 247;
+        surface.A = _dragging ? (byte)255 : (byte)247;
         dc.DrawGeometry(new SolidColorBrush(surface), null, outline);
         dc.PushClip(outline);
         dc.PushTransform(new ScaleTransform(_scale, _scale));
         dc.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
         var compact = Math.Max(0, 1 - _progress / QiyuTokens.CompactFadeEnd);
         var expanded = Math.Max(0, (_progress - QiyuTokens.ContentFadeStart) / (1 - QiyuTokens.ContentFadeStart));
-        if (compact > 0) DrawScene(dc, _collapsed, compact);
+        if (compact > 0)
+        {
+            if (_previousGlance is not null) DrawScene(dc, _previousGlance, compact * (1 - _activityProgress));
+            DrawScene(dc, _collapsed, compact * _activityProgress);
+        }
         if (expanded > 0)
         {
-            dc.PushTransform(new TranslateTransform(0, PageInsets.Top));
+            dc.PushTransform(new TranslateTransform(_floatingShift.X, PageTranslationY));
             if (_outgoingModule is not null && _moduleProgress < 1)
             {
                 DrawModule(dc, _outgoingModule, _outgoingDetail, _outgoingOverview, expanded * (1 - _moduleProgress));
@@ -869,10 +988,10 @@ public sealed class IslandCanvas : FrameworkElement
         dc.Pop();
         dc.Pop();
         dc.Pop();
-        if (_notificationScene is not null && _progress < 0.2)
+        if (!_dragging && _notificationScene is not null && _progress < 0.2)
         {
             dc.PushTransform(new ScaleTransform(_scale, _scale));
-            dc.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
+            dc.PushTransform(new TranslateTransform(PageOriginX, NoticeOriginY));
             DrawScene(dc, _notificationScene, 1 - _progress / 0.2);
             dc.Pop();
             dc.Pop();
@@ -894,6 +1013,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     private void LoadDock(uint dock)
     {
+        FinishGlanceTransition();
         _glance = null;
         RefreshGlance();
         _expanded = SceneForModule(_module);
@@ -973,11 +1093,21 @@ public sealed class IslandCanvas : FrameworkElement
         };
         _mascotTimer.Tick += (_, _) =>
         {
+            if (_previousGlance is not null)
+            {
+                _activityProgress = MotionBridge.Value(0, 1, _activityStart, QiyuTokens.ActivitySwitchMs,
+                    QiyuTokens.ModuleEasing, false);
+                if (_activityProgress >= 1)
+                {
+                    FinishGlanceTransition();
+                    InvalidateVisual();
+                }
+            }
             if (ShowingOverview)
             {
                 RefreshMascot((DateTime.UtcNow - _mascotEpoch).TotalSeconds);
             }
-            else if (!NeedsWaveAnimation)
+            else if (!NeedsWaveAnimation && _previousGlance is null)
             {
                 StopMascotTimer();
                 return;
@@ -1019,8 +1149,15 @@ public sealed class IslandCanvas : FrameworkElement
         _moduleTimer = null;
     }
 
+    private void FinishGlanceTransition()
+    {
+        _previousGlance = null;
+        _activityProgress = 1;
+    }
+
     private void StopMascotTimer()
     {
+        FinishGlanceTransition();
         _mascotTimer?.Stop();
         _mascotTimer = null;
         _barSeconds = null;
@@ -1077,7 +1214,7 @@ public sealed class IslandCanvas : FrameworkElement
         var track = _expanded.Elements.FirstOrDefault(element =>
             element.Id == "media-progress-track");
         if (track is null) return null;
-        var x = track.X * _scale + _oledOffset.X * _scale;
+        var x = track.X * _scale + PageOriginX * _scale;
         var y = track.Y * _scale + PageOriginY * _scale;
         var width = Math.Max(1, track.Width * _scale);
         var height = Math.Max(24, track.Height + 20) * _scale;
@@ -1097,7 +1234,7 @@ public sealed class IslandCanvas : FrameworkElement
         if (element is null) return false;
         var width = Math.Max(minimumSize, element.Width) * _scale;
         var height = Math.Max(minimumSize, element.Height) * _scale;
-        var x = element.X * _scale + _oledOffset.X * _scale -
+        var x = element.X * _scale + PageOriginX * _scale -
             (width - element.Width * _scale) / 2;
         var y = element.Y * _scale + PageOriginY * _scale -
             (height - element.Height * _scale) / 2;
@@ -1105,8 +1242,8 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     private Rect ElementScreenRect(QiyuElement element, double? originY = null) => new(
-        (element.X + _oledOffset.X) * _scale,
-        (element.Y + (originY ?? _oledOffset.Y)) * _scale,
+        (element.X + PageOriginX) * _scale,
+        (element.Y + (originY ?? NoticeOriginY)) * _scale,
         element.Width * _scale,
         element.Height * _scale);
 
@@ -1205,7 +1342,7 @@ public sealed class IslandCanvas : FrameworkElement
                 case "image":
                     var image = element.ImageRef == "notification-icon"
                         ? _notificationArtwork
-                        : _mediaArtwork;
+                        : _dragging ? _dragArtwork : _mediaArtwork;
                     if (image is null) break;
                     var imageRect = new Rect(
                         element.X,

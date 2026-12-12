@@ -89,7 +89,7 @@ internal static class MonitorService
             throw new InvalidOperationException("GetMonitorInfoW failed");
         }
 
-        uint dpi = 96;
+        uint dpi = 0;
         try
         {
             // MDT_EFFECTIVE_DPI = 0. This queries the target monitor, not the
@@ -104,7 +104,7 @@ internal static class MonitorService
             // Older systems: fall back to the window DPI below.
         }
 
-        if (dpi == 96 && hwnd != IntPtr.Zero)
+        if (dpi == 0 && hwnd != IntPtr.Zero)
         {
             try
             {
@@ -120,6 +120,6 @@ internal static class MonitorService
         return new MonitorSnapshot(
             new PixelRect(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom),
             new PixelRect(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom),
-            dpi);
+            dpi == 0 ? 96u : dpi);
     }
 }

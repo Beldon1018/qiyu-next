@@ -93,11 +93,12 @@ internal sealed class WindowsBluetoothManager : IDisposable
                             parts.Add(new QiyuBatteryPart("overall", "Battery", level, false));
                         }
                     }
-                    if (parts.Count == 0) continue;
+                    var kind = DeviceKind(info.Name);
+                    if (parts.Count == 0 && kind is not (QiyuWirelessKind.Headphones or QiyuWirelessKind.Earbuds)) continue;
                     devices.Add(new QiyuWirelessDevice(
                         info.Id,
                         string.IsNullOrWhiteSpace(info.Name) ? "Bluetooth Device" : info.Name,
-                        DeviceKind(info.Name),
+                        kind,
                         true,
                         info.Properties.TryGetValue("System.Devices.Aep.DeviceAddress", out var address)
                             ? address?.ToString()
@@ -216,8 +217,8 @@ internal sealed class WindowsBluetoothManager : IDisposable
     private static QiyuWirelessKind DeviceKind(string name)
     {
         var value = name.ToLowerInvariant();
-        if (value.Contains("airpods") || value.Contains("耳机")) return QiyuWirelessKind.Earbuds;
-        if (value.Contains("headphone") || value.Contains("助听器")) return QiyuWirelessKind.Headphones;
+        if (value.Contains("airpods") || value.Contains("buds") || value.Contains("耳机")) return QiyuWirelessKind.Earbuds;
+        if (value.Contains("headphone") || value.Contains("headset") || value.Contains("助听器")) return QiyuWirelessKind.Headphones;
         if (value.Contains("mouse") || value.Contains("鼠标")) return QiyuWirelessKind.Mouse;
         if (value.Contains("keyboard") || value.Contains("键盘")) return QiyuWirelessKind.Keyboard;
         if (value.Contains("speaker") || value.Contains("音箱")) return QiyuWirelessKind.Speaker;

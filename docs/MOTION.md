@@ -32,13 +32,23 @@ reduced-motion flag.
 
 - Pointing at the collapsed island starts the expand transition only after the
   shared hover-intent delay.
-- Leaving or clicking cancels a pending hover intent.
+- A press cancels hover intent. Moving more than four logical points starts a
+  drag. A release below the threshold activates the click. Seeking has its own
+  gesture and never starts a window drag.
+- Dragging freezes the compact activity, cover and waveform. New data is applied
+  on release. Hover resumes once the pointer leaves and re-enters the island.
+  A click can still open the island immediately.
 - Reversing an in-flight transition starts from the current rendered value; it
   never snaps to either endpoint.
 - Interrupted duration is proportional to the remaining distance and never
   shorter than the shared minimum.
 
 ## Compact activity and transitions
+
+`glance.rs` selects one activity in priority order. A visible notification wins,
+followed by a brief headphone connection notice, focus or break, playback and
+finally the idle date. The capsule stays the same size. Activity changes and
+song changes use a 180 ms crossfade. Countdown ticks keep the same scene type.
 
 The compact and expanded content use separate opacity ranges inside a single
 animated outline. The clock changes at minute boundaries. While a song is
@@ -57,7 +67,7 @@ system client-area animation preference and reacts to
 When reduced motion is enabled:
 
 - expand and collapse resolve immediately
-- hover intent resolves immediately
+- the hover delay still distinguishes a press from a hover, then expansion resolves immediately
 - mascot blinking, gaze, sway, and breathing stop at a stable pose
 - all timers used only for decorative motion stop
 
@@ -78,6 +88,11 @@ during the intro and instrumental gaps.
 ./scripts/macos-reduced-motion-smoke.sh
 ./scripts/macos-frame-baseline.sh
 ```
+
+The macOS drag smoke moves a real panel using simulated screen positions.
+It checks 32 identical offscreen renders while injecting media and chat updates,
+repeated pointer coordinates, release, edge fitting, interrupted drags and both
+side docks. It cannot verify compositor flicker or physical mixed-DPI displays.
 
 The normal smoke checks hover delay, reversal without a jump, sustained frame
 updates, and settled zero-redraw behavior. The reduced-motion smoke checks

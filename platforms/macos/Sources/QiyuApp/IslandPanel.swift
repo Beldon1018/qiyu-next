@@ -15,7 +15,8 @@ final class IslandPanel: NSPanel {
     private let scale: CGFloat
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
-    private var isDragging = false
+    private var dragAnchor: NSPoint?
+    private var isDragging: Bool { dragAnchor != nil }
     private var lastPointerBounds: NSRect?
     private var keyboardFocused = false
     private var freePlacement = false
@@ -65,14 +66,14 @@ final class IslandPanel: NSPanel {
             guard let self else { return }
             self.backdrop.updateMask(rect: rect, radius: radius)
             // A shorter page can uncover a stationary pointer without a mouse move.
-            guard self.lastPointerBounds != rect, !self.isDragging,
+            guard self.lastPointerBounds != rect, !self.isDragging, !self.islandView.pressPending,
                   !LocalStorage.isolated, self.isVisible else { return }
             self.lastPointerBounds = rect
             let inside = self.islandView.containsScreenPoint(NSEvent.mouseLocation, in: self, includeNotification: true)
             if self.ignoresMouseEvents == inside { self.ignoresMouseEvents = !inside }
         }
-        islandView.onDragBegan = { [weak self] in self?.beginDrag() }
-        islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
+        islandView.onDragBegan = { [weak self] start in self?.beginDrag(at: start) }
+        islandView.onDragMoved = { [weak self] point in self?.drag(to: point) }
         islandView.onDragEnded = { [weak self] point in self?.endDrag(at: point) }
         islandView.onRequestSettings = { [weak self] in self?.onRequestSettings?() }
         islandView.onRequestThemeEditor = { [weak self] in self?.onRequestThemeEditor?() }
@@ -130,7 +131,7 @@ final class IslandPanel: NSPanel {
     func startScreenTracking() {
         screenTimer?.invalidate()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self, !self.isDragging else { return }
+            guard let self, !self.isDragging, !self.islandView.pressPending else { return }
             self.islandView.refreshClock()
             guard !self.freePlacement else { return }
             self.updateActiveScreen(at: NSEvent.mouseLocation)
@@ -146,19 +147,25 @@ final class IslandPanel: NSPanel {
     }
 
     func repositionForCurrentScreen() {
-        guard !freePlacement else { return }
-        position(on: preferredScreen())
+        guard !isDragging, !islandView.pressPending else { return }
+        if freePlacement {
+            let rect = islandView.compactRectInScreen(window: self)
+            if let target = screen(at: NSPoint(x: rect.midX, y: rect.midY)) ?? preferredScreen() {
+                activeScreen = target
+                placeFloating(in: target.visibleFrame)
+            }
+        } else { position(on: preferredScreen()) }
     }
 
     func updateMousePassthrough(at screenPoint: NSPoint) {
-        guard !isDragging else { return }
+        guard !isDragging, !islandView.pressPending else { return }
         updateActiveScreen(at: screenPoint)
         let inside = islandView.containsScreenPoint(screenPoint, in: self, includeNotification: true)
         ignoresMouseEvents = !inside
     }
 
     func updateHover(at screenPoint: NSPoint) {
-        guard !isDragging else { return }
+        guard !isDragging, !islandView.pressPending else { return }
         updateActiveScreen(at: screenPoint)
         let inside = islandView.containsScreenPoint(screenPoint, in: self)
         islandView.requestExpanded(inside)
@@ -347,58 +354,172 @@ final class IslandPanel: NSPanel {
         super.resignKey()
     }
 
-    private func beginDrag() {
-        isDragging = true
-        freePlacement = false
+    private func beginDrag(at press: NSPoint) {
+        // Capture the grab point once. An expanded control may be outside the
+        // capsule, in which case collapse under the pointer at its center.
+        let compact = islandView.compactRectInScreen(window: self)
+        let grab = compact.contains(press) ? press : NSPoint(x: compact.midX, y: compact.midY)
+        dragAnchor = NSPoint(x: grab.x - compact.minX, y: grab.y - compact.minY)
         ignoresMouseEvents = false
         islandView.collapseForDrag()
+        islandView.displayIfNeeded()
+        backdrop.isHidden = true
     }
 
-    private func drag(by delta: NSPoint) {
-        guard isDragging, let screen = activeScreen else { return }
+    private func drag(to point: NSPoint) {
+        guard let anchor = dragAnchor, let screen = screen(at: point) ?? activeScreen else { return }
+        activeScreen = screen
         let work = screen.visibleFrame
-        let proposedX = frame.minX + delta.x
-        let proposedBottomY = frame.minY + delta.y
-        let workTop = screen.frame.maxY - work.maxY
-        let proposedTopY = screen.frame.maxY - (proposedBottomY + frame.height)
+        let compact = islandView.compactRectInScreen(window: self)
         let clamped = PanelBridge.clampWindow(
-            windowX: proposedX,
-            windowY: proposedTopY,
-            windowWidth: frame.width,
-            windowHeight: frame.height,
-            workX: work.minX,
-            workY: workTop,
-            workWidth: work.width,
-            workHeight: work.height
+            windowX: point.x - anchor.x, windowY: point.y - anchor.y,
+            windowWidth: compact.width, windowHeight: compact.height,
+            workX: work.minX, workY: work.minY, workWidth: work.width, workHeight: work.height
         )
-        setFrameOrigin(NSPoint(
-            x: clamped.x,
-            y: screen.frame.maxY - (clamped.y + clamped.height)
-        ))
+        let next = NSPoint(x: clamped.x - (compact.minX - frame.minX),
+                           y: clamped.y - (compact.minY - frame.minY))
+        if hypot(next.x - frame.minX, next.y - frame.minY) >= 0.25 { setFrameOrigin(next) }
     }
 
     private func endDrag(at screenPoint: NSPoint) {
         guard isDragging else { return }
-        isDragging = false
+        drag(to: screenPoint)
+        defer {
+            dragAnchor = nil
+            backdrop.isHidden = false
+            lastPointerBounds = nil
+            updateMousePassthrough(at: screenPoint)
+        }
         guard let screen = screen(at: screenPoint) ?? activeScreen else { return }
+        activeScreen = screen
         let work = screen.visibleFrame
         let nearest = PanelBridge.nearestDock(
-            workX: work.minX,
-            workY: screen.frame.maxY - work.maxY,
-            workWidth: work.width,
-            workHeight: work.height,
-            pointerX: screenPoint.x,
-            pointerY: screen.frame.maxY - screenPoint.y
+            workX: work.minX, workY: screen.frame.maxY - work.maxY,
+            workWidth: work.width, workHeight: work.height,
+            pointerX: screenPoint.x, pointerY: screen.frame.maxY - screenPoint.y
         )
-        if let nearest {
-            freePlacement = false
-            changeDock(nearest)
-        } else {
-            // Keep the manually dropped window position instead of snapping it
-            // back to an edge. This is the free-placement mode.
-            freePlacement = true
+        if let nearest { changeDock(nearest) }
+        else { placeFloating(in: work) }
+    }
+
+    private func placeFloating(in work: NSRect) {
+        let capsule = islandView.compactRectInScreen(window: self)
+        let fit = PanelBridge.floating(work: work, capsule: capsule, dock: dock, scale: scale)
+        freePlacement = true
+        // This is a temporary growth direction, not a change to the user's dock preference.
+        dock = fit.dock
+        islandView.setDock(dock)
+        islandView.setFloatingShift(x: fit.shiftX, y: fit.shiftY)
+        let next = NSPoint(x: work.minX + fit.window.x, y: work.maxY - fit.window.y - frame.height)
+        if hypot(next.x - frame.minX, next.y - frame.minY) >= 0.5 { setFrameOrigin(next) }
+    }
+
+    // Use the production press/move/release path without posting system events.
+    private func runDragSmokeTest(work: NSRect) -> Bool {
+        let view = islandView
+        view.setProgressForVisual(0)
+        let capsule = view.compactRectInScreen(window: self)
+        var dragFrame: Data?
+        let incoming = QiyuNotificationSnapshot(items: [QiyuNotificationItem(
+            id: "drag-test", sourceId: "fixture", appName: "Chat", title: "Private",
+            body: "Private", receivedAtMs: 1, priority: .normal, hasAppIcon: false
+        )], previewMode: .hidden, doNotDisturb: false)
+        let start = NSPoint(x: capsule.midX + 6, y: capsule.midY - 4)
+        view.requestExpanded(true)
+        view.armPress(at: start)
+        view.movePress(to: NSPoint(x: start.x + 2, y: start.y))
+        pumpRunLoop(for: QiyuTokens.hoverIntentMs / 1000 + 0.03)
+        guard !isDragging, view.currentProgress == 0, !keyboardFocused else { return false }
+        for step in 0..<32 {
+            let point = NSPoint(x: work.midX + CGFloat(step) * 2, y: work.midY + CGFloat(step))
+            view.movePress(to: point)
+            view.requestExpanded(true)
+            let actual = view.islandRectInScreen(window: self)
+            guard isDragging, !ignoresMouseEvents, view.currentProgress == 0,
+                  abs(actual.midX + 6 - point.x) < 1.1, abs(actual.midY - 4 - point.y) < 1.1 else { return false }
+            if step == 8 { view.applyMediaSession(IslandView.smokeMedia) }
+            if step == 16 { view.applyNotificationSnapshot(incoming) }
+            guard let rendered = view.pngData(), dragFrame == nil || rendered == dragFrame else {
+                print("QIYU_DRAG_FRAME_CHANGED step=\(step)")
+                return false
+            }
+            dragFrame = rendered
+            let settled = frame.origin
+            view.movePress(to: point)
+            guard frame.origin == settled else { return false }
         }
-        updateMousePassthrough(at: screenPoint)
+        let end = NSPoint(x: work.midX, y: work.midY)
+        view.finishPress(at: end, local: .zero)
+        view.requestExpanded(true)
+        pumpRunLoop(for: QiyuTokens.hoverIntentMs / 1000 + 0.05)
+        guard !isDragging, freePlacement, view.currentProgress == 0, !keyboardFocused,
+              view.compactActivity == "message" else { return false }
+        view.applyNotificationSnapshot(nil)
+        guard view.compactActivity == "playing" else { return false }
+        view.applyMediaSession(nil)
+        view.requestExpanded(false)
+        view.armPress(at: end)
+        view.finishPress(at: end, local: .zero)
+        guard keyboardFocused else { return false }
+        releaseKeyboardFocus()
+        view.setProgressForVisual(0)
+        view.armPress(at: end)
+        let edge = NSPoint(x: work.midX, y: work.maxY - 12)
+        view.movePress(to: edge)
+        view.finishPress(at: edge, local: .zero)
+        view.requestExpanded(false)
+        guard !isDragging && !freePlacement && dock == .top else { return false }
+        // A free drop just outside the snap zone must keep the overview and
+        // shifted controls on the usable display. Also simulate a lost press.
+        let corner = NSPoint(x: work.minX + 96, y: work.minY + 100)
+        let from = view.compactRectInScreen(window: self)
+        view.armPress(at: NSPoint(x: from.midX, y: from.midY))
+        view.movePress(to: corner)
+        view.finishPress(at: corner, local: .zero)
+        guard freePlacement, dock == .bottom, !view.pressPending else { return false }
+        view.setProgressForVisual(1)
+        view.toggleOverview(animated: false)
+        let expanded = view.islandRectInScreen(window: self)
+        guard work.insetBy(dx: -2, dy: -2).contains(expanded) else {
+            print("QIYU_DRAG_OVERFLOW \(expanded) work=\(work)")
+            return false
+        }
+        view.toggleOverview(animated: false)
+        view.setProgressForVisual(0)
+        view.armPress(at: corner)
+        view.movePress(to: end)
+        guard isDragging else { return false }
+        suspend()
+        resume()
+        guard !isDragging, !view.pressPending, !backdrop.isHidden else { return false }
+        let restored = view.compactRectInScreen(window: self)
+        let click = NSPoint(x: restored.midX, y: restored.midY)
+        updateMousePassthrough(at: click)
+        guard !ignoresMouseEvents else { return false }
+        view.armPress(at: click)
+        view.finishPress(at: click, local: .zero)
+        guard keyboardFocused else { return false }
+        releaseKeyboardFocus()
+        view.setProgressForVisual(0)
+        changeDock(.top)
+        for side in [QiyuDock.left, .right] {
+            changeDock(side)
+            let origin = view.compactRectInScreen(window: self)
+            let destination = NSPoint(x: work.midX, y: work.minY + 92)
+            view.armPress(at: NSPoint(x: origin.midX, y: origin.midY))
+            view.movePress(to: destination)
+            view.finishPress(at: destination, local: .zero)
+            let dropped = view.compactRectInScreen(window: self)
+            view.setProgressForVisual(1)
+            let shortPage = view.islandRectInScreen(window: self)
+            guard freePlacement, shortPage.insetBy(dx: -0.01, dy: -0.01).contains(dropped),
+                  work.insetBy(dx: -2, dy: -2).contains(shortPage) else { return false }
+            view.setProgressForVisual(0)
+            view.requestExpanded(false)
+        }
+        changeDock(.top)
+        print("QIYU_DRAG_OK stableFrames=32 edgeFit=ok interrupted=ok sides=ok")
+        return true
     }
 
     /// Deterministic shell smoke test used by scripts/macos-smoke.sh.
@@ -433,14 +554,7 @@ final class IslandPanel: NSPanel {
         islandView.setOledOffset(QiyuOffset(x: 0, y: 0))
 
         let work = screen.visibleFrame
-        let original = frame.origin
-        beginDrag()
-        drag(by: NSPoint(x: 90, y: -70))
-        endDrag(at: NSPoint(x: work.midX, y: work.midY))
-        guard frame.origin != original else { return fail("free drag did not move window") }
-
-        beginDrag()
-        endDrag(at: NSPoint(x: work.midX, y: work.maxY - 12))
+        guard runDragSmokeTest(work: work) else { return fail("compact drag, click or release") }
         guard dock == .top else { return fail("top snap did not select top") }
         let placement = PanelBridge.placement(
             workX: work.minX,
@@ -665,6 +779,10 @@ final class IslandPanel: NSPanel {
     }
 
     func suspend() {
+        if isDragging { freePlacement = true }
+        dragAnchor = nil
+        backdrop.isHidden = false
+        islandView.cancelPress()
         stopScreenTracking()
         islandView.suspendMascotAnimation()
         ignoresMouseEvents = true
@@ -675,10 +793,13 @@ final class IslandPanel: NSPanel {
         orderFrontRegardless()
         startScreenTracking()
         islandView.resumeMascotAnimation()
-        position(on: activeScreen ?? preferredScreen())
+        if freePlacement { repositionForCurrentScreen() }
+        else { position(on: activeScreen ?? preferredScreen()) }
     }
 
     func changeDock(_ newDock: QiyuDock) {
+        freePlacement = false
+        islandView.setFloatingShift(x: 0, y: 0)
         dock = newDock
         islandView.setDock(newDock)
         position(on: activeScreen ?? preferredScreen())
@@ -736,7 +857,21 @@ final class IslandView: NSView {
     private var pageInsets: QiyuPageInsets {
         resizeStart.interpolated(to: targetInsets, progress: moduleProgress)
     }
-    private var pageOriginY: CGFloat { oledOffset.y + pageInsets.top }
+    private var floatingShift = NSPoint.zero
+    private var pageOriginX: CGFloat { oledOffset.x + floatingShift.x }
+    private var noticeOriginY: CGFloat { oledOffset.y + floatingShift.y }
+    // When a side page gets shorter its inset absorbs the edge correction.
+    private var pageTranslationY: CGFloat {
+        let insets = pageInsets
+        let shift = floatingShift.y
+        return insets.top + max(0, shift - insets.top) + min(0, shift + insets.bottom)
+    }
+    private var pageOriginY: CGFloat { oledOffset.y + pageTranslationY }
+
+    func setFloatingShift(x: CGFloat, y: CGFloat) {
+        floatingShift = NSPoint(x: x, y: y)
+        needsDisplay = true
+    }
 
     private var moduleAnimation: Timer?
     private var moduleAnimationStartedAt = Date()
@@ -754,6 +889,12 @@ final class IslandView: NSView {
     private var mascotAnimation: Timer?
     private var barSeconds: TimeInterval?
     private var compactPlaying = false
+    private var previousGlance: QiyuScene?
+    private var activityStart: TimeInterval = 0
+    private var activityProgress: CGFloat = 1
+    private var headsetNotice: QiyuWirelessDevice?
+    private var headsetExpiry: Timer?
+    private var dragArtwork: NSImage?
     private let fixtureMode = ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] != nil
     private var mascotEpoch = Date()
     private var mascotPaused = false
@@ -792,9 +933,11 @@ final class IslandView: NSView {
     private(set) var renderedFrames = 0
     private var oledOffset = QiyuOffset(x: 0, y: 0)
     private var dragStart: NSPoint?
-    private var dragLast: NSPoint?
+    private var pressedExpanded = false
     private var isDragging = false
-    var onDragBegan: (() -> Void)?
+    private var awaitingPointerExit = false
+    var pressPending: Bool { dragStart != nil }
+    var onDragBegan: ((NSPoint) -> Void)?
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
     var onRequestThemeEditor: (() -> Void)?
@@ -946,7 +1089,7 @@ final class IslandView: NSView {
             return nil
         }
         let local = NSRect(
-            x: CGFloat(element.x) * scale + oledOffset.x * scale,
+            x: CGFloat(element.x) * scale + pageOriginX * scale,
             y: (CGFloat(element.y) + pageOriginY) * scale,
             width: max(1, CGFloat(element.width) * scale),
             height: max(minimumHeight, CGFloat(element.height) * scale)
@@ -976,7 +1119,7 @@ final class IslandView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard !isDragging, islandOutline.contains(convert(event.locationInWindow, from: nil)) else { return }
+        guard !isDragging, !pressPending, !awaitingPointerExit, islandOutline.contains(convert(event.locationInWindow, from: nil)) else { return }
         requestExpanded(true)
         showTransientExpression(.curious, duration: 0.8)
     }
@@ -984,7 +1127,8 @@ final class IslandView: NSView {
     override func mouseExited(with event: NSEvent) {
         clearHover()
         guard !keepsExpandedForKeyboard else { return }
-        if !isDragging {
+        if !isDragging && !pressPending {
+            if awaitingPointerExit, let window, containsScreenPoint(NSEvent.mouseLocation, in: window) { return }
             requestExpanded(false)
             setMascotExpression(.idle)
         }
@@ -998,11 +1142,11 @@ final class IslandView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard !isDragging else { return }
+        guard !isDragging, !pressPending else { return }
         let local = convert(event.locationInWindow, from: nil)
         requestExpanded(islandOutline.contains(local))
         guard progress > 0.9 else { return }
-        let scenePoint = NSPoint(x: local.x / scale - oledOffset.x, y: local.y / scale - pageOriginY)
+        let scenePoint = NSPoint(x: local.x / scale - pageOriginX, y: local.y / scale - pageOriginY)
         let controls = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
         let hovered = controls.first { item in
             item.id != "main-card" && (!showingOverview || item.id.hasPrefix("nav-hit-") ||
@@ -1043,18 +1187,41 @@ final class IslandView: NSView {
             return
         }
         guard islandOutline.contains(local) else { return }
-        onEngageKeyboardFocus?()
         cancelHoverIntent()
-        setExpanded(true)
         if let position = mediaSeekPosition(at: local) {
+            onEngageKeyboardFocus?()
             isSeekingMedia = true
             updateMediaSeekPreview(position)
             return
         }
-        dragStart = local
-        dragLast = local
+        armPress(at: NSEvent.mouseLocation)
+    }
+
+    func cancelPress() {
+        dragStart = nil
+        dragArtwork = nil
         isDragging = false
-        setMascotExpression(.happy)
+        awaitingPointerExit = false
+        notificationClickArmed = false
+        if isSeekingMedia {
+            isSeekingMedia = false
+            mediaSeekPreviewMs = nil
+            expandedScene = sceneForModule(.music)
+        }
+        cancelHoverIntent()
+        if !keepsExpandedForKeyboard { setProgressForVisual(0) }
+        refreshGlance()
+    }
+
+    func armPress(at point: NSPoint) {
+        cancelHoverIntent()
+        awaitingPointerExit = false
+        pressedExpanded = progress > 0.8
+        dragStart = point
+        // Freeze an in-flight hover while deciding between a click and a drag.
+        animation?.invalidate()
+        animation = nil
+        targetProgress = progress
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1065,18 +1232,19 @@ final class IslandView: NSView {
             }
             return
         }
-        guard let start = dragStart, let last = dragLast else { return }
-        let local = convert(event.locationInWindow, from: nil)
-        if !isDragging && hypot(local.x - start.x, local.y - start.y) > 4 {
+        movePress(to: NSEvent.mouseLocation)
+    }
+
+    func movePress(to point: NSPoint) {
+        guard let start = dragStart else { return }
+        if !isDragging {
+            guard hypot(point.x - start.x, point.y - start.y) > 4 else { return }
             isDragging = true
-            setMascotExpression(.alert)
+            clearHover()
             onExitKeyboardFocus?()
-            onDragBegan?()
+            onDragBegan?(start)
         }
-        guard isDragging else { return }
-        let delta = NSPoint(x: local.x - last.x, y: -(local.y - last.y))
-        dragLast = local
-        onDragMoved?(delta)
+        onDragMoved?(point)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -1097,18 +1265,27 @@ final class IslandView: NSView {
             showTransientExpression(.happy, duration: 0.75)
             return
         }
-        let didDrag = isDragging
-        if didDrag {
-            onDragEnded?(NSEvent.mouseLocation)
-        }
+        finishPress(at: NSEvent.mouseLocation, local: convert(event.locationInWindow, from: nil))
+    }
+
+    func finishPress(at point: NSPoint, local: NSPoint) {
+        guard dragStart != nil else { return }
+        if !isDragging { movePress(to: point) }
         dragStart = nil
-        dragLast = nil
-        isDragging = false
-        if didDrag && compactPlaying { startMascotAnimation() }
-        showTransientExpression(didDrag ? .curious : .happy, duration: 0.75)
-        if !didDrag {
-            handleNonDragClick(at: convert(event.locationInWindow, from: nil))
+        if isDragging {
+            onDragEnded?(point)
+            isDragging = false
+            dragArtwork = nil
+            awaitingPointerExit = window.map { containsScreenPoint(point, in: $0) } ?? false
+            refreshGlance()
+            if compactPlaying { startMascotAnimation() }
+            needsDisplay = true
+            return
         }
+        onEngageKeyboardFocus?()
+        setExpanded(true)
+        if pressedExpanded { handleNonDragClick(at: local) }
+        showTransientExpression(.happy, duration: 0.75)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -1119,6 +1296,7 @@ final class IslandView: NSView {
     }
 
     func collapseForDrag() {
+        dragArtwork = mediaArtwork
         showingOverview = false
         cancelHoverIntent()
         animation?.invalidate()
@@ -1337,6 +1515,7 @@ final class IslandView: NSView {
         let target: CGFloat = expanded ? 1 : 0
         guard target != targetProgress else { return }
         targetProgress = target
+        finishGlanceTransition()
         let start = progress
         animation?.invalidate()
         animation = nil
@@ -1398,7 +1577,11 @@ final class IslandView: NSView {
     }
 
     func requestExpanded(_ expanded: Bool) {
-        guard !isDragging else { return }
+        guard !isDragging, !pressPending else { return }
+        if awaitingPointerExit {
+            if expanded { return }
+            awaitingPointerExit = false
+        }
         guard expanded else {
             if keepsExpandedForKeyboard { return }
             cancelHoverIntent()
@@ -1409,7 +1592,7 @@ final class IslandView: NSView {
             cancelHoverIntent()
             return
         }
-        if progress > 0.001 || reduceMotion {
+        if progress > 0.001 {
             cancelHoverIntent()
             setExpanded(true)
             return
@@ -1463,6 +1646,7 @@ final class IslandView: NSView {
     }
     var isReducedMotion: Bool { reduceMotion }
     var currentProgress: CGFloat { progress }
+    var compactActivity: String? { collapsedScene.activity }
     var currentModule: QiyuModule { module }
     var isModuleAnimating: Bool { moduleAnimation != nil }
 
@@ -1492,7 +1676,8 @@ final class IslandView: NSView {
         refreshGlance()
     }
 
-    private func refreshGlance() {
+    private func refreshGlance(dockChanged: Bool = false) {
+        guard !isDragging || dockChanged else { return }
         let media = modulePreferences.isEnabled(.music) ? mediaSession : nil
         let focus = productivitySnapshot?.focus
         let remaining: String
@@ -1500,15 +1685,31 @@ final class IslandView: NSView {
             remaining = String(format: "%02llu:%02llu", focus.remainingSeconds / 60, focus.remainingSeconds % 60)
         } else { remaining = "" }
         let weather = modulePreferences.isEnabled(.today) ? dailySnapshot?.weather : nil
+        let total = Double(focus?.totalSeconds ?? 0)
+        let elapsed = total > 0 ? 1 - Double(focus?.remainingSeconds ?? 0) / total : 0
+        let app = notificationScene?.elements.first { $0.id == "notification-app" }?.text ?? ""
+        let count = notificationScene?.elements.first { $0.id == "notification-count" }?.text.flatMap(Int.init)
         let value = QiyuGlance(time: clockText, date: telemetrySnapshot?.dateLabel ?? "",
                                title: media?.title ?? "", playing: media?.state == "playing",
                                artwork: media?.artworkRef != nil, focus: remaining,
-                               temperature: weather.map { String(format: "%.0f°", $0.temperatureC) } ?? "")
+                               temperature: weather.map { String(format: "%.0f°", $0.temperatureC) } ?? "",
+                               focusPhase: remaining.isEmpty ? "" : focus?.phase ?? "",
+                               focusProgress: remaining.isEmpty ? 0 : elapsed,
+                               headsetName: headsetNotice?.name ?? "", battery: headsetNotice?.batteryParts ?? [],
+                               notificationApp: app, unread: app.isEmpty ? 0 : count ?? 1)
         guard value != glance, let scene = SceneBridge.glance(dock: dock, value: value) else { return }
+        let changingTrack = scene.activity == "playing" || scene.activity == "paused"
+        if glance != nil, !fixtureMode, !reduceMotion, !mascotPaused, !pressPending,
+           progress == 0, targetProgress == 0,
+           scene.activity != collapsedScene.activity || (changingTrack && glance?.title != value.title) {
+            previousGlance = collapsedScene
+            activityProgress = 0
+            activityStart = ProcessInfo.processInfo.systemUptime
+        }
         glance = value
         collapsedScene = scene
         compactPlaying = scene.elements.contains { $0.musicBar != nil }
-        if compactPlaying && progress < 1 { startMascotAnimation() }
+        if previousGlance != nil || (compactPlaying && progress < 1) { startMascotAnimation() }
         else if progress == 0 && targetProgress == 0 { stopMascotAnimation() }
         needsDisplay = true
     }
@@ -1553,6 +1754,7 @@ final class IslandView: NSView {
         } else {
             notificationScene = nil
         }
+        refreshGlance()
         needsDisplay = true
     }
 
@@ -1562,7 +1764,27 @@ final class IslandView: NSView {
     }
 
     func applyWirelessSnapshot(_ snapshot: QiyuWirelessSnapshot?) {
+        let prior = Set((wirelessSnapshot?.devices ?? []).filter(\.connected).map(\.id))
+        let audio = (snapshot?.devices ?? []).filter {
+            $0.connected && ($0.kind == .earbuds || $0.kind == .headphones)
+        }
         wirelessSnapshot = snapshot
+        if let added = audio.first(where: { !prior.contains($0.id) }) {
+            headsetNotice = added
+            headsetExpiry?.invalidate()
+            if !fixtureMode {
+                headsetExpiry = Timer.scheduledTimer(withTimeInterval: QiyuTokens.headsetNoticeMs / 1000,
+                                                      repeats: false) { [weak self] _ in
+                    self?.headsetNotice = nil
+                    self?.headsetExpiry = nil
+                    self?.refreshGlance()
+                }
+            }
+        } else if let id = headsetNotice?.id {
+            headsetNotice = audio.first { $0.id == id }
+            if headsetNotice == nil { headsetExpiry?.invalidate(); headsetExpiry = nil }
+        }
+        refreshGlance()
         guard showingOverview else { return }
         wirelessScene = SceneBridge.wirelessScene(dock: dock, snapshotJSON: snapshot?.jsonString ?? "{}")
         needsDisplay = true
@@ -1708,7 +1930,8 @@ final class IslandView: NSView {
         applyMediaSession(sample)
         guard compactPlaying, (mascotAnimation != nil) == !reduceMotion else { return false }
         applyMediaSession(nil)
-        return !compactPlaying && mascotAnimation == nil && invoked == ["settings", "toggle", "next", "previous", "mute"]
+        guard !compactPlaying, (previousGlance != nil) == !reduceMotion else { return false }
+        return invoked == ["settings", "toggle", "next", "previous", "mute"]
     }
 
     func runNotificationSmokeTest() -> Bool {
@@ -1755,8 +1978,8 @@ final class IslandView: NSView {
             $0.id == "notification-dismiss-hit"
         }) else { return false }
         handleNotificationClick(at: NSPoint(
-            x: CGFloat(dismiss.x + dismiss.width / 2) * scale + oledOffset.x * scale,
-            y: CGFloat(dismiss.y + dismiss.height / 2) * scale + oledOffset.y * scale
+            x: CGFloat(dismiss.x + dismiss.width / 2) * scale + pageOriginX * scale,
+            y: CGFloat(dismiss.y + dismiss.height / 2) * scale + noticeOriginY * scale
         ))
         return opened && dismissed
     }
@@ -1938,11 +2161,11 @@ final class IslandView: NSView {
         guard let element = scene?.elements.first(where: { $0.id == id }) else { return false }
         let point = NSPoint(
             x: (CGFloat(element.x) + CGFloat(element.width) / 2) * scale +
-                oledOffset.x * scale,
+                pageOriginX * scale,
             y: (CGFloat(element.y) + CGFloat(element.height) / 2) * scale +
                 pageOriginY * scale
         )
-        let sceneX = point.x / scale - oledOffset.x
+        let sceneX = point.x / scale - pageOriginX
         let sceneY = point.y / scale - pageOriginY
         guard elementContains(id: id, point: point, minimumSize: 1),
               sceneX >= element.x,
@@ -2006,7 +2229,7 @@ final class IslandView: NSView {
               }) else {
             return nil
         }
-        let sceneX = point.x / scale - oledOffset.x
+        let sceneX = point.x / scale - pageOriginX
         let sceneY = point.y / scale - pageOriginY
         if requiresHit {
             let hit = NSRect(
@@ -2136,8 +2359,8 @@ final class IslandView: NSView {
               }) else {
             return
         }
-        let sceneX = point.x / scale - oledOffset.x
-        let sceneY = point.y / scale - oledOffset.y
+        let sceneX = point.x / scale - pageOriginX
+        let sceneY = point.y / scale - noticeOriginY
         let dismissRect = NSRect(
             x: CGFloat(dismiss.x),
             y: CGFloat(dismiss.y),
@@ -2161,7 +2384,7 @@ final class IslandView: NSView {
     }
 
     private var notificationHitRect: NSRect {
-        guard progress < 0.2,
+        guard !isDragging, progress < 0.2,
               let scene = notificationScene,
               let element = scene.elements.first(where: {
                   $0.id == "notification-surface"
@@ -2169,8 +2392,8 @@ final class IslandView: NSView {
             return .zero
         }
         return NSRect(
-            x: CGFloat(element.x) * scale + oledOffset.x * scale,
-            y: CGFloat(element.y) * scale + oledOffset.y * scale,
+            x: CGFloat(element.x) * scale + pageOriginX * scale,
+            y: CGFloat(element.y) * scale + noticeOriginY * scale,
             width: CGFloat(element.width) * scale,
             height: CGFloat(element.height) * scale
         )
@@ -2185,7 +2408,7 @@ final class IslandView: NSView {
         guard let element = candidates.first(where: { element in
             element.id == id
         }) else { return false }
-        let sceneX = point.x / scale - oledOffset.x
+        let sceneX = point.x / scale - pageOriginX
         let sceneY = point.y / scale - pageOriginY
         let width = max(minimumSize, CGFloat(element.width))
         let height = max(minimumSize, CGFloat(element.height))
@@ -2261,8 +2484,9 @@ final class IslandView: NSView {
     func setDock(_ newDock: QiyuDock) {
         guard newDock != dock else { return }
         dock = newDock
+        finishGlanceTransition()
         glance = nil
-        refreshGlance()
+        refreshGlance(dockChanged: true)
         if showingOverview { refreshOverview() }
         stopModuleAnimation()
         outgoingModuleScene = nil
@@ -2420,9 +2644,19 @@ final class IslandView: NSView {
                 timer.invalidate()
                 return
             }
+            if self.previousGlance != nil {
+                let elapsed = ProcessInfo.processInfo.systemUptime - self.activityStart
+                let duration = QiyuTokens.activitySwitchMs / 1000
+                self.activityProgress = MotionBridge.value(start: 0, target: 1, elapsed: elapsed,
+                    duration: duration, easing: QiyuTokens.moduleEasing, reduceMotion: self.reduceMotion)
+                if elapsed >= duration {
+                    self.finishGlanceTransition()
+                    self.needsDisplay = true
+                }
+            }
             if self.showingOverview {
                 self.refreshMascot(seconds: Date().timeIntervalSince(self.mascotEpoch))
-            } else if !self.needsWaveAnimation {
+            } else if !self.needsWaveAnimation && self.previousGlance == nil {
                 self.stopMascotAnimation()
                 return
             }
@@ -2437,7 +2671,13 @@ final class IslandView: NSView {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func finishGlanceTransition() {
+        previousGlance = nil
+        activityProgress = 1
+    }
+
     private func stopMascotAnimation() {
+        finishGlanceTransition()
         mascotAnimation?.invalidate()
         mascotAnimation = nil
         barSeconds = nil
@@ -2456,7 +2696,8 @@ final class IslandView: NSView {
         let collapsed = nsRect(collapsedPlacement.island)
         var expanded = nsRect(expandedPlacement.island)
         let insets = pageInsets
-        expanded.origin.y += insets.top * scale
+        expanded.origin.x += floatingShift.x * scale
+        expanded.origin.y += pageTranslationY * scale
         expanded.size.height -= (insets.top + insets.bottom) * scale
         return NSRect(
             x: collapsed.origin.x + (expanded.origin.x - collapsed.origin.x) * p + oledOffset.x * scale,
@@ -2472,6 +2713,13 @@ final class IslandView: NSView {
 
     private func nsRect(_ rect: QiyuRect) -> NSRect {
         NSRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+    }
+
+    func compactRectInScreen(window: NSWindow) -> NSRect {
+        let rect = nsRect(collapsedPlacement.island)
+        return NSRect(x: window.frame.minX + rect.minX + oledOffset.x * scale,
+                      y: window.frame.maxY - rect.maxY - oledOffset.y * scale,
+                      width: rect.width, height: rect.height)
     }
 
     func islandRectInScreen(window: NSWindow) -> NSRect {
@@ -2513,7 +2761,7 @@ final class IslandView: NSView {
         context.saveGState()
         context.setShadow(offset: CGSize(width: 0, height: -2), blur: 7,
                           color: NSColor.black.withAlphaComponent(0.22).cgColor)
-        theme.palette.surface.withAlphaComponent(0.97).setFill()
+        theme.palette.surface.withAlphaComponent(isDragging ? 1 : 0.97).setFill()
         outline.fill()
         context.restoreGState()
         context.saveGState()
@@ -2522,9 +2770,12 @@ final class IslandView: NSView {
         context.translateBy(x: oledOffset.x, y: oledOffset.y)
         let compact = max(0, 1 - progress / QiyuTokens.compactFadeEnd)
         let expanded = max(0, (progress - QiyuTokens.contentFadeStart) / (1 - QiyuTokens.contentFadeStart))
-        if compact > 0 { draw(scene: collapsedScene, alpha: compact) }
+        if compact > 0 {
+            if let previousGlance { draw(scene: previousGlance, alpha: compact * (1 - activityProgress)) }
+            draw(scene: collapsedScene, alpha: compact * activityProgress)
+        }
         if expanded > 0 {
-            context.translateBy(x: 0, y: pageInsets.top)
+            context.translateBy(x: floatingShift.x, y: pageTranslationY)
             if let outgoingModuleScene, moduleProgress < 1 {
                 drawModule(outgoingModuleScene, detail: outgoingDetailScene, overview: outgoingOverview,
                            alpha: expanded * (1 - moduleProgress))
@@ -2533,10 +2784,10 @@ final class IslandView: NSView {
                        alpha: expanded * moduleProgress)
         }
         context.restoreGState()
-        if let notificationScene, progress < 0.2 {
+        if !isDragging, let notificationScene, progress < 0.2 {
             context.saveGState()
             context.scaleBy(x: scale, y: scale)
-            context.translateBy(x: oledOffset.x, y: oledOffset.y)
+            context.translateBy(x: pageOriginX, y: noticeOriginY)
             draw(scene: notificationScene, alpha: 1 - progress / 0.2)
             context.restoreGState()
         }
@@ -2640,7 +2891,7 @@ final class IslandView: NSView {
             case "image":
                 let image = element.imageRef == "notification-icon"
                     ? notificationIcon
-                    : mediaArtwork
+                    : (isDragging ? dragArtwork : mediaArtwork)
                 guard let image else { continue }
                 let rect = NSRect(
                     x: element.x,

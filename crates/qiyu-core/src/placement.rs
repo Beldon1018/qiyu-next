@@ -11,6 +11,7 @@ use crate::layout::{
     EXPANDED_WIDTH,
 };
 use crate::scene::{IslandMode, Rect};
+use crate::tokens::{COLLAPSED_RADIUS, EXPANDED_RADIUS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +29,89 @@ pub struct PanelPlacement {
     pub window: Rect,
     /// The island body in the fixed canvas coordinate system.
     pub island: Rect,
+}
+
+/// The free-drop anchor is the compact island, not its mostly transparent canvas.
+/// Returned coordinates use screen points. The cross-axis shift is applied only
+/// to the expanded page and notification, never to the compact capsule.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FloatingPlacement {
+    pub dock: Dock,
+    pub window: Rect,
+    pub shift_x: f32,
+    pub shift_y: f32,
+}
+
+/// Preserve orientation. Reverse the growth direction only if doing so avoids
+/// more overflow. Fit the largest page; shorter pages share its anchored edge.
+pub fn floating_placement(
+    work: Rect,
+    origin: [f32; 2],
+    dock: Dock,
+    scale: f32,
+) -> FloatingPlacement {
+    let scale = scale.clamp(0.8, 1.4);
+    let horizontal = matches!(dock, Dock::Top | Dock::Bottom);
+    let reversed = match dock {
+        Dock::Top => Dock::Bottom,
+        Dock::Bottom => Dock::Top,
+        Dock::Left => Dock::Right,
+        Dock::Right => Dock::Left,
+    };
+    let candidate = |edge| {
+        let compact = panel_placement_scaled(work, edge, IslandMode::Collapsed, scale);
+        let page = panel_placement_scaled(work, edge, IslandMode::Expanded, scale).island;
+        let notice = crate::notification_card_rect(edge);
+        let x = origin[0] - compact.island.x;
+        let y = origin[1] - compact.island.y;
+        let left = page.x.min(notice.x * scale);
+        let top = page.y.min(notice.y * scale);
+        let right = (page.x + page.width).max((notice.x + notice.width) * scale);
+        let bottom = (page.y + page.height).max((notice.y + notice.height) * scale);
+        let visible = Rect::new(x + left, y + top, right - left, bottom - top);
+        let fitted = clamp_window(visible, work);
+        let dx = fitted.x - visible.x;
+        let dy = fitted.y - visible.y;
+        // At the extreme corners reserve enough straight edge to keep the
+        // entire capsule inside the expanding silhouette, even at the tips.
+        let limit = |outer: f32, inner: f32| {
+            ((outer - inner) / 2. - (EXPANDED_RADIUS - COLLAPSED_RADIUS) * scale).max(0.)
+        };
+        let (shift_x, shift_y) = if horizontal {
+            let room = limit(page.width, compact.island.width);
+            (dx.clamp(-room, room), 0.)
+        } else {
+            let room = limit(page.height, compact.island.height);
+            (0., dy.clamp(-room, room))
+        };
+        let window = Rect::new(
+            x + dx - shift_x,
+            y + dy - shift_y,
+            compact.window.width,
+            compact.window.height,
+        );
+        let cost = if horizontal { dy.abs() } else { dx.abs() };
+        (
+            cost,
+            FloatingPlacement {
+                dock: edge,
+                window,
+                shift_x: shift_x / scale,
+                shift_y: shift_y / scale,
+            },
+        )
+    };
+    let (cost, normal) = candidate(dock);
+    if cost < 0.01 {
+        return normal;
+    }
+    let (other_cost, other) = candidate(reversed);
+    if other_cost + 0.01 < cost {
+        other
+    } else {
+        normal
+    }
 }
 
 /// The distance from a screen edge that requests a dock change.
@@ -273,6 +357,78 @@ mod tests {
             assert!(p.window.y >= work().y);
             assert!(p.window.x + p.window.width <= work().x + work().width);
             assert!(p.window.y + p.window.height <= work().y + work().height);
+        }
+    }
+
+    #[test]
+    fn free_drop_uses_the_nearest_fitting_anchor_on_a_short_screen() {
+        let work = work();
+        let y = work.y + (work.height - COLLAPSED_HEIGHT * 1.4) / 2.;
+        let fit = floating_placement(work, [700., y], Dock::Top, 1.4);
+        let page = panel_placement_scaled(work, fit.dock, IslandMode::Expanded, 1.4).island;
+        let compact = panel_placement_scaled(work, fit.dock, IslandMode::Collapsed, 1.4).island;
+        assert!((fit.window.y + page.y + page.height - work.y - work.height).abs() < 0.01);
+        assert!((fit.window.y + compact.y - y).abs() <= 12.01);
+    }
+
+    #[test]
+    fn free_drop_fits_both_layers_and_protects_the_rounded_tips() {
+        for work in [
+            Rect::new(100., 40., 1600., 1000.),
+            Rect::new(-1920., -130., 1920., 1080.),
+        ] {
+            for scale in [0.8, 1., 1.4] {
+                for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+                    let capsule =
+                        panel_placement_scaled(work, dock, IslandMode::Collapsed, scale).island;
+                    for x in [work.x, work.center_x(), work.x + work.width - capsule.width] {
+                        for y in [
+                            work.y,
+                            work.y + work.height / 2. - capsule.height / 2.,
+                            work.y + work.height - capsule.height,
+                        ] {
+                            let fit = floating_placement(work, [x, y], dock, scale);
+                            let compact = panel_placement_scaled(
+                                work,
+                                fit.dock,
+                                IslandMode::Collapsed,
+                                scale,
+                            )
+                            .island;
+                            let margin = (EXPANDED_RADIUS - COLLAPSED_RADIUS) * scale;
+                            let cross_delta = if matches!(dock, Dock::Top | Dock::Bottom) {
+                                assert!((fit.window.y + compact.y - y).abs() < 0.01);
+                                (fit.window.x + compact.x - x).abs()
+                            } else {
+                                assert!((fit.window.x + compact.x - x).abs() < 0.01);
+                                (fit.window.y + compact.y - y).abs()
+                            };
+                            let at_edge = x == work.x
+                                || y == work.y
+                                || x + capsule.width >= work.x + work.width - 0.01
+                                || y + capsule.height >= work.y + work.height - 0.01;
+                            assert!(cross_delta <= if at_edge { margin + 0.01 } else { 0.01 });
+                            let half_growth = if matches!(dock, Dock::Top | Dock::Bottom) {
+                                (EXPANDED_WIDTH - COLLAPSED_WIDTH) / 2.
+                            } else {
+                                (EXPANDED_HEIGHT - COLLAPSED_WIDTH) / 2.
+                            };
+                            assert!(
+                                fit.shift_x.abs() + fit.shift_y.abs()
+                                    <= half_growth - margin / scale + 0.01
+                            );
+                            let page = panel_placement(work, fit.dock, IslandMode::Expanded).island;
+                            for layer in [page, crate::notification_card_rect(fit.dock)] {
+                                let left = fit.window.x + (layer.x + fit.shift_x) * scale;
+                                let top = fit.window.y + (layer.y + fit.shift_y) * scale;
+                                assert!(left >= work.x - 0.01 && top >= work.y - 0.01);
+                                assert!(left + layer.width * scale <= work.x + work.width + 0.01);
+                                assert!(top + layer.height * scale <= work.y + work.height + 0.01);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ struct QiyuPageInsets: Decodable, Equatable {
 }
 
 struct QiyuScene: Decodable {
+    let activity: String?
     let pageInsets: QiyuPageInsets?
     let width: Double
     let height: Double
@@ -53,4 +54,10 @@ struct QiyuGlance: Encodable, Equatable {
     let artwork: Bool
     let focus: String
     let temperature: String
+    let focusPhase: String
+    let focusProgress: Double
+    let headsetName: String
+    let battery: [QiyuBatteryPart]
+    let notificationApp: String
+    let unread: Int
 }

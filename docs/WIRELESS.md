@@ -13,6 +13,10 @@ optional percentage, and charging state. The renderer draws exactly the parts
 reported by the platform. It never synthesizes a missing charging case or hides
 one that is present.
 
+Newly detected headphones and earbuds appear on the compact island for 4.5
+seconds unless a visible message takes priority. Battery updates for the same
+device do not restart the timer. A missing reading shows a connection label.
+
 Click the clock in the expanded island to see wireless devices alongside
 system metrics. A connected device with separate left/right/case
 keys renders three rows; a device with only one battery key renders one row. If

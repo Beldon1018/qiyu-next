@@ -56,7 +56,38 @@ struct QiyuPanelPlacement: Decodable {
     let island: QiyuRect
 }
 
+extension QiyuDock: Decodable {
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        switch try value.decode(String.self) {
+        case "top": self = .top
+        case "bottom": self = .bottom
+        case "left": self = .left
+        case "right": self = .right
+        default: throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid dock")
+        }
+    }
+}
+
+struct QiyuFloatingPlacement: Decodable {
+    let dock: QiyuDock
+    let window: QiyuRect
+    let shiftX: Double
+    let shiftY: Double
+}
+
 enum PanelBridge {
+    static func floating(work: NSRect, capsule: NSRect, dock: QiyuDock, scale: CGFloat) -> QiyuFloatingPlacement {
+        // Use a work-area-relative, top-down coordinate system on every display.
+        guard let raw = qiyu_floating_placement_json(
+            0, 0, Float(work.width), Float(work.height),
+            Float(capsule.minX - work.minX), Float(work.maxY - capsule.maxY),
+            dock.rawValue, Float(scale)
+        ) else { fatalError("invalid floating placement") }
+        defer { qiyu_string_free(raw) }
+        return decode(String(cString: raw), as: QiyuFloatingPlacement.self, label: "floating placement")
+    }
+
     static func placement(
         workX: Double,
         workY: Double,

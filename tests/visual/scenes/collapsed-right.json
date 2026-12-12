@@ -2,6 +2,7 @@
   "width": 760.0,
   "height": 480.0,
   "mode": "collapsed",
+  "activity": "idle",
   "elements": [
     {
       "id": "surface",

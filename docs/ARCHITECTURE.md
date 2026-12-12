@@ -75,6 +75,8 @@ char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_h
                       uint32_t dock, uint32_t mode);
 uint32_t qiyu_nearest_dock(float work_x, float work_y, float work_width, float work_height,
                            float pointer_x, float pointer_y, uint32_t current_dock);
+char *qiyu_floating_placement_json(float work_x, float work_y, float work_width, float work_height,
+                                    float x, float y, uint32_t dock, float scale);
 char *qiyu_clamp_window_json(float window_x, float window_y, float window_width, float window_height,
                              float work_x, float work_y, float work_width, float work_height);
 void qiyu_string_free(char *ptr);
@@ -86,9 +88,14 @@ renderer contract.
 
 ## Window rule
 
-The island is a fixed transparent canvas. Dragging collapses the island
-immediately, follows the pointer, snaps to an edge when near one, and otherwise
-keeps a free-floating window position. Do not resize a top-level window for each
+The island uses a fixed transparent canvas. On press the shell cancels hover
+intent and records a screen-space anchor. Dragging clamps the visible capsule
+to the work area under the pointer. Release resolves edge snapping or a free
+placement. The core returns the canvas origin, growth direction and a logical
+shift for the expanded page and notification. A free drop can reverse growth
+without persisting a new dock preference. The compact island stays at the drop
+point where possible. The shell applies the same shift to drawing, hit tests,
+media seeking and accessibility frames. Do not resize a top-level window for each
 animation frame. The platform shell is responsible for:
 
 - non-activating behavior

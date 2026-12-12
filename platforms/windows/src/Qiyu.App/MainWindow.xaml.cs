@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     private bool _mediaSeeking;
     private bool _freePlacement;
     private (int X, int Y) _dragCursor;
+    private Point _grabOffset;
+    private bool _pressedExpanded;
+    private double _dragThreshold;
     private QiyuActiveTheme _activeTheme = ThemeStore.Current;
     private ThemeEditorWindow? _themeEditor;
     private SettingsWindow? _settingsWindow;
@@ -49,6 +52,7 @@ public partial class MainWindow : Window
         Island.MouseLeave += OnIslandMouseLeave;
         Island.MouseLeftButtonDown += OnIslandMouseDown;
         Island.MouseLeftButtonUp += OnIslandMouseUp;
+        Island.LostMouseCapture += OnLostMouseCapture;
         Island.MouseWheel += OnIslandMouseWheel;
         Island.MouseRightButtonUp += OnIslandRightClick;
         PreviewKeyDown += OnPreviewKeyDown;
@@ -142,6 +146,7 @@ public partial class MainWindow : Window
         };
         _monitorTimer.Tick += (_, _) =>
         {
+            if (_dragArmed) return;
             RefreshMonitorIfNeeded();
             RefreshOled();
             Island.RefreshClock();
@@ -196,7 +201,10 @@ public partial class MainWindow : Window
 
         if (msg == NativeWindow.WmDisplayChange || msg == NativeWindow.WmDpiChanged)
         {
-            Dispatcher.BeginInvoke(new Action(PlaceOnCurrentMonitor));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_dragArmed && !_freePlacement) PlaceOnCurrentMonitor();
+            }));
         }
         else if (msg == NativeWindow.WmSettingChange)
         {
@@ -214,44 +222,52 @@ public partial class MainWindow : Window
         }
         if (_dragArmed)
         {
-            var cursor = MonitorService.CursorPixels();
-            var monitor = MonitorService.Current(_handle);
-            var scale = monitor.Dpi / 96.0;
-            var dx = cursor.X - _dragCursor.X;
-            var dy = cursor.Y - _dragCursor.Y;
-            if (!_dragging && Math.Abs(dx) + Math.Abs(dy) > 4 * scale)
-            {
-                _dragging = true;
-                if (_keyboardEngaged) ReleaseKeyboardFocus();
-                Island.SuspendMascotAnimation();
-                Island.CollapseNow();
-                if (!Island.MascotPinned)
-                {
-                    Island.SetMascotExpression(QiyuMascotExpression.Alert);
-                }
-            }
-
-            if (_dragging)
-            {
-                var work = monitor.Work.ToDip(scale);
-                var clamped = PanelBridge.ClampWindow(
-                    Left + dx / scale,
-                    Top + dy / scale,
-                    Width,
-                    Height,
-                    work.X,
-                    work.Y,
-                    work.Width,
-                    work.Height);
-                Left = clamped.X;
-                Top = clamped.Y;
-                _dragCursor = cursor;
-                return;
-            }
+            MovePress(MonitorService.CursorPixels());
+            return;
         }
 
         Island.UpdateHover(e.GetPosition(Island));
         Island.RequestExpanded(Island.MainIslandContainsPoint(e.GetPosition(Island)));
+    }
+
+    private void MovePress((int X, int Y) cursor)
+    {
+        if (!_dragging)
+        {
+            var dx = (double)cursor.X - _dragCursor.X;
+            var dy = (double)cursor.Y - _dragCursor.Y;
+            if (dx * dx + dy * dy <= _dragThreshold * _dragThreshold) return;
+            _dragging = true;
+            Island.BeginCompactDrag();
+            ReleaseKeyboardFocus(collapse: false);
+            if (!_dragArmed) return;
+        }
+        var monitor = MonitorService.Current(_handle);
+        var dpi = monitor.Dpi / 96.0;
+        var work = monitor.Work;
+        var compact = Island.CompactRect;
+        var clamped = PanelBridge.ClampWindow(
+            cursor.X - _grabOffset.X * dpi, cursor.Y - _grabOffset.Y * dpi,
+            compact.Width * dpi, compact.Height * dpi, work.Left, work.Top, work.Width, work.Height);
+        NativeWindow.MoveInPixels(_handle, clamped.X - compact.X * dpi, clamped.Y - compact.Y * dpi);
+    }
+
+    private void OnLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (_mediaSeeking)
+        {
+            _mediaSeeking = false;
+            Island.CommitMediaSeek(); // Discard the preview without sending a command.
+        }
+        if (!_dragArmed) return;
+        _dragArmed = false;
+        if (_dragging)
+        {
+            _dragging = false;
+            if (IsVisible && _handle != IntPtr.Zero) PlaceFloating(MonitorService.Current(_handle));
+            Island.FinishCompactDrag(Island.MainIslandContainsPoint(e.GetPosition(Island)));
+        }
+        else Island.SetExpanded(_keyboardEngaged);
     }
 
     private void OnIslandMouseEnter(object sender, MouseEventArgs e)
@@ -287,25 +303,23 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        EngageKeyboardFocus();
-        Island.SetExpanded(true);
-        if (Island.TryBeginMediaSeek(e.GetPosition(Island)))
+        var point = e.GetPosition(Island);
+        if (!Island.CaptureMouse()) return;
+        if (Island.TryBeginMediaSeek(point))
         {
             _mediaSeeking = true;
-            _dragArmed = false;
-            _dragging = false;
-            Island.CaptureMouse();
+            EngageKeyboardFocus();
             return;
         }
+        _pressedExpanded = Island.ArmPress();
         _dragArmed = true;
         _dragging = false;
-        _freePlacement = false;
         _dragCursor = MonitorService.CursorPixels();
-        if (!Island.MascotPinned)
-        {
-            Island.SetMascotExpression(QiyuMascotExpression.Happy);
-        }
-        Island.CaptureMouse();
+        _dragThreshold = 4 * MonitorService.Current(_handle).Dpi / 96.0;
+        var capsule = Island.CompactRect;
+        _grabOffset = capsule.Contains(point)
+            ? new Point(point.X - capsule.X, point.Y - capsule.Y)
+            : new Point(capsule.Width / 2, capsule.Height / 2);
     }
 
     private void EngageKeyboardFocus()
@@ -404,8 +418,8 @@ public partial class MainWindow : Window
     {
         if (_mediaSeeking)
         {
-            Island.ReleaseMouseCapture();
             _mediaSeeking = false;
+            Island.ReleaseMouseCapture();
             var position = Island.CommitMediaSeek();
             if (position is double milliseconds)
             {
@@ -420,14 +434,18 @@ public partial class MainWindow : Window
             return;
         }
         if (!_dragArmed) return;
+        var cursor = MonitorService.CursorPixels();
+        MovePress(cursor);
+        if (!_dragArmed) return;
+        var dragged = _dragging;
+        _dragArmed = false;
+        _dragging = false;
         Island.ReleaseMouseCapture();
-        if (_dragging)
+        if (dragged)
         {
-            Island.ResumeMascotAnimation();
             var monitor = MonitorService.Current(_handle);
             var scale = monitor.Dpi / 96.0;
             var work = monitor.Work.ToDip(scale);
-            var cursor = MonitorService.CursorPixels();
             var nearest = PanelBridge.NearestDock(
                 work.X,
                 work.Y,
@@ -451,16 +469,17 @@ public partial class MainWindow : Window
             }
             else
             {
-                // No nearest dock means free placement: keep the dropped window position.
-                _freePlacement = true;
+                PlaceFloating(monitor);
             }
+            Island.FinishCompactDrag(Island.MainIslandContainsPoint(e.GetPosition(Island)));
         }
         else
         {
-            Island.HandleNonDragClick(e.GetPosition(Island));
+            var local = e.GetPosition(Island);
+            EngageKeyboardFocus();
+            Island.SetExpanded(true);
+            if (_pressedExpanded) Island.HandleNonDragClick(local);
         }
-        _dragArmed = false;
-        _dragging = false;
         if (!Island.MascotPinned)
         {
             Island.SetMascotExpression(QiyuMascotExpression.Curious);
@@ -607,6 +626,7 @@ public partial class MainWindow : Window
             },
             dock =>
             {
+                _freePlacement = false;
                 _dock = dock;
                 Island.SetDock(dock);
                 PlaceOnCurrentMonitor();
@@ -680,7 +700,7 @@ public partial class MainWindow : Window
         {
             Show();
             Island.ResumeMascotAnimation();
-            PlaceOnCurrentMonitor();
+            if (!_freePlacement) PlaceOnCurrentMonitor();
         }
         else
         {
@@ -775,17 +795,30 @@ public partial class MainWindow : Window
         }
     }
 
+    private void PlaceFloating(MonitorSnapshot monitor)
+    {
+        var dpi = monitor.Dpi / 96.0;
+        var work = monitor.Work.ToDip(dpi);
+        var anchor = Island.PointToScreen(Island.CompactRect.TopLeft);
+        var fit = PanelBridge.Floating(work, anchor.X / dpi, anchor.Y / dpi, _dock, _scale);
+        _freePlacement = true;
+        _dock = fit.Dock switch { "bottom" => 1u, "left" => 2u, "right" => 3u, _ => 0u };
+        Island.SetDock(_dock);
+        Island.SetFloatingShift(fit.ShiftX, fit.ShiftY);
+        NativeWindow.MoveInPixels(_handle, fit.Window.X * dpi, fit.Window.Y * dpi);
+    }
+
     private void PlaceOnCurrentMonitor()
     {
         if (_handle == IntPtr.Zero) return;
         var monitor = MonitorService.Current(_handle);
         _lastMonitor = monitor.Monitor;
+        Island.SetFloatingShift(0, 0);
         var scale = monitor.Dpi / 96.0;
         var work = monitor.Work.ToDip(scale);
         var placement = PanelBridge.Load(work.X, work.Y, work.Width, work.Height, _dock, 0, _scale);
         Width = QiyuTokens.CanvasWidth * _scale;
         Height = QiyuTokens.CanvasHeight * _scale;
-        Left = placement.Window.X;
-        Top = placement.Window.Y;
+        NativeWindow.MoveInPixels(_handle, placement.Window.X * scale, placement.Window.Y * scale);
     }
 }

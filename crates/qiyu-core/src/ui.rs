@@ -49,6 +49,7 @@ pub(crate) fn layer(elements: Vec<Element>) -> Scene {
         height: CANVAS_HEIGHT,
         mode: IslandMode::Expanded,
         page_insets: None,
+        activity: None,
         elements,
     }
 }

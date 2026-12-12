@@ -96,6 +96,7 @@ pub fn mascot_scene(dock: Dock, expression: MascotExpression, seconds: f64) -> S
         height: CANVAS_HEIGHT,
         mode: IslandMode::Expanded,
         page_insets: None,
+        activity: None,
         elements,
     }
 }

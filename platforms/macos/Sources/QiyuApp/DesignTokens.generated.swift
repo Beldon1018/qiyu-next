@@ -43,6 +43,8 @@ enum QiyuTokens {
     static let expandMs: Double = 260
     static let collapseMs: Double = 190
     static let moduleSwitchMs: Double = 160
+    static let activitySwitchMs: Double = 180
+    static let headsetNoticeMs: Double = 4500
     static let frameIntervalMs: Double = 16.6667
     static let minimumInterruptMs: Double = 72
     static let springStiffness: Double = 7

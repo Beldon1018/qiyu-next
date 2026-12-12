@@ -101,6 +101,8 @@ pub struct Scene {
     pub mode: IslandMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_insets: Option<PageInsets>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<crate::glance::Activity>,
     pub elements: Vec<Element>,
 }
 

@@ -3,6 +3,7 @@
 //! This crate deliberately knows nothing about Swift, WPF, Win32, AppKit,
 //! databases, network transports, or UI frameworks.
 
+pub mod glance;
 pub mod layout;
 pub mod localization;
 pub mod lyrics;

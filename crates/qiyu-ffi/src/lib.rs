@@ -733,6 +733,30 @@ pub extern "C" fn qiyu_nearest_dock(
     dock_number(dock)
 }
 
+/// Computes one free-drop placement from the visible capsule's top-left origin.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn qiyu_floating_placement_json(
+    work_x: f32,
+    work_y: f32,
+    work_width: f32,
+    work_height: f32,
+    x: f32,
+    y: f32,
+    dock_value: u32,
+    scale: f32,
+) -> *mut c_char {
+    let fit = qiyu_core::placement::floating_placement(
+        Rect::new(work_x, work_y, work_width, work_height),
+        [x, y],
+        dock(dock_value),
+        scale,
+    );
+    CString::new(serde_json::to_vec(&fit).expect("placement is serializable"))
+        .expect("JSON contains no NUL")
+        .into_raw()
+}
+
 /// Returns a window rectangle clamped to a top-left work area.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]

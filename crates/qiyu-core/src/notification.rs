@@ -87,6 +87,7 @@ pub fn notification_scene_for_dock(
         height: CANVAS_HEIGHT,
         mode: IslandMode::Collapsed,
         page_insets: None,
+        activity: None,
         elements: Vec::new(),
     };
     let items = normalize_notifications(snapshot.items.clone());

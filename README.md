@@ -17,7 +17,9 @@ core, new native shells, new design tokens, and a new release pipeline.
 
 ## Island interface
 
-The compact island shows local time alongside music, focus or calendar activity.
+The compact island shows the time alongside music, a focus timer, a headphone
+connection or unread chat count. Drag it to reposition it. The capsule stays
+compact until the pointer leaves and re-enters, or you click it.
 Hover to expand the island. Use the top strip to switch modules and the sliders
 button to open Settings. Each module fits its visible content. Empty views
 stay compact and lists grow as rows appear. Click the clock or press `0`

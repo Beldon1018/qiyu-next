@@ -67,6 +67,8 @@ internal static class QiyuTokens {
     public const double ExpandMs = 260;
     public const double CollapseMs = 190;
     public const double ModuleSwitchMs = 160;
+    public const double ActivitySwitchMs = 180;
+    public const double HeadsetNoticeMs = 4500;
     public const double FrameIntervalMs = 16.6667;
     public const double MinimumInterruptMs = 72;
     public const double SpringStiffness = 7;

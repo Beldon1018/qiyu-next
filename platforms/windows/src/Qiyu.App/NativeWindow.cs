@@ -40,13 +40,19 @@ internal static class NativeWindow
     private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+
+    public static void MoveInPixels(IntPtr hwnd, double x, double y) =>
+        SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0,
+            SwpNoActivate | SwpNoSize | SwpNoZOrder);
 
     public static void ApplyNonActivatingStyle(IntPtr hwnd)
     {
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
         style |= WsExToolWindow | WsExNoActivate;
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
-        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoActivate | SwpNoSize);
+        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoActivate | SwpNoSize | SwpNoMove);
     }
 
     public static void ApplyKeyboardFocusStyle(IntPtr hwnd)
@@ -54,7 +60,7 @@ internal static class NativeWindow
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
         style = (style | WsExToolWindow) & ~WsExNoActivate;
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
-        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoSize);
+        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoSize | SwpNoMove);
     }
 
     public static IntPtr ForegroundWindow() => GetForegroundWindow();
