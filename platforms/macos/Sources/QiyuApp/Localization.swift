@@ -56,6 +56,7 @@ enum L10n {
         "Music": "音乐",
         "Focus": "专注",
         "Tasks": "任务",
+        "Today": "今日",
         "Idle": "待机",
         "Happy": "开心",
         "Curious": "好奇",
@@ -79,6 +80,10 @@ enum L10n {
         "Full preview": "完整预览",
         "Title only": "仅标题",
         "App name only": "仅应用名",
+        "Weather city": "天气城市",
+        "Enable calendar": "启用日历",
+        "Calendar": "日历",
+        "Shanghai": "上海",
         "Applies after restart.": "重启后生效。",
         "Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart.":
             "主题、停靠、动态效果和吉祥物会立即保存。缩放和语言在重启后生效。",

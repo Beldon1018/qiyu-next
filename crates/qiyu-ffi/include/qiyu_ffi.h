@@ -27,6 +27,7 @@ char *qiyu_notification_scene_for_dock_json(uint32_t dock, uint32_t locale, cons
 char *qiyu_wireless_scene_for_dock_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
 char *qiyu_telemetry_scene_for_dock_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
 char *qiyu_temporal_scene_for_dock_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
+char *qiyu_today_scene_for_dock_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
 char *qiyu_mascot_scene_json(uint32_t dock, uint32_t expression, double seconds);
 float qiyu_motion_value(float start, float target, double elapsed_ms, double duration_ms, uint32_t easing, float spring_stiffness, uint32_t reduce_motion);
 double qiyu_motion_retarget_duration(double base_duration_ms, double minimum_duration_ms, float current, float target);

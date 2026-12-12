@@ -15,6 +15,7 @@ pub mod placement;
 pub mod scene;
 pub mod telemetry;
 pub mod theme;
+pub mod today;
 pub mod version;
 pub mod wireless;
 
@@ -47,6 +48,10 @@ pub use telemetry::{
 };
 pub use theme::{
     validate_theme, validate_theme_json, ThemeDefinition, ThemeValidation, THEME_ROLES,
+};
+pub use today::{
+    today_scene_for_dock, today_scene_for_dock_json, CalendarEntry, CalendarSnapshot,
+    DailySnapshot, WeatherHour, WeatherSnapshot,
 };
 pub use version::compare_versions;
 pub use wireless::{

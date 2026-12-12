@@ -231,6 +231,7 @@ fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene
         IslandModule::Music => r.y + 151.0,
         IslandModule::Focus => r.y + 185.0,
         IslandModule::Tasks => r.y + 219.0,
+        IslandModule::Today => r.y + 253.0,
     };
     let mut elements = vec![
         Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0)
@@ -349,6 +350,14 @@ fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene
             text(locale, "tasks"),
             225.0,
         ),
+        module_nav_item(
+            r,
+            module,
+            IslandModule::Today,
+            "today",
+            text(locale, "today"),
+            259.0,
+        ),
         Element::text(
             "telemetry-title",
             "text.secondary",
@@ -439,12 +448,15 @@ fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene
         11.0,
         Align::Left,
     ));
-    append_primary_icon(&mut elements, r, primary_active);
+    if module != IslandModule::Today {
+        append_primary_icon(&mut elements, r, primary_active);
+    }
 
     match module {
         IslandModule::Music => append_music_content(&mut elements, r, primary_active, locale),
         IslandModule::Focus => append_focus_content(&mut elements, r, primary_active, locale),
         IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active, locale),
+        IslandModule::Today => append_today_content(&mut elements, r, locale),
     }
 
     Scene {
@@ -503,6 +515,7 @@ fn module_copy(
                 text(locale, "tasks_in_progress")
             },
         ),
+        IslandModule::Today => (text(locale, "today_title"), text(locale, "today_subtitle")),
     }
 }
 
@@ -715,6 +728,31 @@ fn append_tasks_content(
     ));
 }
 
+fn append_today_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
+    elements.push(Element::text(
+        "today-placeholder-weather",
+        "text.secondary",
+        r.x + 214.0,
+        r.y + 190.0,
+        280.0,
+        20.0,
+        text(locale, "today_weather_loading"),
+        11.0,
+        Align::Left,
+    ));
+    elements.push(Element::text(
+        "today-placeholder-calendar",
+        "text.secondary",
+        r.x + 214.0,
+        r.y + 222.0,
+        280.0,
+        20.0,
+        text(locale, "today_calendar_loading"),
+        10.0,
+        Align::Left,
+    ));
+}
+
 impl Element {
     fn with_stroke(mut self, width: f32) -> Self {
         self.stroke_width = width;
@@ -795,6 +833,7 @@ mod tests {
         let focus = scene_for_module(IslandMode::Expanded, IslandModule::Focus, false);
         let active_focus = scene_for_module(IslandMode::Expanded, IslandModule::Focus, true);
         let tasks = scene_for_module(IslandMode::Expanded, IslandModule::Tasks, false);
+        let today = scene_for_module(IslandMode::Expanded, IslandModule::Today, false);
         assert!(music
             .elements
             .iter()
@@ -807,6 +846,10 @@ mod tests {
             .elements
             .iter()
             .any(|element| element.id == "task-1-label"));
+        assert!(today
+            .elements
+            .iter()
+            .any(|element| element.id == "today-placeholder-weather"));
         let idle = focus
             .elements
             .iter()
@@ -864,6 +907,11 @@ mod tests {
                 Dock::Top,
                 "expanded-module-tasks.json",
             ),
+            (
+                IslandMode::Expanded,
+                Dock::Top,
+                "expanded-module-today.json",
+            ),
             (IslandMode::Expanded, Dock::Top, "expanded-zh-cn.json"),
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -875,6 +923,8 @@ mod tests {
                 IslandModule::Focus
             } else if file.contains("module-tasks") {
                 IslandModule::Tasks
+            } else if file.contains("module-today") {
+                IslandModule::Today
             } else {
                 IslandModule::Music
             };
@@ -890,7 +940,7 @@ mod tests {
                 + "\n";
             assert_eq!(
                 actual, expected,
-                "scene snapshot drifted for {mode:?} {dock:?}"
+                "scene snapshot drifted for {file} ({mode:?} {dock:?})"
             );
         }
     }

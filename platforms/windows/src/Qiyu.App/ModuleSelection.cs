@@ -4,7 +4,8 @@ internal enum QiyuModule : uint
 {
     Music = 0,
     Focus = 1,
-    Tasks = 2
+    Tasks = 2,
+    Today = 3
 }
 
 internal static class ModuleSelection
@@ -18,6 +19,7 @@ internal static class ModuleSelection
             {
                 "focus" => QiyuModule.Focus,
                 "tasks" => QiyuModule.Tasks,
+                "today" => QiyuModule.Today,
                 _ => QiyuModule.Music
             };
         }

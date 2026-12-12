@@ -31,9 +31,10 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Persistent WeChat/QQ/WeCom notification queue with privacy previews and do-not-disturb filtering
 - macOS/Windows Bluetooth device snapshots with dynamic left/right/case battery components
 - Real CPU, GPU, memory, network, temperature telemetry and offline date/lunar/solar-term labels
+- Open-Meteo weather with hourly forecast plus an opt-in local calendar Today module
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
-- Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
+- Module-aware Music/Focus/Tasks/Today scenes with retained per-module state and shared switch animation
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
 - Independent settings window for theme, dock, scale, motion, mascot, notifications, and island visibility
@@ -131,7 +132,7 @@ directly; edited palettes are saved as a reusable custom theme.
 Click the island once to engage keyboard mode:
 
 - `Tab` / `Shift+Tab` cycle modules
-- `1`, `2`, `3` select Music, Focus, or Tasks
+- `1`, `2`, `3`, `4` select Music, Focus, Tasks, or Today
 - `Space` toggles the active module's primary state
 - `Esc` releases keyboard focus and collapses the island
 
@@ -156,6 +157,8 @@ The macOS static shell smoke is:
 ./scripts/macos-wireless-regression.sh
 ./scripts/macos-telemetry-fixture.sh
 ./scripts/macos-telemetry-regression.sh
+./scripts/macos-today-fixture.sh
+./scripts/macos-today-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -200,6 +203,8 @@ Wireless device sources, dynamic battery parts, and platform capabilities are
 documented in [`docs/WIRELESS.md`](docs/WIRELESS.md).
 System telemetry and calendar behavior is documented in
 [`docs/TELEMETRY.md`](docs/TELEMETRY.md).
+The Today weather and calendar module is documented in
+[`docs/DAILY.md`](docs/DAILY.md).
 
 ## License
 

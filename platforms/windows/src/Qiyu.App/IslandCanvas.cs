@@ -25,6 +25,8 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuTelemetrySnapshot? _telemetrySnapshot;
     private QiyuScene? _telemetryScene;
     private QiyuScene? _temporalScene;
+    private QiyuDailySnapshot? _dailySnapshot;
+    private QiyuScene? _todayScene;
     private QiyuScene? _outgoingModule;
     private QiyuModule _module = ModuleSelection.Value;
     private readonly Dictionary<QiyuModule, bool> _primaryState =
@@ -128,6 +130,15 @@ public sealed class IslandCanvas : FrameworkElement
         _temporalScene = snapshot is null
             ? null
             : SceneBridge.LoadTemporal(_dock, snapshot);
+        InvalidateVisual();
+    }
+
+    internal void ApplyDailySnapshot(QiyuDailySnapshot? snapshot)
+    {
+        _dailySnapshot = snapshot;
+        _todayScene = snapshot is null
+            ? null
+            : SceneBridge.LoadToday(_dock, snapshot);
         InvalidateVisual();
     }
 
@@ -387,6 +398,7 @@ public sealed class IslandCanvas : FrameworkElement
                 QiyuModule.Music => "music",
                 QiyuModule.Focus => "focus",
                 QiyuModule.Tasks => "tasks",
+                QiyuModule.Today => "today",
                 _ => "music"
             };
             if (ElementContains(id, point, 24))
@@ -445,6 +457,7 @@ public sealed class IslandCanvas : FrameworkElement
                 QiyuModule.Music => "music",
                 QiyuModule.Focus => "focus",
                 QiyuModule.Tasks => "tasks",
+                QiyuModule.Today => "today",
                 _ => "music"
             };
             if (AccessibilityRect(id, 0) is not { } bounds) continue;
@@ -573,6 +586,16 @@ public sealed class IslandCanvas : FrameworkElement
                     _mediaArtwork,
                     _notificationArtwork);
             }
+            if (_module == QiyuModule.Today && _todayScene is not null)
+            {
+                DrawScene(
+                    drawingContext,
+                    _todayScene,
+                    _progress,
+                    _palette,
+                    _mediaArtwork,
+                    _notificationArtwork);
+            }
             if (_temporalScene is not null)
             {
                 DrawScene(
@@ -611,6 +634,9 @@ public sealed class IslandCanvas : FrameworkElement
         _temporalScene = _telemetrySnapshot is null
             ? null
             : SceneBridge.LoadTemporal(dock, _telemetrySnapshot);
+        _todayScene = _dailySnapshot is null
+            ? null
+            : SceneBridge.LoadToday(dock, _dailySnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);

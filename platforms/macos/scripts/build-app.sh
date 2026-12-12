@@ -21,6 +21,8 @@ cat > .build/QiyuNext.app/Contents/Info.plist <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSScreenCaptureUsageDescription</key><string>Qiyu uses a local screenshot of the active music player window to show its album artwork in the island.</string>
+  <key>NSCalendarsUsageDescription</key><string>Qiyu reads your local calendar only to show upcoming events in the Today module.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Qiyu reads your local calendar only to show upcoming events in the Today module.</string>
 </dict>
 </plist>
 PLIST

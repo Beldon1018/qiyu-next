@@ -24,6 +24,8 @@ enum QiyuSettingsStore {
     private static let notificationPreviewKey = "qiyu.settings.notificationPreview"
     private static let notificationDndKey = "qiyu.settings.notificationDnd"
     private static let notificationEnabledKey = "qiyu.settings.notificationEnabled"
+    private static let weatherCityKey = "qiyu.settings.weatherCity"
+    private static let calendarEnabledKey = "qiyu.settings.calendarEnabled"
 
     static var dock: QiyuDock {
         get {
@@ -117,6 +119,24 @@ enum QiyuSettingsStore {
         }
     }
 
+    static var weatherCity: String {
+        get {
+            let value = UserDefaults.standard.string(forKey: weatherCityKey) ?? "上海"
+            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "上海"
+                : value
+        }
+        set {
+            let value = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            UserDefaults.standard.set(value.isEmpty ? "上海" : value, forKey: weatherCityKey)
+        }
+    }
+
+    static var calendarEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: calendarEnabledKey) }
+        set { UserDefaults.standard.set(newValue, forKey: calendarEnabledKey) }
+    }
+
     static func smokeTest() -> Bool {
         let originalDock = dock
         let originalScale = scale
@@ -125,6 +145,8 @@ enum QiyuSettingsStore {
         let originalLanguage = language
         let originalOnboarding = onboardingCompleted
         let originalNotification = notificationSettings
+        let originalWeatherCity = weatherCity
+        let originalCalendar = calendarEnabled
         defer {
             dock = originalDock
             scale = originalScale
@@ -133,6 +155,8 @@ enum QiyuSettingsStore {
             language = originalLanguage
             onboardingCompleted = originalOnboarding
             notificationSettings = originalNotification
+            weatherCity = originalWeatherCity
+            calendarEnabled = originalCalendar
         }
         dock = .left
         scale = 1.2
@@ -145,11 +169,14 @@ enum QiyuSettingsStore {
             previewMode: .titleOnly,
             doNotDisturb: true
         )
+        weatherCity = "上海"
+        calendarEnabled = true
         return dock == .left && abs(scale - 1.2) < 0.0001 &&
             reduceMotionMode == .on && mascot == .focus &&
             language == .simplifiedChinese && onboardingCompleted &&
             notificationSettings.enabled &&
             notificationSettings.previewMode == .titleOnly &&
-            notificationSettings.doNotDisturb
+            notificationSettings.doNotDisturb &&
+            weatherCity == "上海" && calendarEnabled
     }
 }

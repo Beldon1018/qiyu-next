@@ -30,7 +30,9 @@ internal sealed record QiyuSettingsData(
     bool OnboardingCompleted,
     bool NotificationEnabled = false,
     string NotificationPreview = "full",
-    bool NotificationDnd = false);
+    bool NotificationDnd = false,
+    string WeatherCity = "上海",
+    bool CalendarEnabled = false);
 
 internal static class QiyuSettingsStore
 {
@@ -57,7 +59,8 @@ internal static class QiyuSettingsStore
                             ReduceMotion = loaded.ReduceMotion ?? "automatic",
                             Mascot = loaded.Mascot ?? "adaptive",
                             Language = loaded.Language ?? "system",
-                            NotificationPreview = loaded.NotificationPreview ?? "full"
+                            NotificationPreview = loaded.NotificationPreview ?? "full",
+                            WeatherCity = loaded.WeatherCity ?? "上海"
                         };
                     }
                 }
@@ -71,7 +74,7 @@ internal static class QiyuSettingsStore
     }
 
     private static QiyuSettingsData Defaults =>
-        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false);
+        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false);
 
     public static string Dock
     {
@@ -143,6 +146,25 @@ internal static class QiyuSettingsStore
             NotificationPreview = value.PreviewMode.ToString().ToLowerInvariant(),
             NotificationDnd = value.DoNotDisturb
         });
+    }
+
+    public static string WeatherCity
+    {
+        get
+        {
+            var value = Data.WeatherCity?.Trim();
+            return string.IsNullOrWhiteSpace(value) ? "上海" : value;
+        }
+        set => Save(Data with
+        {
+            WeatherCity = string.IsNullOrWhiteSpace(value) ? "上海" : value.Trim()
+        });
+    }
+
+    public static bool CalendarEnabled
+    {
+        get => Data.CalendarEnabled;
+        set => Save(Data with { CalendarEnabled = value });
     }
 
     private static void Save(QiyuSettingsData data)

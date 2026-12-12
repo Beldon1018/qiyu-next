@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notificationManager: NotificationCenterManager?
     private var bluetoothManager: BluetoothDeviceManager?
     private var telemetryManager: SystemTelemetryManager?
+    private var dailyManager: DailyBriefingManager?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -82,6 +83,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             telemetry.start()
         }
         telemetryManager = telemetry
+        let daily = DailyBriefingManager()
+        daily.onChange = { [weak panel] snapshot in
+            panel?.applyDailySnapshot(snapshot)
+        }
+        if !headless {
+            daily.start()
+        }
+        dailyManager = daily
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
@@ -116,6 +125,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                from: data
            ) {
             panel.applyTelemetrySnapshot(snapshot)
+        }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_DAILY_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(
+               QiyuDailySnapshot.self,
+               from: data
+           ) {
+            panel.applyDailySnapshot(snapshot)
         }
         reconcileIslandVisibility()
         if !headless {
@@ -247,6 +264,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bluetoothManager = nil
         telemetryManager?.stop()
         telemetryManager = nil
+        dailyManager?.stop()
+        dailyManager = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
@@ -318,6 +337,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             mascot: QiyuSettingsStore.mascot,
             language: QiyuSettingsStore.language,
             notificationSettings: QiyuSettingsStore.notificationSettings,
+            weatherCity: QiyuSettingsStore.weatherCity,
+            calendarEnabled: QiyuSettingsStore.calendarEnabled,
             visible: userVisibleIsland,
             onTheme: { [weak panel] theme in panel?.applyTheme(theme) },
             onDock: { [weak panel] dock in
@@ -332,6 +353,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onLanguage: { _ in },
             onNotificationSettings: { [weak self] _ in self?.notificationManager?.settingsDidChange() },
+            onDailySettings: { [weak self] in self?.dailyManager?.settingsDidChange() },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() },
             onAbout: { [weak self] in self?.openAbout() }

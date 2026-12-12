@@ -15,6 +15,7 @@ fn main() {
     let module = match args.next().as_deref() {
         Some("focus") => IslandModule::Focus,
         Some("tasks") => IslandModule::Tasks,
+        Some("today") => IslandModule::Today,
         _ => IslandModule::Music,
     };
     let primary_active = matches!(args.next().as_deref(), Some("active" | "1" | "true"));

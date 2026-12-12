@@ -214,6 +214,10 @@ final class IslandPanel: NSPanel {
         islandView.applyTelemetrySnapshot(snapshot)
     }
 
+    func applyDailySnapshot(_ snapshot: QiyuDailySnapshot?) {
+        islandView.applyDailySnapshot(snapshot)
+    }
+
     var onNotificationOpen: (() -> Void)? {
         get { islandView.onNotificationOpen }
         set { islandView.onNotificationOpen = newValue }
@@ -422,7 +426,7 @@ final class IslandPanel: NSPanel {
                   frameStats.p95IntervalMs <= 30.0,
                   frameStats.p95RenderMs <= renderBudget,
                   islandView.isAnimating,
-                  (islandView.accessibilityChildren()?.count ?? 0) >= 4 else {
+                  (islandView.accessibilityChildren()?.count ?? 0) >= 5 else {
                 return fail("frame-time baseline regressed")
             }
 
@@ -463,6 +467,11 @@ final class IslandPanel: NSPanel {
             guard islandView.performKeyboardAction(keyCode: 20),
                   islandView.currentModule == .tasks else {
                 return fail("number key 3 did not select Tasks")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            guard islandView.performKeyboardAction(keyCode: 21),
+                  islandView.currentModule == .today else {
+                return fail("number key 4 did not select Today")
             }
             pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
             guard islandView.performKeyboardAction(keyCode: 18),
@@ -620,6 +629,8 @@ final class IslandView: NSView {
     private var telemetrySnapshot: QiyuTelemetrySnapshot?
     private var telemetryScene: QiyuScene?
     private var temporalScene: QiyuScene?
+    private var dailySnapshot: QiyuDailySnapshot?
+    private var todayScene: QiyuScene?
     private var hasConnectedWirelessDevice: Bool {
         wirelessSnapshot?.devices.contains(where: \.connected) == true
     }
@@ -722,6 +733,7 @@ final class IslandView: NSView {
             case .music: "music"
             case .focus: "focus"
             case .tasks: "tasks"
+            case .today: "today"
             }
             guard let frame = accessibilityFrame(forSceneID: id) else { continue }
             let item = IslandAccessibilityAction(
@@ -977,6 +989,9 @@ final class IslandView: NSView {
         case 20:
             selectModule(.tasks)
             return true
+        case 21:
+            selectModule(.today)
+            return true
         case 123:
             onMediaPrevious?()
             return true
@@ -1196,6 +1211,15 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyDailySnapshot(_ snapshot: QiyuDailySnapshot?) {
+        dailySnapshot = snapshot
+        todayScene = snapshot.flatMap {
+            guard let json = $0.jsonString else { return nil }
+            return SceneBridge.todayScene(dock: dock, snapshotJSON: json)
+        }
+        needsDisplay = true
+    }
+
     func runNotificationSmokeTest() -> Bool {
         let snapshot = QiyuNotificationSnapshot(
             items: [
@@ -1305,6 +1329,7 @@ final class IslandView: NSView {
             case .music: "music"
             case .focus: "focus"
             case .tasks: "tasks"
+            case .today: "today"
             }
             if elementContains(id: id, point: point, minimumSize: 24) {
                 selectModule(module)
@@ -1464,6 +1489,9 @@ final class IslandView: NSView {
         if let snapshot = telemetrySnapshot, let json = snapshot.jsonString {
             telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
             temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
+        }
+        if let snapshot = dailySnapshot, let json = snapshot.jsonString {
+            todayScene = SceneBridge.todayScene(dock: dock, snapshotJSON: json)
         }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
@@ -1691,6 +1719,9 @@ final class IslandView: NSView {
                 draw(scene: expandedScene, alpha: progress * moduleProgress)
             } else {
                 draw(scene: expandedScene, alpha: progress)
+            }
+            if module == .today, let todayScene {
+                draw(scene: todayScene, alpha: progress)
             }
             let railScene = hasConnectedWirelessDevice ? wirelessScene : telemetryScene
             if let railScene {

@@ -4,12 +4,14 @@ enum QiyuModule: UInt32, CaseIterable {
     case music = 0
     case focus = 1
     case tasks = 2
+    case today = 3
 
     var title: String {
         switch self {
         case .music: return L10n.text("Music")
         case .focus: return L10n.text("Focus")
         case .tasks: return L10n.text("Tasks")
+        case .today: return L10n.text("Today")
         }
     }
 
@@ -20,6 +22,7 @@ enum QiyuModule: UInt32, CaseIterable {
         switch raw {
         case "focus": return .focus
         case "tasks": return .tasks
+        case "today": return .today
         default: return .music
         }
     }

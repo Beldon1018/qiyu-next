@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private WindowsNotificationManager? _notificationManager;
     private WindowsBluetoothManager? _bluetoothManager;
     private WindowsSystemTelemetryManager? _telemetryManager;
+    private WindowsDailyBriefingManager? _dailyManager;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -81,6 +82,12 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() => Island.ApplyTelemetrySnapshot(snapshot)));
         };
         _telemetryManager.Start();
+        _dailyManager = new WindowsDailyBriefingManager();
+        _dailyManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyDailySnapshot(snapshot)));
+        };
+        _dailyManager.Start();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -310,6 +317,10 @@ public partial class MainWindow : Window
             case Key.NumPad3:
                 Island.SelectModule(QiyuModule.Tasks);
                 break;
+            case Key.D4:
+            case Key.NumPad4:
+                Island.SelectModule(QiyuModule.Today);
+                break;
             default:
                 handled = false;
                 break;
@@ -439,6 +450,8 @@ public partial class MainWindow : Window
             QiyuSettingsStore.Mascot,
             QiyuSettingsStore.Language,
             QiyuSettingsStore.NotificationSettings,
+            QiyuSettingsStore.WeatherCity,
+            QiyuSettingsStore.CalendarEnabled,
             _userVisible,
             theme =>
             {
@@ -456,6 +469,7 @@ public partial class MainWindow : Window
             preference => Island.ApplyMascotPreference(preference),
             _ => { },
             _ => _notificationManager?.PublishSettingsChanged(),
+            () => _dailyManager?.SettingsChanged(),
             SetIslandVisible,
             OpenThemeEditor,
             () => OpenAbout());
@@ -582,6 +596,8 @@ public partial class MainWindow : Window
         _bluetoothManager = null;
         _telemetryManager?.Dispose();
         _telemetryManager = null;
+        _dailyManager?.Dispose();
+        _dailyManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

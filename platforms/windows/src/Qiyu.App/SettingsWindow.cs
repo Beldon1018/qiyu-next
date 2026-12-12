@@ -14,6 +14,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action<QiyuMascotPreference> _onMascot;
     private readonly Action<QiyuLanguageMode> _onLanguage;
     private readonly Action<QiyuNotificationSettings> _onNotifications;
+    private readonly Action _onDailySettings;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly Action _onAbout;
@@ -26,6 +27,8 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _notificationPreviewBox = new();
     private readonly CheckBox _notificationEnabled = new() { Content = L10n.T("Enable notifications") };
     private readonly CheckBox _notificationDnd = new() { Content = L10n.T("Do not disturb") };
+    private readonly TextBox _weatherCity = new();
+    private readonly CheckBox _calendarEnabled = new() { Content = L10n.T("Enable calendar") };
     private readonly CheckBox _visibility = new() { Content = L10n.T("Show Island") };
     private readonly double[] _scales = [0.8, 1.0, 1.2, 1.4];
     private bool _loading;
@@ -38,6 +41,8 @@ internal sealed class SettingsWindow : Window
         QiyuMascotPreference mascot,
         QiyuLanguageMode language,
         QiyuNotificationSettings notifications,
+        string weatherCity,
+        bool calendarEnabled,
         bool visible,
         Action<QiyuActiveTheme> onTheme,
         Action<uint> onDock,
@@ -46,6 +51,7 @@ internal sealed class SettingsWindow : Window
         Action<QiyuMascotPreference> onMascot,
         Action<QiyuLanguageMode> onLanguage,
         Action<QiyuNotificationSettings> onNotifications,
+        Action onDailySettings,
         Action<bool> onVisibility,
         Action onEditTheme,
         Action onAbout)
@@ -57,6 +63,7 @@ internal sealed class SettingsWindow : Window
         _onMascot = onMascot;
         _onLanguage = onLanguage;
         _onNotifications = onNotifications;
+        _onDailySettings = onDailySettings;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _onAbout = onAbout;
@@ -65,7 +72,7 @@ internal sealed class SettingsWindow : Window
 
         Title = L10n.T("Qiyu Settings");
         Width = 580;
-        Height = 610;
+        Height = 720;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
@@ -79,6 +86,8 @@ internal sealed class SettingsWindow : Window
             mascot,
             language,
             notifications,
+            weatherCity,
+            calendarEnabled,
             visible);
     }
 
@@ -90,6 +99,8 @@ internal sealed class SettingsWindow : Window
         QiyuMascotPreference mascot,
         QiyuLanguageMode language,
         QiyuNotificationSettings notifications,
+        string weatherCity,
+        bool calendarEnabled,
         bool visible)
     {
         _loading = true;
@@ -186,6 +197,16 @@ internal sealed class SettingsWindow : Window
         _notificationDnd.Checked += (_, _) => NotificationChanged();
         _notificationDnd.Unchecked += (_, _) => NotificationChanged();
         AddBlock(root, Row(L10n.T("Do not disturb"), _notificationDnd));
+
+        _weatherCity.Text = weatherCity;
+        _weatherCity.Width = 180;
+        _weatherCity.LostFocus += (_, _) => DailySettingsChanged();
+        AddBlock(root, Row(L10n.T("Weather city"), _weatherCity));
+
+        _calendarEnabled.IsChecked = calendarEnabled;
+        _calendarEnabled.Checked += (_, _) => DailySettingsChanged();
+        _calendarEnabled.Unchecked += (_, _) => DailySettingsChanged();
+        AddBlock(root, Row(L10n.T("Calendar"), _calendarEnabled));
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
@@ -326,6 +347,15 @@ internal sealed class SettingsWindow : Window
             _notificationDnd.IsChecked == true);
         QiyuSettingsStore.NotificationSettings = settings;
         _onNotifications(settings);
+    }
+
+    private void DailySettingsChanged()
+    {
+        if (_loading) return;
+        QiyuSettingsStore.WeatherCity = _weatherCity.Text;
+        QiyuSettingsStore.CalendarEnabled = _calendarEnabled.IsChecked == true;
+        _weatherCity.Text = QiyuSettingsStore.WeatherCity;
+        _onDailySettings();
     }
 
     private void VisibilityChanged()

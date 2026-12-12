@@ -2,18 +2,19 @@
 
 ## Modules
 
-The shared core owns three module scenes:
+The shared core owns four module scenes:
 
 - `Music`
 - `Focus`
 - `Tasks`
+- `Today`
 
 Each module has its own main-card content and a boolean primary-action state.
 The state is retained when switching away and back. Module geometry and copy
 remain in `qiyu-core`; native shells only request the selected module scene and
 composite it.
 
-`QIYU_MODULE=music|focus|tasks` pins the initial module for visual fixtures.
+`QIYU_MODULE=music|focus|tasks|today` pins the initial module for visual fixtures.
 
 ## Module switching
 
@@ -31,6 +32,7 @@ Clicking the island explicitly engages keyboard mode:
 - `1` selects Music
 - `2` selects Focus
 - `3` selects Tasks
+- `4` selects Today
 - `Space` toggles the current module's primary state
 - `Esc` collapses the island and releases keyboard focus
 
@@ -51,7 +53,7 @@ The macOS smoke test covers:
 - Tab cycling
 - Esc releasing keyboard focus
 
-The three module scenes also have a PNG regression matrix:
+The four module scenes also have a PNG regression matrix:
 
 ```bash
 ./scripts/macos-module-matrix.sh

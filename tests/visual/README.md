@@ -30,7 +30,7 @@ The theme editor has a structural capture smoke in
 `scripts/macos-theme-editor-capture.sh`. Animation cadence and render time are
 gated by `scripts/macos-frame-baseline.sh`.
 
-Music, Focus, and Tasks pages are stored in `tests/visual/golden/modules` and
+Music, Focus, Tasks, and Today pages are stored in `tests/visual/golden/modules` and
 checked by `scripts/macos-module-regression.sh`.
 
 The media fixture uses deterministic metadata, local album art, a lyric line,
@@ -62,6 +62,13 @@ header:
 ```bash
 ./scripts/macos-telemetry-fixture.sh
 ./scripts/macos-telemetry-regression.sh
+```
+
+The Today fixture renders a deterministic forecast and upcoming calendar events:
+
+```bash
+./scripts/macos-today-fixture.sh
+./scripts/macos-today-regression.sh
 ```
 
 The general settings window has a structural capture smoke:

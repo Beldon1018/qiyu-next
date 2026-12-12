@@ -31,7 +31,7 @@ compare them with:
 ./scripts/macos-mascot-regression.sh
 ```
 
-`modules/` contains the Music, Focus, and Tasks pages:
+`modules/` contains the Music, Focus, Tasks, and Today pages:
 
 ```bash
 ./scripts/macos-module-matrix.sh
@@ -66,6 +66,13 @@ header:
 ```bash
 ./scripts/macos-telemetry-fixture.sh
 ./scripts/macos-telemetry-regression.sh
+```
+
+`today/` contains the Today weather and calendar card:
+
+```bash
+./scripts/macos-today-fixture.sh
+./scripts/macos-today-regression.sh
 ```
 
 `localization/zh-cn` contains the Chinese island plus structural onboarding,

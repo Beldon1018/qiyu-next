@@ -26,7 +26,8 @@ let package = Package(
             resources: [.process("Resources")],
             linkerSettings: [
                 .unsafeFlags(["-L", "Vendor/QiyuCore", "-lqiyu_ffi"]),
-                .linkedLibrary("sqlite3")
+                .linkedLibrary("sqlite3"),
+                .linkedFramework("EventKit")
             ]
         )
     ],

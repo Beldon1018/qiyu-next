@@ -18,6 +18,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         target: nil,
         action: nil
     )
+    private let weatherCityField = NSTextField()
+    private let calendarCheck = NSButton(
+        checkboxWithTitle: L10n.text("Enable calendar"),
+        target: nil,
+        action: nil
+    )
     private let visibilityCheck = NSButton(
         checkboxWithTitle: L10n.text("Show Island"),
         target: nil,
@@ -30,6 +36,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onMascot: (QiyuMascotPreference) -> Void
     private let onLanguage: (QiyuLanguageMode) -> Void
     private let onNotificationSettings: (QiyuNotificationSettings) -> Void
+    private let onDailySettings: () -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private let onAbout: () -> Void
@@ -45,6 +52,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         mascot: QiyuMascotPreference,
         language: QiyuLanguageMode,
         notificationSettings: QiyuNotificationSettings,
+        weatherCity: String,
+        calendarEnabled: Bool,
         visible: Bool,
         onTheme: @escaping (QiyuActiveTheme) -> Void,
         onDock: @escaping (QiyuDock) -> Void,
@@ -53,6 +62,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onMascot: @escaping (QiyuMascotPreference) -> Void,
         onLanguage: @escaping (QiyuLanguageMode) -> Void,
         onNotificationSettings: @escaping (QiyuNotificationSettings) -> Void,
+        onDailySettings: @escaping () -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void,
         onAbout: @escaping () -> Void
@@ -64,6 +74,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onMascot = onMascot
         self.onLanguage = onLanguage
         self.onNotificationSettings = onNotificationSettings
+        self.onDailySettings = onDailySettings
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         self.onAbout = onAbout
@@ -72,7 +83,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 590),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 690),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -90,6 +101,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             mascot: mascot,
             language: language,
             notificationSettings: notificationSettings,
+            weatherCity: weatherCity,
+            calendarEnabled: calendarEnabled,
             visible: visible
         )
     }
@@ -121,6 +134,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             mascot: QiyuSettingsStore.mascot,
             language: QiyuSettingsStore.language,
             notificationSettings: QiyuSettingsStore.notificationSettings,
+            weatherCity: QiyuSettingsStore.weatherCity,
+            calendarEnabled: QiyuSettingsStore.calendarEnabled,
             visible: visible,
             onTheme: { _ in },
             onDock: { _ in },
@@ -129,6 +144,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onMascot: { _ in },
             onLanguage: { _ in },
             onNotificationSettings: { _ in },
+            onDailySettings: {},
             onVisibility: { _ in },
             onEditTheme: {},
             onAbout: {}
@@ -167,6 +183,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         mascot: QiyuMascotPreference,
         language: QiyuLanguageMode,
         notificationSettings: QiyuNotificationSettings,
+        weatherCity: String,
+        calendarEnabled: Bool,
         visible: Bool
     ) {
         guard let content = window?.contentView else { return }
@@ -266,6 +284,22 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         notificationEnabledCheck.action = #selector(notificationEnabledChanged)
         stack.addArrangedSubview(
             row(label: L10n.text("Notifications"), controls: [notificationEnabledCheck])
+        )
+
+        weatherCityField.stringValue = weatherCity
+        weatherCityField.placeholderString = L10n.text("Shanghai")
+        weatherCityField.target = self
+        weatherCityField.action = #selector(weatherCityChanged)
+        weatherCityField.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        stack.addArrangedSubview(
+            row(label: L10n.text("Weather city"), controls: [weatherCityField])
+        )
+
+        calendarCheck.state = calendarEnabled ? .on : .off
+        calendarCheck.target = self
+        calendarCheck.action = #selector(calendarEnabledChanged)
+        stack.addArrangedSubview(
+            row(label: L10n.text("Calendar"), controls: [calendarCheck])
         )
 
         visibilityCheck.state = visible ? .on : .off
@@ -383,6 +417,17 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         )
         QiyuSettingsStore.notificationSettings = settings
         onNotificationSettings(settings)
+    }
+
+    @objc private func weatherCityChanged() {
+        QiyuSettingsStore.weatherCity = weatherCityField.stringValue
+        weatherCityField.stringValue = QiyuSettingsStore.weatherCity
+        onDailySettings()
+    }
+
+    @objc private func calendarEnabledChanged() {
+        QiyuSettingsStore.calendarEnabled = calendarCheck.state == .on
+        onDailySettings()
     }
 
     @objc private func notificationEnabledChanged() {

@@ -357,6 +357,35 @@ pub unsafe extern "C" fn qiyu_temporal_scene_for_dock_json(
         .into_raw()
 }
 
+/// Returns the Today weather/calendar overlay for a dock and snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_today_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::today_scene_for_dock_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        snapshot_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(serde_json::to_string(&scene).expect("today scene serialization cannot fail"))
+        .expect("today scene JSON cannot contain NUL")
+        .into_raw()
+}
+
 fn dock_number(dock: Dock) -> u32 {
     match dock {
         Dock::Top => 0,
@@ -755,6 +784,23 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["id"] == "temporal-line"));
+    }
+
+    #[test]
+    fn today_json_contains_weather_and_calendar() {
+        let snapshot = CString::new(
+            "{\"weather\":{\"location\":\"Shanghai\",\"temperatureC\":18,\"apparentC\":17,\"humidity\":62,\"windKph\":12,\"highC\":21,\"lowC\":13,\"weatherCode\":1,\"hourly\":[{\"time\":\"10:00\",\"temperatureC\":18,\"weatherCode\":1}]},\"calendar\":{\"authorized\":true,\"entries\":[{\"id\":\"e1\",\"title\":\"Review\",\"timeLabel\":\"14:00\",\"allDay\":false}]}}",
+        )
+        .unwrap();
+        let output = unsafe { qiyu_today_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["text"] == "Review"));
     }
 
     #[test]

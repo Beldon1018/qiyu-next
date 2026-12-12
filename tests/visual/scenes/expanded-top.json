@@ -215,6 +215,21 @@
       "align": "left"
     },
     {
+      "id": "today",
+      "kind": "text",
+      "role": "text.secondary",
+      "x": 64.0,
+      "y": 267.0,
+      "width": 110.0,
+      "height": 20.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": "Today",
+      "fontSize": 13.0,
+      "align": "left"
+    },
+    {
       "id": "telemetry-title",
       "kind": "text",
       "role": "text.secondary",
@@ -300,7 +315,7 @@
       "radius": 0.0,
       "opacity": 1.0,
       "strokeWidth": 0.0,
-      "text": "Tab / 1–3 module  ·  Space action  ·  Esc release  ·  Right-click theme",
+      "text": "Tab / 1–4 module  ·  Space action  ·  Esc release  ·  Right-click theme",
       "fontSize": 9.0,
       "align": "left"
     },
