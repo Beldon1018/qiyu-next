@@ -18,8 +18,11 @@ public partial class MainWindow : Window
     private (int X, int Y) _dragCursor;
     private QiyuActiveTheme _activeTheme = ThemeStore.Current;
     private ThemeEditorWindow? _themeEditor;
+    private SettingsWindow? _settingsWindow;
+    private TrayController? _tray;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
+    private bool _userVisible = true;
 
     public MainWindow()
     {
@@ -52,6 +55,12 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         PlaceOnCurrentMonitor();
+        _tray ??= new TrayController(
+            () => SetIslandVisible(!_userVisible),
+            OpenSettings,
+            OpenThemeEditor,
+            () => Application.Current.Shutdown());
+        _tray.UpdateVisibility(_userVisible);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -102,7 +111,7 @@ public partial class MainWindow : Window
                 _dragging = true;
                 if (_keyboardEngaged) ReleaseKeyboardFocus();
                 Island.CollapseNow();
-                if (MascotSelection.ExplicitValue is null)
+                if (!Island.MascotPinned)
                 {
                     Island.SetMascotExpression(QiyuMascotExpression.Alert);
                 }
@@ -155,7 +164,7 @@ public partial class MainWindow : Window
         _dragCursor = MonitorService.CursorPixels();
         EngageKeyboardFocus();
         Island.SetExpanded(true);
-        if (MascotSelection.ExplicitValue is null)
+        if (!Island.MascotPinned)
         {
             Island.SetMascotExpression(QiyuMascotExpression.Happy);
         }
@@ -253,6 +262,13 @@ public partial class MainWindow : Window
             {
                 _freePlacement = false;
                 _dock = dock;
+                QiyuSettingsStore.Dock = dock switch
+                {
+                    1 => "bottom",
+                    2 => "left",
+                    3 => "right",
+                    _ => "top"
+                };
                 Island.SetDock(dock);
                 PlaceOnCurrentMonitor();
             }
@@ -264,7 +280,7 @@ public partial class MainWindow : Window
         }
         _dragArmed = false;
         _dragging = false;
-        if (MascotSelection.ExplicitValue is null)
+        if (!Island.MascotPinned)
         {
             Island.SetMascotExpression(QiyuMascotExpression.Curious);
         }
@@ -300,13 +316,61 @@ public partial class MainWindow : Window
             {
                 _activeTheme = theme;
                 Island.SetPalette(theme.Palette);
-            })
-        {
-            Owner = this
-        };
+            });
         editor.Closed += (_, _) => _themeEditor = null;
         _themeEditor = editor;
         editor.Show();
+    }
+
+    private void OpenSettings()
+    {
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+        var settings = new SettingsWindow(
+            _activeTheme,
+            _dock,
+            QiyuSettingsStore.Scale,
+            QiyuSettingsStore.ReduceMotionMode,
+            QiyuSettingsStore.Mascot,
+            _userVisible,
+            theme =>
+            {
+                _activeTheme = theme;
+                Island.SetPalette(theme.Palette);
+            },
+            dock =>
+            {
+                _dock = dock;
+                Island.SetDock(dock);
+                PlaceOnCurrentMonitor();
+            },
+            _ => { },
+            _ => Island.RefreshMotionPreference(),
+            preference => Island.ApplyMascotPreference(preference),
+            SetIslandVisible,
+            OpenThemeEditor);
+        settings.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow = settings;
+        settings.Show();
+    }
+
+    private void SetIslandVisible(bool visible)
+    {
+        _userVisible = visible;
+        _tray?.UpdateVisibility(visible);
+        if (visible)
+        {
+            Show();
+            PlaceOnCurrentMonitor();
+        }
+        else
+        {
+            ReleaseKeyboardFocus();
+            Hide();
+        }
     }
 
     private void RefreshOled()
@@ -339,6 +403,10 @@ public partial class MainWindow : Window
         _keyboardEngaged = false;
         _themeEditor?.Close();
         _themeEditor = null;
+        _settingsWindow?.Close();
+        _settingsWindow = null;
+        _tray?.Dispose();
+        _tray = null;
     }
 
     private void RefreshMonitorIfNeeded()

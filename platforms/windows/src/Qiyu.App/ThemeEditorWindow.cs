@@ -40,6 +40,7 @@ internal sealed class ThemeEditorWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
+        Topmost = true;
         FontFamily = QiyuFonts.Family;
         BuildInterface();
         _loading = true;

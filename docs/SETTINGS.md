@@ -1,0 +1,53 @@
+# Shell Controls and Settings
+
+## Tray menu
+
+macOS exposes an `NSStatusItem`; Windows exposes a notification-area `NotifyIcon`.
+Both menus provide:
+
+- Show Island / Hide Island
+- Settings…
+- Theme Editor…
+- Quit Qiyu Next
+
+Manual hiding is tracked separately from full-screen and sleep suspension. The
+island returns only when it is manually visible, no full-screen app is active,
+and the session is awake.
+
+## Settings window
+
+The independent settings window provides:
+
+- built-in/custom theme selection and a shortcut to the theme editor
+- top, bottom, left, or right dock selection
+- 80%, 100%, 120%, or 140% canvas scale
+- motion mode: follow system, always reduce, or always animate
+- mascot mode: adaptive or a pinned expression
+- island visibility
+
+Theme, dock, motion, mascot, and visibility changes apply immediately. Scale is
+stored and applied on the next launch because it changes the native canvas and
+window geometry.
+
+## Persistence
+
+macOS stores these general settings in `UserDefaults`. Windows stores them in:
+
+```text
+%LOCALAPPDATA%\QiyuNext\settings.json
+```
+
+Theme selection remains in the theme store described in `THEMES.md`. Existing
+`QIYU_DOCK`, `QIYU_SCALE`, `QIYU_REDUCE_MOTION`, and `QIYU_MASCOT` environment
+variables still override persisted values for deterministic tests.
+
+## Verification
+
+```bash
+./scripts/macos-smoke.sh
+./scripts/macos-settings-capture.sh
+```
+
+Smoke coverage checks the status menu structure, settings-window construction,
+and settings persistence round-trip. The settings capture writes
+`settings.png` for visual review.

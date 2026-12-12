@@ -6,6 +6,11 @@ enum QiyuMotionPreferences {
         if let override = environmentOverride {
             return override
         }
+        switch QiyuSettingsStore.reduceMotionMode {
+        case .on: return true
+        case .off: return false
+        case .automatic: break
+        }
         return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 

@@ -32,3 +32,9 @@ gated by `scripts/macos-frame-baseline.sh`.
 
 Music, Focus, and Tasks pages are stored in `tests/visual/golden/modules` and
 checked by `scripts/macos-module-regression.sh`.
+
+The general settings window has a structural capture smoke:
+
+```bash
+./scripts/macos-settings-capture.sh
+```

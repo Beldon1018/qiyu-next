@@ -14,6 +14,9 @@ environment.update({
     "QIYU_SMOKE": "1",
     "QIYU_REDUCE_MOTION": "1",
     "QIYU_THEME": "graphite",
+    "QIYU_DOCK": "top",
+    "QIYU_SCALE": "1",
+    "QIYU_MASCOT": "idle",
     "QIYU_OLED_SHIFT": "0",
 })
 with open("/tmp/qiyu-reduced-motion-smoke.log", "w", encoding="utf-8") as log:

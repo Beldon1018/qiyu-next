@@ -1,0 +1,282 @@
+import AppKit
+
+final class SettingsWindow: NSWindowController, NSWindowDelegate {
+    private let themePopup = NSPopUpButton()
+    private let dockPopup = NSPopUpButton()
+    private let scalePopup = NSPopUpButton()
+    private let motionPopup = NSPopUpButton()
+    private let mascotPopup = NSPopUpButton()
+    private let visibilityCheck = NSButton(checkboxWithTitle: "Show Island", target: nil, action: nil)
+    private let onTheme: (QiyuActiveTheme) -> Void
+    private let onDock: (QiyuDock) -> Void
+    private let onScale: (CGFloat) -> Void
+    private let onReduceMotion: (QiyuReduceMotionMode) -> Void
+    private let onMascot: (QiyuMascotPreference) -> Void
+    private let onVisibility: (Bool) -> Void
+    private let onEditTheme: () -> Void
+    private var themes: [QiyuActiveTheme]
+    private let scales: [CGFloat] = [0.8, 1.0, 1.2, 1.4]
+    var onClosed: (() -> Void)?
+
+    init(
+        currentTheme: QiyuActiveTheme,
+        currentDock: QiyuDock,
+        scale: CGFloat,
+        reduceMotionMode: QiyuReduceMotionMode,
+        mascot: QiyuMascotPreference,
+        visible: Bool,
+        onTheme: @escaping (QiyuActiveTheme) -> Void,
+        onDock: @escaping (QiyuDock) -> Void,
+        onScale: @escaping (CGFloat) -> Void,
+        onReduceMotion: @escaping (QiyuReduceMotionMode) -> Void,
+        onMascot: @escaping (QiyuMascotPreference) -> Void,
+        onVisibility: @escaping (Bool) -> Void,
+        onEditTheme: @escaping () -> Void
+    ) {
+        self.onTheme = onTheme
+        self.onDock = onDock
+        self.onScale = onScale
+        self.onReduceMotion = onReduceMotion
+        self.onMascot = onMascot
+        self.onVisibility = onVisibility
+        self.onEditTheme = onEditTheme
+        themes = QiyuThemeStore.builtInThemes
+        if let custom = QiyuThemeStore.customTheme() {
+            themes.append(custom)
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Qiyu Settings"
+        window.isReleasedWhenClosed = false
+        window.center()
+        super.init(window: window)
+        window.delegate = self
+        buildInterface(
+            currentTheme: currentTheme,
+            currentDock: currentDock,
+            scale: scale,
+            reduceMotionMode: reduceMotionMode,
+            mascot: mascot,
+            visible: visible
+        )
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func present() {
+        guard let window else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClosed?()
+    }
+
+    static func smokeTest(
+        currentTheme: QiyuActiveTheme,
+        dock: QiyuDock,
+        visible: Bool
+    ) -> Bool {
+        let window = SettingsWindow(
+            currentTheme: currentTheme,
+            currentDock: dock,
+            scale: QiyuScale.current,
+            reduceMotionMode: QiyuSettingsStore.reduceMotionMode,
+            mascot: QiyuSettingsStore.mascot,
+            visible: visible,
+            onTheme: { _ in },
+            onDock: { _ in },
+            onScale: { _ in },
+            onReduceMotion: { _ in },
+            onMascot: { _ in },
+            onVisibility: { _ in },
+            onEditTheme: {}
+        )
+        guard let content = window.window?.contentView else { return false }
+        if let directory = ProcessInfo.processInfo.environment["QIYU_SETTINGS_DIR"] {
+            content.layoutSubtreeIfNeeded()
+            content.displayIfNeeded()
+            guard let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else {
+                return false
+            }
+            content.cacheDisplay(in: content.bounds, to: rep)
+            do {
+                try FileManager.default.createDirectory(
+                    at: URL(fileURLWithPath: directory),
+                    withIntermediateDirectories: true
+                )
+                guard let data = rep.representation(using: .png, properties: [:]) else {
+                    return false
+                }
+                try data.write(
+                    to: URL(fileURLWithPath: directory).appendingPathComponent("settings.png")
+                )
+            } catch {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func buildInterface(
+        currentTheme: QiyuActiveTheme,
+        currentDock: QiyuDock,
+        scale: CGFloat,
+        reduceMotionMode: QiyuReduceMotionMode,
+        mascot: QiyuMascotPreference,
+        visible: Bool
+    ) {
+        guard let content = window?.contentView else { return }
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 30),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -30),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+        ])
+
+        let title = NSTextField(labelWithString: "Qiyu Settings")
+        title.font = QiyuFonts.font(size: 24, weight: .semibold)
+        stack.addArrangedSubview(title)
+
+        themePopup.addItems(withTitles: themes.map(\.name))
+        if let index = themes.firstIndex(where: { $0.id == currentTheme.id }) {
+            themePopup.selectItem(at: index)
+        }
+        themePopup.target = self
+        themePopup.action = #selector(themeChanged)
+        themePopup.widthAnchor.constraint(equalToConstant: 230).isActive = true
+        let editTheme = NSButton(title: "Edit…", target: self, action: #selector(editTheme))
+        let themeRow = row(label: "Theme", controls: [themePopup, editTheme])
+        stack.addArrangedSubview(themeRow)
+
+        dockPopup.addItems(withTitles: QiyuDock.allCases.map(\.title))
+        dockPopup.selectItem(at: QiyuDock.allCases.firstIndex(of: currentDock) ?? 0)
+        dockPopup.target = self
+        dockPopup.action = #selector(dockChanged)
+        dockPopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        stack.addArrangedSubview(row(label: "Dock", controls: [dockPopup]))
+
+        scalePopup.addItems(withTitles: scales.map { "\(Int($0 * 100))%" })
+        let scaleIndex = scales.enumerated().min {
+            abs($0.element - scale) < abs($1.element - scale)
+        }?.offset ?? 1
+        scalePopup.selectItem(at: scaleIndex)
+        scalePopup.target = self
+        scalePopup.action = #selector(scaleChanged)
+        scalePopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
+        let restart = NSTextField(labelWithString: "Applies after restart")
+        restart.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(row(label: "Scale", controls: [scalePopup, restart]))
+
+        motionPopup.addItems(withTitles: QiyuReduceMotionMode.allCases.map(\.title))
+        motionPopup.selectItem(
+            at: QiyuReduceMotionMode.allCases.firstIndex(of: reduceMotionMode) ?? 0
+        )
+        motionPopup.target = self
+        motionPopup.action = #selector(motionChanged)
+        motionPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        stack.addArrangedSubview(row(label: "Motion", controls: [motionPopup]))
+
+        mascotPopup.addItems(withTitles: QiyuMascotPreference.allCases.map(\.title))
+        mascotPopup.selectItem(at: QiyuMascotPreference.allCases.firstIndex(of: mascot) ?? 0)
+        mascotPopup.target = self
+        mascotPopup.action = #selector(mascotChanged)
+        mascotPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        stack.addArrangedSubview(row(label: "Mascot", controls: [mascotPopup]))
+
+        visibilityCheck.state = visible ? .on : .off
+        visibilityCheck.target = self
+        visibilityCheck.action = #selector(visibilityChanged)
+        stack.addArrangedSubview(row(label: "Visibility", controls: [visibilityCheck]))
+
+        let note = NSTextField(
+            wrappingLabelWithString: "Theme, dock, motion, and mascot changes apply immediately. Scale is saved for the next launch."
+        )
+        note.textColor = .secondaryLabelColor
+        note.widthAnchor.constraint(equalToConstant: 490).isActive = true
+        stack.addArrangedSubview(note)
+
+        let close = NSButton(title: "Close", target: self, action: #selector(closeSettings))
+        close.bezelStyle = .rounded
+        close.keyEquivalent = "\r"
+        let closeRow = NSStackView(views: [NSView(), close])
+        closeRow.orientation = .horizontal
+        closeRow.translatesAutoresizingMaskIntoConstraints = false
+        closeRow.widthAnchor.constraint(equalToConstant: 500).isActive = true
+        stack.addArrangedSubview(closeRow)
+    }
+
+    private func row(label: String, controls: [NSView]) -> NSStackView {
+        let caption = NSTextField(labelWithString: label)
+        caption.alignment = .right
+        caption.translatesAutoresizingMaskIntoConstraints = false
+        caption.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        let row = NSStackView(views: [caption] + controls)
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 10
+        return row
+    }
+
+    @objc private func themeChanged() {
+        guard themes.indices.contains(themePopup.indexOfSelectedItem) else { return }
+        let theme = themes[themePopup.indexOfSelectedItem]
+        QiyuThemeStore.select(theme)
+        onTheme(theme)
+    }
+
+    @objc private func editTheme() {
+        onEditTheme()
+    }
+
+    @objc private func dockChanged() {
+        let docks = QiyuDock.allCases
+        guard docks.indices.contains(dockPopup.indexOfSelectedItem) else { return }
+        let dock = docks[dockPopup.indexOfSelectedItem]
+        QiyuSettingsStore.dock = dock
+        onDock(dock)
+    }
+
+    @objc private func scaleChanged() {
+        guard scales.indices.contains(scalePopup.indexOfSelectedItem) else { return }
+        let scale = scales[scalePopup.indexOfSelectedItem]
+        QiyuSettingsStore.scale = scale
+        onScale(scale)
+    }
+
+    @objc private func motionChanged() {
+        let modes = QiyuReduceMotionMode.allCases
+        guard modes.indices.contains(motionPopup.indexOfSelectedItem) else { return }
+        let mode = modes[motionPopup.indexOfSelectedItem]
+        QiyuSettingsStore.reduceMotionMode = mode
+        onReduceMotion(mode)
+    }
+
+    @objc private func mascotChanged() {
+        let preferences = QiyuMascotPreference.allCases
+        guard preferences.indices.contains(mascotPopup.indexOfSelectedItem) else { return }
+        let preference = preferences[mascotPopup.indexOfSelectedItem]
+        QiyuSettingsStore.mascot = preference
+        onMascot(preference)
+    }
+
+    @objc private func visibilityChanged() {
+        onVisibility(visibilityCheck.state == .on)
+    }
+
+    @objc private func closeSettings() {
+        close()
+    }
+}

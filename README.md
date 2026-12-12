@@ -28,6 +28,8 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
+- macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
+- Independent settings window for theme, dock, scale, motion, mascot, and island visibility
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -129,6 +131,7 @@ The macOS static shell smoke is:
 ./scripts/macos-reduced-motion-smoke.sh
 ./scripts/macos-frame-baseline.sh
 ./scripts/macos-theme-editor-capture.sh
+./scripts/macos-settings-capture.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -144,7 +147,8 @@ The macOS visual fixture and regression commands are:
 ./scripts/macos-mascot-regression.sh
 ```
 
-The final settings UI will replace these debug switches.
+The settings window persists user choices; the environment switches remain for
+deterministic visual and smoke tests.
 
 ## Design and visual parity
 
@@ -157,6 +161,8 @@ Theme roles, validation, and persistence are documented in
 [`docs/THEMES.md`](docs/THEMES.md).
 Module and keyboard behavior is documented in
 [`docs/NAVIGATION.md`](docs/NAVIGATION.md).
+Shell controls and persisted settings are documented in
+[`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 ## License
 

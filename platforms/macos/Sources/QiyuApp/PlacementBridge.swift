@@ -4,7 +4,7 @@ import Foundation
 enum QiyuScale {
     static var current: CGFloat {
         let raw = ProcessInfo.processInfo.environment["QIYU_SCALE"]
-            .flatMap(Double.init) ?? 1.0
+            .flatMap(Double.init) ?? Double(QiyuSettingsStore.scale)
         return CGFloat(min(1.4, max(0.8, raw)))
     }
 }
@@ -23,7 +23,16 @@ enum QiyuDock: UInt32, CaseIterable {
         case "bottom", "1": return .bottom
         case "left", "2": return .left
         case "right", "3": return .right
-        default: return .top
+        default: return QiyuSettingsStore.dock
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .top: return "Top"
+        case .bottom: return "Bottom"
+        case .left: return "Left"
+        case .right: return "Right"
         }
     }
 }

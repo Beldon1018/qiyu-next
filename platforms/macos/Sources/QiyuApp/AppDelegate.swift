@@ -9,6 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var accessibilityObserver: NSObjectProtocol?
     private var fullscreenMonitor: FullscreenMonitor?
     private var themeEditor: ThemeEditorWindow?
+    private var settingsWindow: SettingsWindow?
+    private var statusBar: StatusBarController?
+    private var userVisibleIsland = true
+    private var fullscreenActive = false
+    private var sessionSuspended = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         QiyuFonts.register()
@@ -17,25 +22,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onRequestThemeEditor = { [weak self] in
             self?.openThemeEditor()
         }
-        panel.orderFrontRegardless()
-        panel.startScreenTracking()
+        panel.onDockChanged = { dock in QiyuSettingsStore.dock = dock }
+        reconcileIslandVisibility()
+        let headless = ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" ||
+            ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] != nil
+        if !headless {
+            statusBar = StatusBarController(
+                onToggleVisibility: { [weak self] in self?.toggleIslandVisibility() },
+                onSettings: { [weak self] in self?.openSettings() },
+                onThemeEditor: { [weak self] in self?.openThemeEditor() },
+                onQuit: { NSApplication.shared.terminate(nil) }
+            )
+            statusBar?.updateVisibility(userVisibleIsland)
+        }
         installPointerMonitors()
         let fullscreen = FullscreenMonitor()
         fullscreen.onChange = { [weak self] active in
-            if active {
-                self?.panel?.suspend()
-            } else {
-                self?.panel?.resume()
-            }
+            self?.fullscreenActive = active
+            self?.reconcileIslandVisibility()
         }
         fullscreen.start()
         fullscreenMonitor = fullscreen
         if ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                let panelOK = self?.panel?.runSmokeTest() ?? false
                 let editorOK = self?.panel.map {
                     ThemeEditorWindow.smokeTest(current: $0.theme)
                 } ?? false
-                let ok = (self?.panel?.runSmokeTest() ?? false) && editorOK
+                let settingsOK = self?.panel.map {
+                    SettingsWindow.smokeTest(
+                        currentTheme: $0.theme,
+                        dock: $0.dock,
+                        visible: self?.userVisibleIsland ?? true
+                    )
+                } ?? false
+                let statusOK = StatusBarController.smokeTest()
+                let storeOK = QiyuSettingsStore.smokeTest()
+                let ok = panelOK && editorOK && settingsOK && statusOK && storeOK
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
                 NSApplication.shared.terminate(nil)
             }
@@ -69,7 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                self?.panel?.suspend()
+                self?.sessionSuspended = true
+                self?.reconcileIslandVisibility()
             })
         }
         for name in [NSWorkspace.sessionDidBecomeActiveNotification, NSWorkspace.didWakeNotification] {
@@ -78,7 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                self?.panel?.resume()
+                self?.sessionSuspended = false
+                self?.reconcileIslandVisibility()
             })
         }
     }
@@ -101,6 +126,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         panel?.stopScreenTracking()
         fullscreenMonitor?.stop()
+        statusBar = nil
+        settingsWindow = nil
     }
 
     private func openThemeEditor() {
@@ -118,6 +145,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editor.onClosed = { [weak self] in self?.themeEditor = nil }
         themeEditor = editor
         editor.present()
+    }
+
+    private func openSettings() {
+        guard let panel else { return }
+        if let settingsWindow {
+            settingsWindow.present()
+            return
+        }
+        let settings = SettingsWindow(
+            currentTheme: panel.theme,
+            currentDock: panel.dock,
+            scale: QiyuScale.current,
+            reduceMotionMode: QiyuSettingsStore.reduceMotionMode,
+            mascot: QiyuSettingsStore.mascot,
+            visible: userVisibleIsland,
+            onTheme: { [weak panel] theme in panel?.applyTheme(theme) },
+            onDock: { [weak panel] dock in
+                QiyuSettingsStore.dock = dock
+                panel?.changeDock(dock)
+            },
+            onScale: { scale in QiyuSettingsStore.scale = scale },
+            onReduceMotion: { _ in panel.refreshMotionPreference() },
+            onMascot: { [weak panel] preference in
+                QiyuSettingsStore.mascot = preference
+                panel?.applyMascotPreference(preference.expression)
+            },
+            onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
+            onEditTheme: { [weak self] in self?.openThemeEditor() }
+        )
+        settings.onClosed = { [weak self] in self?.settingsWindow = nil }
+        settingsWindow = settings
+        settings.present()
+    }
+
+    private func toggleIslandVisibility() {
+        setIslandVisible(!userVisibleIsland)
+    }
+
+    private func setIslandVisible(_ visible: Bool) {
+        userVisibleIsland = visible
+        statusBar?.updateVisibility(visible)
+        reconcileIslandVisibility()
+    }
+
+    private func reconcileIslandVisibility() {
+        guard let panel else { return }
+        if userVisibleIsland && !fullscreenActive && !sessionSuspended {
+            panel.resume()
+        } else {
+            panel.suspend()
+        }
     }
 
     private func installPointerMonitors() {

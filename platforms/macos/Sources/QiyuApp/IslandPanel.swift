@@ -78,6 +78,7 @@ final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     var onRequestThemeEditor: (() -> Void)?
+    var onDockChanged: ((QiyuDock) -> Void)?
 
     func applyTheme(_ theme: QiyuActiveTheme) {
         self.theme = theme
@@ -155,6 +156,10 @@ final class IslandPanel: NSPanel {
         islandView.refreshMotionPreference()
     }
 
+    func applyMascotPreference(_ expression: QiyuMascotExpression?) {
+        islandView.applyMascotPreference(expression)
+    }
+
     private func engageKeyboardFocus() {
         keyboardFocused = true
         islandView.setKeyboardFocusMode(true)
@@ -225,7 +230,7 @@ final class IslandPanel: NSPanel {
         )
         if let nearest {
             freePlacement = false
-            setDock(nearest)
+            changeDock(nearest)
         } else {
             // Keep the manually dropped window position instead of snapping it
             // back to an edge. This is the free-placement mode.
@@ -457,10 +462,11 @@ final class IslandPanel: NSPanel {
         position(on: activeScreen ?? preferredScreen())
     }
 
-    private func setDock(_ newDock: QiyuDock) {
+    func changeDock(_ newDock: QiyuDock) {
         dock = newDock
         islandView.setDock(newDock)
         position(on: activeScreen ?? preferredScreen())
+        onDockChanged?(newDock)
     }
 
     private func updateOledOffset() {
@@ -512,7 +518,8 @@ final class IslandView: NSView {
     private var animationStartedAt = Date()
     private var mascotScene: QiyuScene
     private var mascotExpression: QiyuMascotExpression
-    private let hasMascotOverride: Bool
+    private let mascotEnvironmentPinned: Bool
+    private var hasMascotOverride: Bool
     private var mascotAnimation: Timer?
     private var mascotEpoch = Date()
     private var mascotPaused = false
@@ -538,7 +545,8 @@ final class IslandView: NSView {
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
         let mascotOverride = QiyuMascotExpression.environmentOverride
-        let mascotExpression = mascotOverride ?? .idle
+        let mascotPreference = QiyuSettingsStore.mascot.expression
+        let mascotExpression = mascotOverride ?? mascotPreference ?? .idle
         let initialModule = QiyuModule.environmentOverride
         self.dock = dock
         self.theme = theme
@@ -548,7 +556,8 @@ final class IslandView: NSView {
             uniqueKeysWithValues: QiyuModule.allCases.map { ($0, false) }
         )
         self.mascotExpression = mascotExpression
-        self.hasMascotOverride = mascotOverride != nil
+        self.mascotEnvironmentPinned = mascotOverride != nil
+        self.hasMascotOverride = mascotOverride != nil || mascotPreference != nil
         reduceMotion = QiyuMotionPreferences.reduceMotion
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         expandedScene = SceneBridge.scene(
@@ -1007,6 +1016,16 @@ final class IslandView: NSView {
             return
         }
         mascotExpression = expression
+        mascotEpoch = Date()
+        refreshMascot(seconds: 0)
+        needsDisplay = true
+    }
+
+    func applyMascotPreference(_ expression: QiyuMascotExpression?) {
+        guard !mascotEnvironmentPinned else { return }
+        hasMascotOverride = expression != nil
+        expressionReset?.cancel()
+        mascotExpression = expression ?? .idle
         mascotEpoch = Date()
         refreshMascot(seconds: 0)
         needsDisplay = true

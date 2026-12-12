@@ -18,6 +18,7 @@ public sealed class IslandCanvas : FrameworkElement
     private readonly Dictionary<QiyuModule, bool> _primaryState =
         Enum.GetValues<QiyuModule>().ToDictionary(module => module, _ => false);
     private QiyuMascotExpression _mascotExpression = MascotSelection.Value;
+    private bool _mascotPinned = MascotSelection.IsPinned;
     private QiyuPanelPlacement _collapsedPlacement = null!;
     private QiyuPanelPlacement _expandedPlacement = null!;
     private double _progress;
@@ -44,6 +45,7 @@ public sealed class IslandCanvas : FrameworkElement
     public uint Dock => _dock;
     internal QiyuModule CurrentModule => _module;
     internal bool IsModuleAnimating => _moduleTimer is not null;
+    internal bool MascotPinned => _mascotPinned;
 
     public Rect CurrentIslandRect
     {
@@ -117,12 +119,12 @@ public sealed class IslandCanvas : FrameworkElement
         _timer = null;
         if (expanded)
         {
-            if (MascotSelection.ExplicitValue is null)
+            if (!_mascotPinned)
             {
                 SetMascotExpression(QiyuMascotExpression.Curious);
             }
         }
-        else if (MascotSelection.ExplicitValue is null)
+        else if (!_mascotPinned)
         {
             SetMascotExpression(QiyuMascotExpression.Idle);
         }
@@ -324,9 +326,19 @@ public sealed class IslandCanvas : FrameworkElement
 
     internal void SetMascotExpression(QiyuMascotExpression expression)
     {
-        if (MascotSelection.ExplicitValue is not null) return;
+        if (_mascotPinned) return;
         if (_mascotExpression == expression) return;
         _mascotExpression = expression;
+        _mascotEpoch = DateTime.UtcNow;
+        RefreshMascot(0);
+        InvalidateVisual();
+    }
+
+    internal void ApplyMascotPreference(QiyuMascotPreference preference)
+    {
+        if (MascotSelection.EnvironmentPinned) return;
+        _mascotPinned = preference != QiyuMascotPreference.Adaptive;
+        _mascotExpression = MascotSelection.ExpressionFor(preference) ?? QiyuMascotExpression.Idle;
         _mascotEpoch = DateTime.UtcNow;
         RefreshMascot(0);
         InvalidateVisual();

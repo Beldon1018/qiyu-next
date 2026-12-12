@@ -25,6 +25,13 @@ internal static class MotionPreferences
                         return false;
                 }
             }
+            switch (QiyuSettingsStore.ReduceMotionMode)
+            {
+                case QiyuReduceMotionMode.On:
+                    return true;
+                case QiyuReduceMotionMode.Off:
+                    return false;
+            }
             return !SystemParameters.ClientAreaAnimation;
         }
     }

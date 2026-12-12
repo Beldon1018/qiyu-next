@@ -12,10 +12,28 @@ internal enum QiyuMascotExpression : uint
 
 internal static class MascotSelection
 {
+    public static readonly bool EnvironmentPinned =
+        Environment.GetEnvironmentVariable("QIYU_MASCOT") is not null;
+
     public static readonly QiyuMascotExpression? ExplicitValue = Parse(
         Environment.GetEnvironmentVariable("QIYU_MASCOT"));
 
-    public static QiyuMascotExpression Value => ExplicitValue ?? QiyuMascotExpression.Idle;
+    public static QiyuMascotExpression? PreferredValue => ExpressionFor(QiyuSettingsStore.Mascot);
+
+    public static QiyuMascotExpression? ExpressionFor(QiyuMascotPreference preference) => preference switch
+    {
+        QiyuMascotPreference.Idle => QiyuMascotExpression.Idle,
+        QiyuMascotPreference.Happy => QiyuMascotExpression.Happy,
+        QiyuMascotPreference.Curious => QiyuMascotExpression.Curious,
+        QiyuMascotPreference.Sleepy => QiyuMascotExpression.Sleepy,
+        QiyuMascotPreference.Alert => QiyuMascotExpression.Alert,
+        QiyuMascotPreference.Focus => QiyuMascotExpression.Focus,
+        _ => null
+    };
+
+    public static bool IsPinned => EnvironmentPinned || PreferredValue is not null;
+
+    public static QiyuMascotExpression Value => ExplicitValue ?? PreferredValue ?? QiyuMascotExpression.Idle;
 
     private static QiyuMascotExpression? Parse(string? raw)
     {

@@ -7,7 +7,7 @@ internal static class QiyuScale
         get
         {
             var raw = Environment.GetEnvironmentVariable("QIYU_SCALE");
-            var parsed = double.TryParse(raw, out var value) ? value : 1.0;
+            var parsed = double.TryParse(raw, out var value) ? value : QiyuSettingsStore.Scale;
             return Math.Clamp(parsed, 0.8, 1.4);
         }
     }

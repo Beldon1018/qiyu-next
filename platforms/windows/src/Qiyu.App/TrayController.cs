@@ -1,0 +1,48 @@
+using System.Drawing;
+using Forms = System.Windows.Forms;
+
+namespace Qiyu.Next;
+
+internal sealed class TrayController : IDisposable
+{
+    private readonly Forms.NotifyIcon _notifyIcon;
+    private readonly Forms.ToolStripMenuItem _visibilityItem;
+    private readonly Action _onToggleVisibility;
+
+    public TrayController(
+        Action onToggleVisibility,
+        Action onSettings,
+        Action onThemeEditor,
+        Action onExit)
+    {
+        _onToggleVisibility = onToggleVisibility;
+        var menu = new Forms.ContextMenuStrip();
+        _visibilityItem = new Forms.ToolStripMenuItem("Hide Island", null, (_, _) => onToggleVisibility());
+        menu.Items.Add(_visibilityItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(new Forms.ToolStripMenuItem("Settings…", null, (_, _) => onSettings()));
+        menu.Items.Add(new Forms.ToolStripMenuItem("Theme Editor…", null, (_, _) => onThemeEditor()));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(new Forms.ToolStripMenuItem("Quit Qiyu Next", null, (_, _) => onExit()));
+
+        _notifyIcon = new Forms.NotifyIcon
+        {
+            Icon = SystemIcons.Application,
+            Text = "Qiyu Next",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        _notifyIcon.DoubleClick += (_, _) => _onToggleVisibility();
+    }
+
+    public void UpdateVisibility(bool visible)
+    {
+        _visibilityItem.Text = visible ? "Hide Island" : "Show Island";
+    }
+
+    public void Dispose()
+    {
+        _notifyIcon.Visible = false;
+        _notifyIcon.Dispose();
+    }
+}
