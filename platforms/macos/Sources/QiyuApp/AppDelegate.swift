@@ -13,12 +13,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingWindow: OnboardingWindow?
     private var aboutWindow: AboutWindow?
     private var mediaManager: MediaSessionManager?
+    private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
     private var fullscreenActive = false
     private var sessionSuspended = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if ProcessInfo.processInfo.environment["QIYU_LYRICS_SMOKE"] == "1" {
+            runLyricsSmoke()
+            return
+        }
         QiyuFonts.register()
         let panel = IslandPanel()
         self.panel = panel
@@ -37,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.onMediaPrevious = { media.send(.previous) }
         panel.onMediaNext = { media.send(.next) }
         panel.onMediaSeek = { media.send(.seek(milliseconds: $0)) }
+        panel.onMediaToggleMute = { media.toggleSystemMute() }
+        panel.onMediaVolumeAdjust = { media.adjustSystemVolume(by: $0) }
         if !headless {
             media.start()
         }
@@ -177,6 +184,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow = nil
         onboardingWindow = nil
         aboutWindow = nil
+    }
+
+    private func runLyricsSmoke() {
+        let fixture = QiyuMediaSession(
+            id: "lyrics-smoke",
+            source: "Fixture",
+            title: "Yellow",
+            artist: "Coldplay",
+            album: "Yellow - Single",
+            durationMs: 266_773,
+            positionMs: 50_000,
+            state: "playing",
+            canPrevious: true,
+            canNext: true,
+            artworkRef: nil,
+            lyricLine: nil,
+            systemVolume: nil,
+            systemMuted: nil
+        )
+        let service = LyricsService()
+        lyricsSmoke = service
+        service.onTimelineUpdated = { [weak self] in
+            let line = service.line(for: fixture)
+            print("QIYU_LYRICS_SMOKE_LINE \(line ?? "")")
+            print(line == nil ? "QIYU_LYRICS_SMOKE_FAIL" : "QIYU_LYRICS_SMOKE_OK")
+            self?.lyricsSmoke = nil
+            NSApplication.shared.terminate(nil)
+        }
+        _ = service.line(for: fixture)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+            print("QIYU_LYRICS_SMOKE_FAIL timeout")
+            self?.lyricsSmoke = nil
+            NSApplication.shared.terminate(nil)
+        }
     }
 
     private func openThemeEditor() {

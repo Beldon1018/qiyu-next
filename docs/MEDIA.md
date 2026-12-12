@@ -96,11 +96,48 @@ QQ 音乐, 网易云音乐, 酷狗音乐, 酷我音乐, and 汽水音乐.
   metadata and adapter decisions to `/tmp/qiyu-media-debug.log` and
   `/tmp/qiyu-media-ax.log`; do not enable it in a normal release run.
 
+## Lyrics
+
+Lyrics are optional metadata and are fetched only after a media session has a
+title and artist. The public LRCLIB endpoint is tried first, followed by its
+search endpoint when the exact duration/key match is missing. The request uses
+the track title, artist, album, and duration; no media metadata is uploaded
+anywhere else.
+
+The shell parses synced LRC through `qiyu_lyrics_timeline_json` so both platforms
+use the same timestamp normalization and active-line binary search. The music
+card shows one current lyric line above the progress track. Instrumental,
+plain-only, unavailable, or unmatched lyrics leave the line empty rather than
+inventing a timeline.
+
+Lyrics are cached separately on each platform for 30 days:
+
+- macOS: `~/Library/Caches/QiyuNext/Lyrics/`
+- Windows: `%LOCALAPPDATA%\QiyuNext\Cache\Lyrics\`
+
+Failed requests retry after 60 seconds. A cached timeline is still usable when a
+refresh fails. The LRCLIB source is recorded in the cache metadata and is named
+in the provider adapter, not in diagnostics.
+
+## System audio
+
+The media card exposes the current system volume and a speaker control. Clicking
+the speaker toggles system mute; scrolling over the expanded music card changes
+the system volume in small steps. macOS uses the default CoreAudio output device,
+including per-channel fallback when the device has no master volume slider.
+Windows uses the default render endpoint through `IAudioEndpointVolume`.
+
+The transport controls remain player controls. Player-specific volume is only
+available when a provider exposes it; SMTC and the current Soda Accessibility
+tree do not, so those paths deliberately fall back to system volume rather than
+pretending to control a player slider that is not writable.
+
 ## Verification
 
 ```bash
 ./scripts/macos-media-fixture.sh
 ./scripts/macos-media-regression.sh
+./scripts/macos-lyrics-smoke.sh
 DOTNET_CLI_HOME="$PWD/work/dotnet-home" \
   work/dotnet/dotnet build platforms/windows/QiyuNext.sln \
   -c Release -p:Platform=x64
@@ -108,3 +145,6 @@ DOTNET_CLI_HOME="$PWD/work/dotnet-home" \
 
 The visual fixture uses a deterministic local album-art file so CI does not
 depend on a player, Accessibility permission, or Screen Recording permission.
+`macos-lyrics-smoke.sh` is an optional network check against LRCLIB; it is kept
+separate from the deterministic CI gate so a provider outage does not fail a
+release build.

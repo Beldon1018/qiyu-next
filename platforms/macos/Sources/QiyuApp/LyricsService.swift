@@ -1,0 +1,214 @@
+import CryptoKit
+import Foundation
+
+struct QiyuLyricsLine: Codable, Equatable {
+    let timeMs: Double
+    let text: String
+}
+
+final class LyricsService {
+    private struct CacheEntry: Codable {
+        let syncedLyrics: String?
+        let plainLyrics: String?
+        let fetchedAt: Double
+        let source: String
+    }
+
+    private struct ApiResponse: Decodable {
+        let syncedLyrics: String?
+        let plainLyrics: String?
+        let trackName: String?
+        let artistName: String?
+        let duration: Double?
+    }
+
+    private let cacheDirectory: URL
+    private let cacheLifetime: TimeInterval = 30 * 24 * 60 * 60
+    private let retryLifetime: TimeInterval = 60
+    private var currentKey: String?
+    private var currentLines: [QiyuLyricsLine] = []
+    private var requestGeneration = 0
+    private var retryAfter: [String: Date] = [:]
+    private var activeTask: URLSessionDataTask?
+
+    var onTimelineUpdated: (() -> Void)?
+
+    init() {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        cacheDirectory = base.appendingPathComponent("QiyuNext/Lyrics", isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: cacheDirectory,
+            withIntermediateDirectories: true
+        )
+    }
+
+    deinit {
+        activeTask?.cancel()
+    }
+
+    func line(for session: QiyuMediaSession) -> String? {
+        guard !session.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !session.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+        let key = Self.key(for: session)
+        if key != currentKey {
+            begin(key: key, session: session)
+        }
+        let position = session.positionMs
+        guard let index = currentLines.lastIndex(where: { $0.timeMs <= position }) else {
+            return nil
+        }
+        let text = currentLines[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
+    private func begin(key: String, session: QiyuMediaSession) {
+        activeTask?.cancel()
+        activeTask = nil
+        requestGeneration += 1
+        currentKey = key
+        currentLines = []
+
+        if let cached = readCache(key: key) {
+            currentLines = Self.parse(cached.syncedLyrics)
+            if Date().timeIntervalSince1970 - cached.fetchedAt < cacheLifetime {
+                DispatchQueue.main.async { [weak self] in self?.onTimelineUpdated?() }
+                return
+            }
+            DispatchQueue.main.async { [weak self] in self?.onTimelineUpdated?() }
+        }
+
+        guard retryAfter[key, default: .distantPast] <= Date() else { return }
+        let generation = requestGeneration
+        fetch(session: session) { [weak self] response in
+            guard let self, self.currentKey == key, self.requestGeneration == generation else {
+                return
+            }
+            guard let response else {
+                self.retryAfter[key] = Date().addingTimeInterval(self.retryLifetime)
+                return
+            }
+            let entry = CacheEntry(
+                syncedLyrics: response.syncedLyrics,
+                plainLyrics: response.plainLyrics,
+                fetchedAt: Date().timeIntervalSince1970,
+                source: "LRCLIB"
+            )
+            self.writeCache(entry, key: key)
+            self.currentLines = Self.parse(response.syncedLyrics)
+            self.onTimelineUpdated?()
+        }
+    }
+
+    private func fetch(
+        session: QiyuMediaSession,
+        completion: @escaping (ApiResponse?) -> Void
+    ) {
+        var components = URLComponents(string: "https://lrclib.net/api/get")!
+        var query = [
+            URLQueryItem(name: "track_name", value: session.title),
+            URLQueryItem(name: "artist_name", value: session.artist),
+        ]
+        if !session.album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            query.append(URLQueryItem(name: "album_name", value: session.album))
+        }
+        if session.durationMs > 0 {
+            query.append(URLQueryItem(
+                name: "duration",
+                value: String(format: "%.3f", session.durationMs / 1000.0)
+            ))
+        }
+        components.queryItems = query
+        request(url: components.url) { [weak self] response in
+            guard let self else { return }
+            if let response = response as? ApiResponse {
+                completion(response)
+                return
+            }
+            self.fetchSearch(session: session, completion: completion)
+        }
+    }
+
+    private func fetchSearch(
+        session: QiyuMediaSession,
+        completion: @escaping (ApiResponse?) -> Void
+    ) {
+        var components = URLComponents(string: "https://lrclib.net/api/search")!
+        components.queryItems = [
+            URLQueryItem(name: "track_name", value: session.title),
+            URLQueryItem(name: "artist_name", value: session.artist),
+        ]
+        request(url: components.url, expectsArray: true) { results in
+            guard let results = results as? [ApiResponse] else {
+                completion(nil)
+                return
+            }
+            let targetDuration = session.durationMs / 1000.0
+            let best = results.min { first, second in
+                abs((first.duration ?? 0) - targetDuration) <
+                    abs((second.duration ?? 0) - targetDuration)
+            }
+            completion(best)
+        }
+    }
+
+    private func request(
+        url: URL?,
+        expectsArray: Bool = false,
+        completion: @escaping (Any?) -> Void
+    ) {
+        guard let url else {
+            completion(nil)
+            return
+        }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("QiyuNext/0.1 (LRCLIB lyrics adapter)", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 12
+        activeTask = URLSession.shared.dataTask(with: request) { data, response, error in
+            guard error == nil,
+                  let response = response as? HTTPURLResponse,
+                  (200...299).contains(response.statusCode),
+                  let data else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            let decoded: Any?
+            if expectsArray {
+                decoded = try? JSONDecoder().decode([ApiResponse].self, from: data)
+            } else {
+                decoded = try? JSONDecoder().decode(ApiResponse.self, from: data)
+            }
+            DispatchQueue.main.async { completion(decoded) }
+        }
+        activeTask?.resume()
+    }
+
+    private static func parse(_ source: String?) -> [QiyuLyricsLine] {
+        guard let source, !source.isEmpty else { return [] }
+        return SceneBridge.lyricsTimeline(source)
+    }
+
+    private static func key(for session: QiyuMediaSession) -> String {
+        "\(session.title)|\(session.artist)|\(session.album)|\(Int(session.durationMs.rounded()))"
+    }
+
+    private func cacheURL(for key: String) -> URL {
+        let digest = SHA256.hash(data: Data(key.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        return cacheDirectory.appendingPathComponent("\(digest).json")
+    }
+
+    private func readCache(key: String) -> CacheEntry? {
+        guard let data = try? Data(contentsOf: cacheURL(for: key)) else { return nil }
+        return try? JSONDecoder().decode(CacheEntry.self, from: data)
+    }
+
+    private func writeCache(_ entry: CacheEntry, key: String) {
+        guard let data = try? JSONEncoder().encode(entry) else { return }
+        try? data.write(to: cacheURL(for: key), options: .atomic)
+    }
+}

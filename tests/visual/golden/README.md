@@ -38,8 +38,8 @@ compare them with:
 ./scripts/macos-module-regression.sh
 ```
 
-`media/` contains the dynamic now-playing scene with deterministic metadata and
-album art:
+`media/` contains the dynamic now-playing scene with deterministic metadata,
+album art, lyrics, and system-volume state:
 
 ```bash
 ./scripts/macos-media-fixture.sh

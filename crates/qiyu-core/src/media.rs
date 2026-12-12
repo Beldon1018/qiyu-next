@@ -35,6 +35,12 @@ pub struct MediaSession {
     pub can_next: bool,
     #[serde(default)]
     pub artwork_ref: Option<String>,
+    #[serde(default)]
+    pub lyric_line: Option<String>,
+    #[serde(default)]
+    pub system_volume: Option<f64>,
+    #[serde(default, deserialize_with = "deserialize_false_on_null")]
+    pub system_muted: bool,
 }
 
 impl Default for MediaSession {
@@ -51,6 +57,9 @@ impl Default for MediaSession {
             can_previous: false,
             can_next: false,
             artwork_ref: None,
+            lyric_line: None,
+            system_volume: None,
+            system_muted: false,
         }
     }
 }
@@ -189,6 +198,75 @@ pub fn media_scene_for_dock(dock: Dock, locale: Locale, session: &MediaSession) 
         Align::Left,
     ));
 
+    if let Some(lyric_line) = session
+        .lyric_line
+        .as_deref()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        scene.elements.push(Element::text(
+            "media-lyric",
+            "text.secondary",
+            card.x + 154.0,
+            card.y + 194.0,
+            card.width - 178.0,
+            17.0,
+            lyric_line,
+            10.0,
+            Align::Left,
+        ));
+    }
+
+    if let Some(volume) = session.system_volume {
+        let volume = volume.clamp(0.0, 1.0);
+        scene.elements.push(Element::path(
+            "media-volume",
+            if session.system_muted {
+                "text.secondary"
+            } else {
+                "accent"
+            },
+            card.x + 24.0,
+            card.y + 193.0,
+            vec![
+                [0.0, 4.0],
+                [5.0, 4.0],
+                [10.0, 0.0],
+                [10.0, 16.0],
+                [5.0, 12.0],
+                [0.0, 12.0],
+            ],
+            0.0,
+            true,
+        ));
+        if session.system_muted {
+            scene.elements.push(Element::line(
+                "media-volume-muted",
+                "text.secondary",
+                card.x + 7.0,
+                card.y + 195.0,
+                13.0,
+                2.0,
+                2.0,
+            ));
+        }
+        scene.elements.push(Element::text(
+            "media-volume-label",
+            "text.secondary",
+            card.x + 40.0,
+            card.y + 194.0,
+            92.0,
+            17.0,
+            &if session.system_muted {
+                localized(locale, "Muted").to_owned()
+            } else {
+                format!("{}%", (volume * 100.0).round() as u32)
+            },
+            9.0,
+            Align::Left,
+        ));
+    }
+
     let position_ms = if session.duration_ms > 0.0 {
         session.position_ms.clamp(0.0, session.duration_ms)
     } else {
@@ -318,12 +396,21 @@ fn format_time(milliseconds: f64) -> String {
     format!("{}:{:02}", total_seconds / 60, total_seconds % 60)
 }
 
+fn deserialize_false_on_null<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<bool>::deserialize(deserializer)?.unwrap_or(false))
+}
+
 fn localized(locale: Locale, key: &'static str) -> &'static str {
     match (locale, key) {
         (Locale::ZhCn, "No media playing") => "暂无播放",
         (_, "No media playing") => "No media playing",
         (Locale::ZhCn, "System Now Playing") => "系统正在播放",
         (_, "System Now Playing") => "System Now Playing",
+        (Locale::ZhCn, "Muted") => "静音",
+        (_, "Muted") => "Muted",
         _ => key,
     }
 }
@@ -345,6 +432,9 @@ mod tests {
             can_previous: true,
             can_next: true,
             artwork_ref: Some("media-artwork-v1".into()),
+            lyric_line: Some("A shared signal in the night".into()),
+            system_volume: Some(0.62),
+            system_muted: false,
         }
     }
 
@@ -365,6 +455,13 @@ mod tests {
         assert_eq!(time.text.as_deref(), Some("0:45 / 3:00"));
         assert!(scene.elements.iter().any(|e| e.id == "media-toggle-right"));
         assert!(scene.elements.iter().any(|e| e.id == "media-artwork"));
+        let lyric = scene
+            .elements
+            .iter()
+            .find(|e| e.id == "media-lyric")
+            .unwrap();
+        assert_eq!(lyric.text.as_deref(), Some("A shared signal in the night"));
+        assert!(scene.elements.iter().any(|e| e.id == "media-volume"));
     }
 
     #[test]
@@ -384,6 +481,7 @@ mod tests {
         assert!(scene_control_frame(&scene, "media-toggle").is_some());
         assert!(scene_control_frame(&scene, "media-previous").is_some());
         assert!(scene_control_frame(&scene, "media-next").is_some());
+        assert!(scene_control_frame(&scene, "media-volume").is_some());
         let seek = scene_control_frame(&scene, "media-progress-track").unwrap();
         assert!(seek.width > 300.0);
         assert!(seek.height >= 24.0);
@@ -414,5 +512,14 @@ mod tests {
             .find(|e| e.id == "media-time")
             .unwrap();
         assert_eq!(time.text.as_deref(), Some("3:00 / 3:00"));
+    }
+
+    #[test]
+    fn null_system_muted_is_treated_as_false() {
+        let decoded: MediaSession = serde_json::from_str(
+            r#"{"id":"x","source":"S","title":"T","artist":"A","systemMuted":null}"#,
+        )
+        .unwrap();
+        assert!(!decoded.system_muted);
     }
 }

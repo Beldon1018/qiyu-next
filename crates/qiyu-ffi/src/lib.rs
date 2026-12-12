@@ -206,6 +206,25 @@ pub unsafe extern "C" fn qiyu_media_scene_for_dock_json(
         .into_raw()
 }
 
+/// Parses an LRC document into a normalized lyrics timeline.
+///
+/// # Safety
+///
+/// `lrc` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_lyrics_timeline_json(lrc: *const c_char) -> *mut c_char {
+    if lrc.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(lrc) = std::ffi::CStr::from_ptr(lrc).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let lines = qiyu_core::parse_lrc(lrc);
+    CString::new(serde_json::to_string(&lines).expect("lyrics serialization cannot fail"))
+        .expect("lyrics JSON cannot contain NUL")
+        .into_raw()
+}
+
 /// Returns the animated mascot-only scene for a dock and expression.
 ///
 /// `expression`: 0 idle, 1 happy, 2 curious, 3 sleepy, 4 alert, 5 focus.
@@ -546,6 +565,17 @@ mod tests {
         let invalid = CString::new("{not-json}").unwrap();
         let output = unsafe { qiyu_media_scene_for_dock_json(0, 0, invalid.as_ptr()) };
         assert!(output.is_null());
+    }
+
+    #[test]
+    fn lyrics_json_returns_normalized_timeline() {
+        let lrc = CString::new("[00:01.00]One\n[00:03.00]Two").unwrap();
+        let output = unsafe { qiyu_lyrics_timeline_json(lrc.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert_eq!(value[0]["timeMs"], 1000.0);
+        assert_eq!(value[1]["text"], "Two");
     }
 
     #[test]

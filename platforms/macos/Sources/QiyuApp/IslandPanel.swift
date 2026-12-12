@@ -184,6 +184,16 @@ final class IslandPanel: NSPanel {
         set { islandView.onMediaSeek = newValue }
     }
 
+    var onMediaToggleMute: (() -> Void)? {
+        get { islandView.onMediaToggleMute }
+        set { islandView.onMediaToggleMute = newValue }
+    }
+
+    var onMediaVolumeAdjust: ((Double) -> Void)? {
+        get { islandView.onMediaVolumeAdjust }
+        set { islandView.onMediaVolumeAdjust = newValue }
+    }
+
     func applyMediaSession(_ session: QiyuMediaSession?) {
         islandView.applyMediaSession(session)
     }
@@ -582,6 +592,8 @@ final class IslandView: NSView {
     var onMediaPrevious: (() -> Void)?
     var onMediaNext: (() -> Void)?
     var onMediaSeek: ((Double) -> Void)?
+    var onMediaToggleMute: (() -> Void)?
+    var onMediaVolumeAdjust: ((Double) -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
@@ -745,6 +757,15 @@ final class IslandView: NSView {
         let local = convert(event.locationInWindow, from: nil)
         guard currentIslandRect.contains(local) else { return }
         onRequestThemeEditor?()
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard module == .music, mediaSession != nil, progress > 0.8 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let amount = event.scrollingDeltaY > 0 ? 0.04 : -0.04
+        onMediaVolumeAdjust?(amount)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1145,6 +1166,8 @@ final class IslandView: NSView {
         if elementContains(id: "media-toggle", point: point, minimumSize: 34) ||
             elementContains(id: "media-toggle-right", point: point, minimumSize: 34) {
             onMediaToggle?()
+        } else if elementContains(id: "media-volume", point: point, minimumSize: 28) {
+            onMediaToggleMute?()
         } else if elementContains(id: "media-previous", point: point, minimumSize: 28) {
             onMediaPrevious?()
         } else if elementContains(id: "media-next", point: point, minimumSize: 28) {

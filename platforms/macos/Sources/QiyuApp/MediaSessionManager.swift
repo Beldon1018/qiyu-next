@@ -14,6 +14,9 @@ struct QiyuMediaSession: Codable, Equatable {
     let canPrevious: Bool
     let canNext: Bool
     let artworkRef: String?
+    let lyricLine: String?
+    let systemVolume: Double?
+    let systemMuted: Bool?
 
     var jsonString: String? {
         guard let data = try? JSONEncoder().encode(self) else { return nil }
@@ -32,7 +35,33 @@ struct QiyuMediaSession: Codable, Equatable {
             state: state,
             canPrevious: canPrevious,
             canNext: canNext,
-            artworkRef: artworkRef
+            artworkRef: artworkRef,
+            lyricLine: lyricLine,
+            systemVolume: systemVolume,
+            systemMuted: systemMuted
+        )
+    }
+
+    func replacingPresentation(
+        lyricLine: String?,
+        systemVolume: Double?,
+        systemMuted: Bool?
+    ) -> QiyuMediaSession {
+        QiyuMediaSession(
+            id: id,
+            source: source,
+            title: title,
+            artist: artist,
+            album: album,
+            durationMs: durationMs,
+            positionMs: positionMs,
+            state: state,
+            canPrevious: canPrevious,
+            canNext: canNext,
+            artworkRef: artworkRef,
+            lyricLine: lyricLine,
+            systemVolume: systemVolume,
+            systemMuted: systemMuted
         )
     }
 }
@@ -61,6 +90,8 @@ final class MediaSessionManager {
     private var remoteArtworkPath: String?
     private var artwork: NSImage?
     private let sodaAdapter = SodaAccessibilityAdapter()
+    private let lyricsService = LyricsService()
+    private let systemAudio = SystemAudioManager()
     private var axArtworkKey: String?
     private var axArtwork: NSImage?
     private var lastSodaResult: QiyuAxMediaResult?
@@ -72,6 +103,9 @@ final class MediaSessionManager {
 
     func start() {
         stop()
+        lyricsService.onTimelineUpdated = { [weak self] in
+            self?.refresh()
+        }
         refresh()
         let timer = Timer(timeInterval: 0.75, repeats: true) { [weak self] _ in
             self?.refresh()
@@ -83,6 +117,18 @@ final class MediaSessionManager {
     func stop() {
         timer?.invalidate()
         timer = nil
+        lyricsService.onTimelineUpdated = nil
+    }
+
+    func toggleSystemMute() {
+        _ = systemAudio.toggleMute()
+        refresh()
+    }
+
+    func adjustSystemVolume(by delta: Double) {
+        guard let state = systemAudio.state() else { return }
+        _ = systemAudio.setVolume(state.volume + delta)
+        refresh()
     }
 
     func refresh() {
@@ -172,7 +218,10 @@ final class MediaSessionManager {
             state: raw["state"] as? String ?? "paused",
             canPrevious: raw["canPrevious"] as? Bool ?? true,
             canNext: raw["canNext"] as? Bool ?? true,
-            artworkRef: ref
+            artworkRef: ref,
+            lyricLine: nil,
+            systemVolume: nil,
+            systemMuted: nil
         )
     }
 
@@ -259,7 +308,10 @@ final class MediaSessionManager {
             state: parts[5].contains("playing") ? "playing" : "paused",
             canPrevious: true,
             canNext: true,
-            artworkRef: nil
+            artworkRef: nil,
+            lyricLine: nil,
+            systemVolume: nil,
+            systemMuted: nil
         )
     }
 
@@ -287,7 +339,10 @@ final class MediaSessionManager {
             state: parts[5].contains("playing") ? "playing" : "paused",
             canPrevious: true,
             canNext: true,
-            artworkRef: nil
+            artworkRef: nil,
+            lyricLine: nil,
+            systemVolume: nil,
+            systemMuted: nil
         )
     }
 
@@ -322,10 +377,18 @@ final class MediaSessionManager {
     }
 
     private func publish(_ session: QiyuMediaSession?, image overrideImage: NSImage?) {
+        let displaySession = session.map { session in
+            let audio = systemAudio.state()
+            return session.replacingPresentation(
+                lyricLine: lyricsService.line(for: session),
+                systemVolume: audio?.volume,
+                systemMuted: audio?.muted
+            )
+        }
         var image: NSImage?
         if let overrideImage {
             image = overrideImage
-        } else if adapter == .mediaRemote, let session, session.artworkRef != nil {
+        } else if adapter == .mediaRemote, let displaySession, displaySession.artworkRef != nil {
             if artworkPath != remoteArtworkPath {
                 artworkPath = remoteArtworkPath
                 artwork = newestArtwork()
@@ -336,23 +399,23 @@ final class MediaSessionManager {
             artwork = nil
         }
         if hasPublished,
-           lastPublishedSession == session,
+           lastPublishedSession == displaySession,
            lastPublishedArtwork === image {
             return
         }
         if ProcessInfo.processInfo.environment["QIYU_MEDIA_DEBUG"] == "1" {
             let line: String
-            if let session {
-                line = "QIYU_MEDIA_SESSION source=\(session.source) title=\(session.title) artist=\(session.artist) state=\(session.state) position=\(session.positionMs) artwork=\(image != nil) artworkRef=\(session.artworkRef != nil)\n"
+            if let displaySession {
+                line = "QIYU_MEDIA_SESSION source=\(displaySession.source) title=\(displaySession.title) artist=\(displaySession.artist) state=\(displaySession.state) position=\(displaySession.positionMs) artwork=\(image != nil) artworkRef=\(displaySession.artworkRef != nil) lyric=\(displaySession.lyricLine != nil) volume=\(displaySession.systemVolume ?? -1) muted=\(displaySession.systemMuted ?? false)\n"
             } else {
                 line = "QIYU_MEDIA_SESSION none\n"
             }
             Self.appendDebug(line)
         }
         hasPublished = true
-        lastPublishedSession = session
+        lastPublishedSession = displaySession
         lastPublishedArtwork = image
-        onChange?(session, image)
+        onChange?(displaySession, image)
     }
 
     private func downloadArtwork(_ result: QiyuAxMediaResult, key: String?) {

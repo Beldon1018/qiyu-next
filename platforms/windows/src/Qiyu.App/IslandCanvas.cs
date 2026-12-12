@@ -38,6 +38,7 @@ public sealed class IslandCanvas : FrameworkElement
     private bool _reduceMotion = MotionPreferences.ReduceMotion;
     private System.Windows.Threading.DispatcherTimer? _hoverTimer;
     internal event Action<QiyuMediaCommand>? MediaCommandRequested;
+    internal event Action? MediaMuteRequested;
 
     public IslandCanvas()
     {
@@ -349,6 +350,10 @@ public sealed class IslandCanvas : FrameworkElement
             ElementContains("media-toggle-right", point, 34))
         {
             MediaCommandRequested?.Invoke(QiyuMediaCommand.Toggle);
+        }
+        else if (ElementContains("media-volume", point, 28))
+        {
+            MediaMuteRequested?.Invoke();
         }
         else if (ElementContains("media-previous", point, 28))
         {

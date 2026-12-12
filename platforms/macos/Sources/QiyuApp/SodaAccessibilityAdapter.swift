@@ -154,7 +154,10 @@ final class SodaAccessibilityAdapter {
                 state: playing ? "playing" : "paused",
                 canPrevious: true,
                 canNext: true,
-                artworkRef: artworkURL == nil && !canCaptureArtwork ? nil : "media-artwork-v1"
+                artworkRef: artworkURL == nil && !canCaptureArtwork ? nil : "media-artwork-v1",
+                lyricLine: nil,
+                systemVolume: nil,
+                systemMuted: nil
             ),
             artworkURL: artworkURL,
             artworkRect: canCaptureArtwork ? artworkFrame : nil,

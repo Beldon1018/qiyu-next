@@ -27,6 +27,10 @@ internal static class SceneBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string sessionJson);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_lyrics_timeline_json(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string lrc);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_mascot_scene_json(uint dock, uint expression, double seconds);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
@@ -74,6 +78,24 @@ internal static class SceneBridge
             return json is null
                 ? null
                 : JsonSerializer.Deserialize<QiyuScene>(json, JsonOptions);
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static List<QiyuLyricsLine> LoadLyrics(string lrc)
+    {
+        var pointer = qiyu_lyrics_timeline_json(lrc);
+        if (pointer == IntPtr.Zero) return new List<QiyuLyricsLine>();
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer);
+            return json is null
+                ? new List<QiyuLyricsLine>()
+                : JsonSerializer.Deserialize<List<QiyuLyricsLine>>(json, JsonOptions) ??
+                  new List<QiyuLyricsLine>();
         }
         finally
         {

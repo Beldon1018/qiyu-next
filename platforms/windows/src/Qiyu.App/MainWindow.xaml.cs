@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         Island.MouseLeave += OnIslandMouseLeave;
         Island.MouseLeftButtonDown += OnIslandMouseDown;
         Island.MouseLeftButtonUp += OnIslandMouseUp;
+        Island.MouseWheel += OnIslandMouseWheel;
         Island.MouseRightButtonUp += OnIslandRightClick;
         PreviewKeyDown += OnPreviewKeyDown;
         Deactivated += OnDeactivated;
@@ -52,6 +53,7 @@ public partial class MainWindow : Window
             }));
         };
         Island.MediaCommandRequested += command => _ = _mediaManager.SendAsync(command);
+        Island.MediaMuteRequested += () => _mediaManager?.ToggleSystemMute();
         _mediaManager.Start();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
@@ -179,6 +181,13 @@ public partial class MainWindow : Window
         {
             Island.RequestExpanded(false);
         }
+    }
+
+    private void OnIslandMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Island.CurrentModule != QiyuModule.Music || e.Delta == 0) return;
+        _mediaManager?.AdjustSystemVolume(e.Delta > 0 ? 0.04 : -0.04);
+        e.Handled = true;
     }
 
     private void OnIslandMouseDown(object sender, MouseButtonEventArgs e)

@@ -17,7 +17,10 @@ internal sealed record QiyuMediaSession(
     string State,
     bool CanPrevious,
     bool CanNext,
-    string? ArtworkRef)
+    string? ArtworkRef,
+    double? SystemVolume = null,
+    bool? SystemMuted = null,
+    string? LyricLine = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -44,10 +47,17 @@ internal sealed class WindowsMediaSessionManager : IDisposable
     private int _refreshing;
     private string? _artworkKey;
     private BitmapImage? _artwork;
+    private readonly LyricsService _lyrics = new();
+    private readonly SystemAudioManager _systemAudio = new();
     private QiyuMediaSession? _lastSession;
     private BitmapImage? _lastArtwork;
     private bool _hasPublished;
     public event Action<QiyuMediaSession?, BitmapImage?>? Changed;
+
+    public WindowsMediaSessionManager()
+    {
+        _lyrics.Updated += () => _ = RefreshAsync();
+    }
 
     public void Start()
     {
@@ -86,6 +96,19 @@ internal sealed class WindowsMediaSessionManager : IDisposable
         }
     }
 
+    public void ToggleSystemMute()
+    {
+        _systemAudio.ToggleMute();
+        _ = RefreshAsync();
+    }
+
+    public void AdjustSystemVolume(double delta)
+    {
+        if (_systemAudio.State() is not { } state) return;
+        _systemAudio.SetVolume(state.Volume + delta);
+        _ = RefreshAsync();
+    }
+
     private async Task RefreshAsync()
     {
         if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
@@ -94,6 +117,7 @@ internal sealed class WindowsMediaSessionManager : IDisposable
             var session = await CurrentSessionAsync();
             if (session is null)
             {
+                _lyrics.Reset();
                 Publish(null, null);
                 return;
             }
@@ -114,7 +138,7 @@ internal sealed class WindowsMediaSessionManager : IDisposable
                 _ => "stopped"
             };
             var artworkRef = properties.Thumbnail is null ? null : "media-artwork-v1";
-            var media = new QiyuMediaSession(
+            var baseMedia = new QiyuMediaSession(
                 session.SourceAppUserModelId,
                 source,
                 properties.Title,
@@ -125,7 +149,15 @@ internal sealed class WindowsMediaSessionManager : IDisposable
                 state,
                 controls.IsPreviousEnabled,
                 controls.IsNextEnabled,
-                artworkRef);
+               artworkRef,
+               LyricLine: null);
+            var audio = _systemAudio.State();
+            var media = baseMedia with
+            {
+                SystemVolume = audio?.Volume,
+                SystemMuted = audio?.Muted,
+                LyricLine = _lyrics.ActiveLine(baseMedia)
+            };
             var artworkKey = $"{properties.Title}\n{properties.Artist}";
             if (artworkKey != _artworkKey)
             {
@@ -214,5 +246,6 @@ internal sealed class WindowsMediaSessionManager : IDisposable
         _timer?.Dispose();
         _timer = null;
         _manager = null;
+        _lyrics.Dispose();
     }
 }

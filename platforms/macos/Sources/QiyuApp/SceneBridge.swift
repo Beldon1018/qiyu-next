@@ -64,6 +64,16 @@ enum SceneBridge {
         )
     }
 
+    static func lyricsTimeline(_ lrc: String) -> [QiyuLyricsLine] {
+        let pointer = lrc.withCString { qiyu_lyrics_timeline_json($0) }
+        guard let pointer else { return [] }
+        defer { qiyu_string_free(pointer) }
+        return (try? JSONDecoder().decode(
+            [QiyuLyricsLine].self,
+            from: Data(String(cString: pointer).utf8)
+        )) ?? []
+    }
+
     static var abiVersion: UInt32 {
         qiyu_abi_version()
     }

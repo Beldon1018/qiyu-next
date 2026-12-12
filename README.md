@@ -26,6 +26,8 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
 - Shared now-playing media contract with artwork, title, artist, timeline, playback state, and transport controls
 - macOS MediaRemote/Accessibility media adapters and Windows SMTC media adapter
+- LRCLIB lyrics with shared LRC parsing, disk cache, retry, and synchronized current-line rendering
+- CoreAudio/SMTC-adjacent system volume and mute controls from the music card
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
@@ -144,6 +146,7 @@ The macOS static shell smoke is:
 ./scripts/macos-about-capture.sh
 ./scripts/macos-media-fixture.sh
 ./scripts/macos-media-regression.sh
+./scripts/macos-lyrics-smoke.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
