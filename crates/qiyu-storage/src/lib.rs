@@ -1,8 +1,10 @@
 //! Storage for Qiyu Next. Neither SQL nor arbitrary file names cross the ABI.
 mod backup;
 mod cache;
+mod legacy;
 mod model;
 
+use legacy::LegacySource;
 use model::Document;
 use rusqlite::{params, Connection, ErrorCode, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
@@ -10,7 +12,8 @@ use serde_json::{json, Value};
 use std::{fs, path::Path, time::Duration};
 
 const APPLICATION_ID: i32 = 0x51495955; // QIYU
-const SCHEMA: i32 = 1;
+const SCHEMA: i32 = 2;
+const LEGACY_SCHEMA: i32 = 1;
 const DATABASE: &str = "qiyu.sqlite3";
 
 #[derive(Deserialize)]
@@ -35,6 +38,10 @@ enum Request {
     ImportBackup {
         backup: Value,
     },
+    LegacyMigrationPreview,
+    LegacyMigrationImport {
+        source: LegacySource,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -45,6 +52,7 @@ enum Error {
     Incompatible,
     Conflict,
     TooLarge,
+    AlreadyDone,
 }
 
 impl From<rusqlite::Error> for Error {
@@ -102,6 +110,33 @@ fn prepare(root: &Path) -> Result<Connection, Error> {
     };
     match version(&db)? {
         (APPLICATION_ID, SCHEMA) => (),
+        (APPLICATION_ID, LEGACY_SCHEMA) => {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            match version(&tx)? {
+                (APPLICATION_ID, SCHEMA) => (), // A concurrent launch upgraded it.
+                (APPLICATION_ID, LEGACY_SCHEMA) => {
+                    let expected_tables: bool = tx.query_row(
+                        "SELECT
+                           EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'documents')
+                           AND EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lyrics')",
+                        [],
+                        |row| row.get(0),
+                    )?;
+                    if !expected_tables {
+                        return Err(Error::Incompatible);
+                    }
+                    tx.execute_batch(
+                        "CREATE TABLE IF NOT EXISTS metadata (
+                            key TEXT PRIMARY KEY NOT NULL,
+                            value TEXT NOT NULL
+                        );",
+                    )?;
+                    tx.pragma_update(None, "user_version", SCHEMA)?;
+                }
+                _ => return Err(Error::Incompatible),
+            }
+            tx.commit()?;
+        }
         (0, 0) => {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             match version(&tx)? {
@@ -184,6 +219,8 @@ fn execute(root: &Path, request: Request) -> Result<Value, Error> {
         Request::PutLyrics { digest, value } => cache::put(&mut db, digest, value),
         Request::ExportBackup => backup::export(&db),
         Request::ImportBackup { backup: value } => backup::import(&mut db, root, value),
+        Request::LegacyMigrationPreview => legacy::preview(&db, root),
+        Request::LegacyMigrationImport { source } => legacy::import(&mut db, root, source),
     }
 }
 
@@ -197,7 +234,7 @@ pub fn request_json(root: &Path, input: &str) -> String {
         Err(error) => json!({"error":match error {
             Error::Invalid => "invalid", Error::Unavailable => "unavailable", Error::Busy => "busy",
             Error::Incompatible => "incompatible", Error::Conflict => "conflict",
-            Error::TooLarge => "tooLarge",
+            Error::TooLarge => "tooLarge", Error::AlreadyDone => "alreadyDone",
         }}),
     }
     .to_string()

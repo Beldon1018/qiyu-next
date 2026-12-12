@@ -191,7 +191,7 @@ fn unix_seconds() -> f64 {
         .unwrap_or(0.0)
 }
 
-fn write_pre_import_backup(root: &Path, backup: &Value) -> Result<(), Error> {
+pub(crate) fn write_pre_import_backup(root: &Path, backup: &Value) -> Result<(), Error> {
     let directory = private_backup_directory(root)?;
     let payload = serde_json::to_vec_pretty(backup)?;
     let stamp = SystemTime::now()

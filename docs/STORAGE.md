@@ -47,12 +47,15 @@ mailbox. Passwords remain in Keychain or Credential Manager. Email bodies and
 verification codes are excluded from this schema. The notification queue,
 notification cursor and system notification source remain separate. This
 migration covers earlier **Qiyu Next** builds. Importing from the original
-Qiyu/Jarvis data directory is tracked separately as H05.
+The explicit one-time import from Qiyu/Jarvis is documented in
+[`MIGRATION.md`](MIGRATION.md).
 
 ## Schema and ABI
 
 The schema in `crates/qiyu-storage/src/schema.sql` is initialized in an immediate
-transaction with `application_id = 0x51495955` and `user_version = 1`. Unrecognized,
+transaction with `application_id = 0x51495955` and `user_version = 2`. Schema
+version 1 databases are upgraded in a transaction by adding the `metadata`
+table; existing documents and lyrics remain unchanged. Unrecognized,
 newer or damaged databases are preserved. SQLite lock waits are limited to 80 ms
 per busy handler. Native settings getters read a cached value between changes.
 
@@ -69,7 +72,7 @@ All requests include `op`. Revision 0 authorizes an insert only. Updates match
 both kind and revision to protect against stale writers. Concurrent initial
 imports reload the winning row. A later conflicting edit stays local to the
 session. Errors carry one code in `error` from `invalid`, `unavailable`, `busy`,
-`incompatible`, `conflict` or `tooLarge`. Release returned strings with
+`incompatible`, `conflict`, `tooLarge` or `alreadyDone`. Release returned strings with
 `qiyu_string_free`.
 
 ## Backup and restore
@@ -136,7 +139,7 @@ legacy files consume separate disk space.
 ## Verification
 
 Run `cargo test --locked -p qiyu-storage` for schema, contention, rollback,
-validation, backup round-trip, privacy and recovery tests. After the native Rust build, run the shell tests
+validation, backup round-trip, privacy, recovery and legacy migration tests. After the native Rust build, run the shell tests
 with isolated fixture data.
 
 ```sh

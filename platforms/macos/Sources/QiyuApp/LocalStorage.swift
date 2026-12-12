@@ -40,7 +40,24 @@ enum LocalStorage {
         let error: String?
     }
     enum Failure: Error {
-        case invalid, conflict, busy, unavailable, incompatible, tooLarge
+        case invalid, conflict, busy, unavailable, incompatible, tooLarge, alreadyDone
+    }
+
+    struct LegacyMigrationPreview: Decodable {
+        let available: Bool
+        let alreadyImported: Bool
+        let source: String?
+        let modifiedAt: Double?
+        let settingsCount: Int
+        let fields: [String]
+    }
+
+    struct LegacyMigrationResult: Decodable {
+        let imported: Bool
+        let restartRequired: Bool
+        let source: String
+        let settingsCount: Int
+        let fields: [String]
     }
 
     private static func invoke(_ body: [String: Any], root: URL) throws -> Data {
@@ -61,6 +78,7 @@ enum LocalStorage {
         case "unavailable": return .unavailable
         case "incompatible": return .incompatible
         case "tooLarge": return .tooLarge
+        case "alreadyDone": return .alreadyDone
         default: return .invalid
         }
     }
@@ -92,6 +110,24 @@ enum LocalStorage {
         let backup = try JSONSerialization.jsonObject(with: data)
         guard backup is [String: Any] else { throw Failure.invalid }
         _ = try rawRequest(["op": "importBackup", "backup": backup])
+    }
+
+    static func previewLegacyMigration(root: URL = root) throws -> LegacyMigrationPreview {
+        let value = try rawRequest(["op": "legacyMigrationPreview"], root: root)
+        let data = try JSONSerialization.data(withJSONObject: value)
+        return try JSONDecoder().decode(LegacyMigrationPreview.self, from: data)
+    }
+
+    static func importLegacyMigration(
+        source: String,
+        root: URL = root
+    ) throws -> LegacyMigrationResult {
+        let value = try rawRequest(
+            ["op": "legacyMigrationImport", "source": source],
+            root: root
+        )
+        let data = try JSONSerialization.data(withJSONObject: value)
+        return try JSONDecoder().decode(LegacyMigrationResult.self, from: data)
     }
 
     static func legacyFile(_ url: URL) throws -> Any? {

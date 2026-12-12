@@ -47,6 +47,21 @@ internal static class LocalStorage
 
     internal sealed record Reply<T>(long? Revision, T? Value, string? Error);
 
+    internal sealed record LegacyMigrationPreview(
+        bool Available,
+        bool AlreadyImported,
+        string? Source,
+        double? ModifiedAt,
+        int SettingsCount,
+        string[] Fields);
+
+    internal sealed record LegacyMigrationResult(
+        bool Imported,
+        bool RestartRequired,
+        string Source,
+        int SettingsCount,
+        string[] Fields);
+
     internal static Reply<T> Request<T>(string root, object body)
     {
         var pointer = qiyu_storage_json(root, JsonSerializer.Serialize(body, Options));
@@ -102,6 +117,26 @@ internal static class LocalStorage
             op = "importBackup",
             backup = document.RootElement.Clone()
         });
+    }
+
+    internal static LegacyMigrationPreview PreviewLegacyMigration(string? root = null)
+    {
+        var value = RequestRaw(root ?? Root, new { op = "legacyMigrationPreview" });
+        return value.Deserialize<LegacyMigrationPreview>(Options)
+            ?? throw new InvalidDataException();
+    }
+
+    internal static LegacyMigrationResult ImportLegacyMigration(
+        string source,
+        string? root = null)
+    {
+        var value = RequestRaw(root ?? Root, new
+        {
+            op = "legacyMigrationImport",
+            source
+        });
+        return value.Deserialize<LegacyMigrationResult>(Options)
+            ?? throw new InvalidDataException();
     }
 }
 

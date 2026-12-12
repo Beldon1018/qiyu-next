@@ -264,6 +264,12 @@ internal sealed class SettingsWindow : Window
             Margin = new Thickness(10, 0, 0, 0)
         };
         importBackup.Click += (_, _) => ImportBackup(backupStatus);
+        var legacyImport = new Button
+        {
+            Content = L10n.T("Import Old Qiyu Data…"),
+            Width = 160
+        };
+        legacyImport.Click += (_, _) => ImportLegacySettings(backupStatus);
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
@@ -282,8 +288,8 @@ internal sealed class SettingsWindow : Window
         Note(services, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.");
         Group(services, Row("Weather city", _weatherCity), Row("Enable calendar", _calendarEnabled));
         Note(services, "Today uses your city for weather. Calendar access is optional.");
-        Group(services, Row("Backup", exportBackup, importBackup));
-        Note(services, "Backups include settings, themes, tasks, focus state, Shelf text, and mail account metadata. Passwords, verification codes, message bodies, and system credentials are never included.");
+        Group(services, Row("Backup", exportBackup, importBackup), Row("Old Qiyu Data", legacyImport));
+        Note(services, "Backup exports include settings, themes, tasks, focus state, Shelf text, and mail account metadata. Legacy import only includes allowlisted preferences; credentials, logs, notifications, caches, and messages are always excluded.");
         services.Children.Add(backupStatus);
         var alerts = new StackPanel();
         Group(alerts, Row("Enable notifications", _notificationEnabled),
@@ -526,6 +532,53 @@ internal sealed class SettingsWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or StorageException)
         {
             ShowBackupStatus(status, BackupError(ex, "Unable to export backup."), true);
+        }
+    }
+
+    private void ImportLegacySettings(TextBlock status)
+    {
+        try
+        {
+            var preview = LocalStorage.PreviewLegacyMigration();
+            if (preview.AlreadyImported)
+            {
+                ShowBackupStatus(status, L10n.T("Old Qiyu settings were already imported."), false);
+                return;
+            }
+            if (!preview.Available || string.IsNullOrEmpty(preview.Source))
+            {
+                ShowBackupStatus(status, L10n.T("No old Qiyu or Jarvis preferences were found."), true);
+                return;
+            }
+            var sourceName = preview.Source == "jarvis" ? "Jarvis" : "Qiyu";
+            var messageFormat = L10n.T(
+                    "Found %d legacy preferences in %@. Credentials, logs, notifications, and caches are not imported.")
+                .Replace("%d", "{0}")
+                .Replace("%@", "{1}");
+            var message = string.Format(messageFormat, preview.SettingsCount, sourceName);
+            var choice = MessageBox.Show(
+                this,
+                message,
+                L10n.T("Import old Qiyu preferences?"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (choice != MessageBoxResult.Yes) return;
+            var result = LocalStorage.ImportLegacyMigration(preview.Source);
+            ShowBackupStatus(
+                status,
+                string.Format(
+                    L10n.T("Imported %d old preferences. Restart Qiyu to apply.")
+                        .Replace("%d", "{0}"),
+                    result.SettingsCount),
+                false);
+        }
+        catch (StorageException ex) when (ex.Code == "alreadyDone")
+        {
+            ShowBackupStatus(status, L10n.T("Old Qiyu settings were already imported."), false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or StorageException or InvalidDataException)
+        {
+            ShowBackupStatus(status, BackupError(ex, "Unable to import old Qiyu settings."), true);
         }
     }
 

@@ -55,6 +55,36 @@ try
         throw new InvalidOperationException("future backup");
     }
     catch (StorageException ex) when (ex.Code == "incompatible") { }
+
+    var migrationParent = directory.CreateSubdirectory("migration-").FullName;
+    var migrationRoot = Path.Combine(migrationParent, "QiyuNext");
+    var legacyDirectory = Directory.CreateDirectory(Path.Combine(migrationParent, "Jarvis")).FullName;
+    File.WriteAllText(Path.Combine(legacyDirectory, "settings.txt"), """
+        language=zh-CN
+        dock=right
+        island_size=140
+        skin=glass
+        read_notifications=1
+        calendar_auto_sync=1
+        water_minutes=45
+        water_start=9
+        water_end=22
+        sit_remind=1
+        weather_city=杭州
+        mail_password=excluded
+        """);
+    var migrationPreview = LocalStorage.PreviewLegacyMigration(migrationRoot);
+    Check(migrationPreview.Available && migrationPreview.Source == "jarvis" &&
+        migrationPreview.SettingsCount >= 8, "legacy preview");
+    var migration = LocalStorage.ImportLegacyMigration("jarvis", migrationRoot);
+    Check(migration.Imported && migration.RestartRequired, "legacy import");
+    var migrated = new StoredDocument<QiyuSettingsData>(
+        "settings", defaults, migrationRoot).Value;
+    Check(migrated is { Dock: "right", Scale: 1.4, CalendarEnabled: true,
+        WaterRemindersEnabled: true, StandRemindersEnabled: true, WeatherCity: "杭州" },
+        "legacy mapping");
+    Check(LocalStorage.PreviewLegacyMigration(migrationRoot).AlreadyImported,
+        "legacy one time");
     Console.WriteLine("QIYU_DOTNET_STORAGE_OK");
 }
 finally { directory.Delete(true); }

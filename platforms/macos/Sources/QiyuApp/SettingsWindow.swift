@@ -88,7 +88,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 610),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 650),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -172,7 +172,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             guard !page.arrangedSubviews.isEmpty else { return false }
         }
         guard Self.containsIdentifier("backup.export", in: window.pages[1]),
-              Self.containsIdentifier("backup.import", in: window.pages[1]) else {
+              Self.containsIdentifier("backup.import", in: window.pages[1]),
+              Self.containsIdentifier("legacy.import", in: window.pages[1]) else {
             return false
         }
         if let directory = ProcessInfo.processInfo.environment["QIYU_SETTINGS_DIR"] {
@@ -324,6 +325,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         )
         importBackup.identifier = NSUserInterfaceItemIdentifier("backup.import")
         importBackup.widthAnchor.constraint(equalToConstant: 128).isActive = true
+        let legacyImport = NSButton(
+            title: L10n.text("Import Old Qiyu Data…"),
+            target: self,
+            action: #selector(importLegacySettings)
+        )
+        legacyImport.identifier = NSUserInterfaceItemIdentifier("legacy.import")
         backupStatus.font = QiyuFonts.font(size: 12)
         backupStatus.textColor = .secondaryLabelColor
         backupStatus.isHidden = true
@@ -342,8 +349,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         note(1, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.")
         group(1, [row("Weather city", weatherCityField), row("Enable calendar", calendarCheck)])
         note(1, "Today uses your city for weather. Calendar access is optional.")
-        group(1, [row("Backup", exportBackup, importBackup)])
-        note(1, "Backups include settings, themes, tasks, focus state, Shelf text, and mail account metadata. Passwords, verification codes, message bodies, and system credentials are never included.")
+        group(1, [row("Backup", exportBackup, importBackup), row("Old Qiyu Data", legacyImport)])
+        note(1, "Backup exports include settings, themes, tasks, focus state, Shelf text, and mail account metadata. Legacy import only includes allowlisted preferences; credentials, logs, notifications, caches, and messages are always excluded.")
         pages[1].addArrangedSubview(backupStatus)
         group(2, [row("Enable notifications", notificationEnabledCheck), row("Notification preview", notificationPreviewPopup),
                   row("Do not disturb", notificationDndCheck)])
@@ -556,6 +563,51 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
     }
 
+    @objc private func importLegacySettings() {
+        do {
+            let preview = try LocalStorage.previewLegacyMigration()
+            if preview.alreadyImported {
+                showBackupStatus(L10n.text("Old Qiyu settings were already imported."), error: false)
+                return
+            }
+            guard preview.available, let source = preview.source else {
+                showBackupStatus(
+                    L10n.text("No old Qiyu or Jarvis preferences were found."),
+                    error: true
+                )
+                return
+            }
+            let sourceName = source == "jarvis" ? "Jarvis" : "Qiyu"
+            let alert = NSAlert()
+            alert.messageText = L10n.text("Import old Qiyu preferences?")
+            alert.informativeText = String(
+                format: L10n.text(
+                    "Found %d legacy preferences in %@. Credentials, logs, notifications, and caches are not imported."
+                ),
+                preview.settingsCount,
+                sourceName
+            )
+            alert.addButton(withTitle: L10n.text("Import"))
+            alert.addButton(withTitle: L10n.text("Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let result = try LocalStorage.importLegacyMigration(source: source)
+            showBackupStatus(
+                String(
+                    format: L10n.text("Imported %d old preferences. Restart Qiyu to apply."),
+                    result.settingsCount
+                ),
+                error: false
+            )
+        } catch LocalStorage.Failure.alreadyDone {
+            showBackupStatus(L10n.text("Old Qiyu settings were already imported."), error: false)
+        } catch {
+            showBackupStatus(
+                backupErrorMessage(error, fallback: "Unable to import old Qiyu settings."),
+                error: true
+            )
+        }
+    }
+
     @objc private func importBackup() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
@@ -593,7 +645,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             return L10n.text("The selected backup is too large.")
         case .busy, .unavailable:
             return L10n.text("Qiyu storage is unavailable. Close other copies of Qiyu and try again.")
-        case .invalid, .conflict:
+        case .invalid, .conflict, .alreadyDone:
             return L10n.text("This backup is invalid or damaged.")
         }
     }

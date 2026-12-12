@@ -1,6 +1,6 @@
 use super::*;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tempfile::tempdir;
 
 fn run(root: &Path, value: Value) -> Value {
@@ -463,4 +463,190 @@ fn oversized_backup_is_rejected_without_writing() {
     assert_eq!(import(target.path(), backup), json!({"error":"tooLarge"}));
     assert_eq!(load(target.path(), "settings"), original);
     assert!(!target.path().join("backups").exists());
+}
+
+fn create_v1_database(root: &Path) {
+    fs::create_dir_all(root).unwrap();
+    let db = Connection::open(root.join(DATABASE)).unwrap();
+    db.execute_batch(
+        "CREATE TABLE documents (
+            kind TEXT PRIMARY KEY NOT NULL CHECK (kind IN ('settings','theme','productivity','clipboard')),
+            revision INTEGER NOT NULL CHECK (revision > 0),
+            payload TEXT NOT NULL
+        );
+        CREATE TABLE lyrics (
+            digest TEXT PRIMARY KEY NOT NULL CHECK (length(digest) = 64),
+            fetched_at REAL NOT NULL,
+            payload TEXT NOT NULL,
+            size_bytes INTEGER NOT NULL CHECK (size_bytes > 0)
+        );
+        CREATE INDEX lyrics_by_age ON lyrics(fetched_at);",
+    )
+    .unwrap();
+    db.pragma_update(None, "application_id", APPLICATION_ID)
+        .unwrap();
+    db.pragma_update(None, "user_version", 1).unwrap();
+    let value = Document::Settings.validate(json!({"dock":"left"})).unwrap();
+    db.execute(
+        "INSERT INTO documents(kind, revision, payload) VALUES ('settings', 4, ?1)",
+        [serde_json::to_string(&value).unwrap()],
+    )
+    .unwrap();
+}
+
+fn write_legacy_settings(root: &Path, source: &str, contents: &str) -> PathBuf {
+    let directory = root.parent().unwrap().join(source);
+    fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("settings.txt");
+    fs::write(&path, contents).unwrap();
+    path
+}
+
+fn preview_legacy(root: &Path) -> Value {
+    run(root, json!({"op":"legacyMigrationPreview"}))
+}
+
+#[test]
+fn upgrades_v1_database_and_preserves_documents() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("QiyuNext");
+    create_v1_database(&root);
+    let loaded = load(&root, "settings");
+    assert_eq!(loaded["revision"], 4);
+    assert_eq!(loaded["value"]["dock"], "left");
+    let db = Connection::open(root.join(DATABASE)).unwrap();
+    let version: i32 = db
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA);
+    let metadata: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='metadata')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(metadata);
+}
+
+#[test]
+fn legacy_migration_maps_allowlisted_preferences_once_and_preserves_current_data() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("QiyuNext");
+    let original = save(
+        &root,
+        "settings",
+        0,
+        json!({"dock":"bottom","mailHost":"imap.example.test","mailUsername":"keep-me"}),
+    );
+    let legacy_path = write_legacy_settings(
+        &root,
+        "Qiyu",
+        "language=zh-CN\n\
+         dock=left\n\
+         island_size=120\n\
+         skin=glass\n\
+         read_notifications=1\n\
+         calendar_auto_sync=1\n\
+         water_minutes=45\n\
+         water_start=9\n\
+         water_end=22\n\
+         sit_remind=1\n\
+         weather_city=杭州\n\
+         mail_password=must-not-migrate\n\
+         token=must-not-migrate\n",
+    );
+    let legacy_bytes = fs::read(&legacy_path).unwrap();
+    let preview = preview_legacy(&root);
+    assert_eq!(preview["available"], true);
+    assert_eq!(preview["source"], "qiyu");
+    assert!(preview["settingsCount"].as_u64().unwrap() >= 8);
+    assert!(!preview.to_string().contains("must-not-migrate"));
+    assert!(!preview.to_string().contains("imap.example.test"));
+
+    let imported = run(&root, json!({"op":"legacyMigrationImport","source":"qiyu"}));
+    assert_eq!(imported["imported"], true);
+    assert_eq!(imported["restartRequired"], true);
+    let settings = load(&root, "settings")["value"].clone();
+    assert_eq!(settings["dock"], "left");
+    assert_eq!(settings["scale"], 1.2);
+    assert_eq!(settings["language"], "simplifiedChinese");
+    assert_eq!(settings["notificationEnabled"], true);
+    assert_eq!(settings["calendarEnabled"], true);
+    assert_eq!(settings["waterRemindersEnabled"], true);
+    assert_eq!(settings["standRemindersEnabled"], true);
+    assert_eq!(settings["weatherCity"], "杭州");
+    assert_eq!(settings["mailHost"], "imap.example.test");
+    assert_eq!(settings["mailUsername"], "keep-me");
+    assert_eq!(load(&root, "theme")["value"]["selected"], "graphite");
+    assert_eq!(fs::read(&legacy_path).unwrap(), legacy_bytes);
+    assert!(!load(&root, "settings")["revision"].is_null());
+    assert_ne!(load(&root, "settings")["revision"], original["revision"]);
+    assert!(!pre_import_files(&root).is_empty());
+
+    assert_eq!(preview_legacy(&root)["alreadyImported"], true);
+    assert_eq!(
+        run(&root, json!({"op":"legacyMigrationImport","source":"qiyu"})),
+        json!({"error":"alreadyDone"})
+    );
+}
+
+#[test]
+fn legacy_migration_chooses_newest_source_and_rejects_the_other_source() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("QiyuNext");
+    write_legacy_settings(&root, "Qiyu", "dock=left\n");
+    std::thread::sleep(Duration::from_millis(20));
+    write_legacy_settings(&root, "Jarvis", "dock=right\n");
+    let preview = preview_legacy(&root);
+    assert_eq!(preview["source"], "jarvis");
+    assert_eq!(
+        run(&root, json!({"op":"legacyMigrationImport","source":"qiyu"})),
+        json!({"error":"invalid"})
+    );
+    assert_eq!(
+        run(
+            &root,
+            json!({"op":"legacyMigrationImport","source":"jarvis"})
+        )["imported"],
+        true
+    );
+    assert_eq!(load(&root, "settings")["value"]["dock"], "right");
+}
+
+#[test]
+fn failed_legacy_migration_rolls_back_without_writing_the_one_time_marker() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("QiyuNext");
+    let original = save(&root, "settings", 0, json!({"dock":"bottom"}));
+    write_legacy_settings(&root, "Qiyu", "dock=left\n");
+    let db = prepare(&root).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_legacy AFTER UPDATE ON documents BEGIN
+             SELECT RAISE(ABORT, 'synthetic legacy failure');
+         END;",
+    )
+    .unwrap();
+    assert_eq!(
+        run(&root, json!({"op":"legacyMigrationImport","source":"qiyu"})),
+        json!({"error":"unavailable"})
+    );
+    assert_eq!(load(&root, "settings"), original);
+    assert_eq!(preview_legacy(&root)["alreadyImported"], false);
+    db.execute_batch("DROP TRIGGER fail_legacy").unwrap();
+    assert_eq!(
+        run(&root, json!({"op":"legacyMigrationImport","source":"qiyu"}))["imported"],
+        true
+    );
+}
+
+#[test]
+fn malformed_or_empty_legacy_settings_are_not_offered() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("QiyuNext");
+    write_legacy_settings(&root, "Qiyu", "not a key value file\n# only comments\n");
+    let preview = preview_legacy(&root);
+    assert_eq!(preview["available"], false);
+    assert_eq!(preview["alreadyImported"], false);
+    assert!(preview.get("source").is_none());
 }

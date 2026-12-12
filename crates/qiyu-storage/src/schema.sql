@@ -10,3 +10,7 @@ CREATE TABLE lyrics (
     size_bytes INTEGER NOT NULL CHECK (size_bytes > 0)
 );
 CREATE INDEX lyrics_by_age ON lyrics(fetched_at);
+CREATE TABLE metadata (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);

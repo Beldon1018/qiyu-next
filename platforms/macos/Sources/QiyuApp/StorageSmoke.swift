@@ -86,6 +86,55 @@ enum StorageSmoke {
         } catch LocalStorage.Failure.incompatible {
             // Newer backup versions must be rejected without a write.
         }
+
+        let migrationParent = FileManager.default.temporaryDirectory
+            .appendingPathComponent("qiyu-legacy-smoke-\(UUID().uuidString)")
+        let migrationRoot = migrationParent.appendingPathComponent("QiyuNext")
+        defer { try? FileManager.default.removeItem(at: migrationParent) }
+        let legacyDirectory = migrationParent.appendingPathComponent("Jarvis")
+        try FileManager.default.createDirectory(
+            at: legacyDirectory,
+            withIntermediateDirectories: true
+        )
+        let legacySettings = """
+            language=zh-CN
+            dock=right
+            island_size=140
+            skin=glass
+            read_notifications=1
+            calendar_auto_sync=1
+            water_minutes=45
+            water_start=9
+            water_end=22
+            sit_remind=1
+            weather_city=杭州
+            mail_password=excluded
+            """
+        try Data(legacySettings.utf8).write(
+            to: legacyDirectory.appendingPathComponent("settings.txt")
+        )
+        let migrationPreview = try LocalStorage.previewLegacyMigration(root: migrationRoot)
+        guard migrationPreview.available, migrationPreview.source == "jarvis",
+              migrationPreview.settingsCount >= 8 else { return false }
+        let migration = try LocalStorage.importLegacyMigration(
+            source: "jarvis",
+            root: migrationRoot
+        )
+        guard migration.imported, migration.restartRequired else { return false }
+        let migrated = StoredDocument(
+            "settings",
+            root: migrationRoot,
+            fallback: QiyuSettingsStore.Settings()
+        )
+        guard migrated.value.dock == "right",
+              migrated.value.scale == 1.4,
+              migrated.value.calendarEnabled == true,
+              migrated.value.waterRemindersEnabled == true,
+              migrated.value.standRemindersEnabled == true,
+              migrated.value.weatherCity == "杭州",
+              try LocalStorage.previewLegacyMigration(root: migrationRoot).alreadyImported else {
+            return false
+        }
         return try LyricsService.storageSmokeTest()
     }
 }
