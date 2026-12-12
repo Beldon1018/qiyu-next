@@ -8,7 +8,7 @@ use std::os::raw::c_char;
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
     panel_placement_scaled, retarget_duration, scene, scene_for_dock, Dock, Easing, IslandMode,
-    IslandModule, Locale, MascotExpression, Rect, ThemeValidation,
+    IslandModule, Locale, MascotExpression, ModulePreferences, Rect, ThemeValidation,
 };
 
 fn dock(value: u32) -> Dock {
@@ -84,6 +84,28 @@ fn scene_for_dock_module_localized_json(
         Locale::from_code(locale_value),
     ))
     .expect("localized module scene serialization cannot fail")
+}
+
+fn scene_for_dock_module_configured_json(
+    mode_value: u32,
+    dock_value: u32,
+    module_value: u32,
+    primary_active: u32,
+    locale_value: u32,
+    preferences_json: &str,
+) -> Result<String, serde_json::Error> {
+    let preferences = serde_json::from_str::<ModulePreferences>(preferences_json)?;
+    Ok(
+        serde_json::to_string(&qiyu_core::scene_for_dock_module_configured_localized(
+            mode(mode_value),
+            dock(dock_value),
+            module(module_value),
+            primary_active != 0,
+            Locale::from_code(locale_value),
+            &preferences,
+        ))
+        .expect("configured module scene serialization cannot fail"),
+    )
 }
 
 fn mascot_scene_json(dock_value: u32, expression_value: u32, seconds: f64) -> String {
@@ -177,6 +199,41 @@ pub extern "C" fn qiyu_scene_for_dock_module_localized_json(
     .into_raw()
 }
 
+/// Returns a localized module scene using the configured visible module order.
+///
+/// # Safety
+///
+/// `preferences_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_scene_for_dock_module_configured_json(
+    mode_value: u32,
+    dock_value: u32,
+    module_value: u32,
+    primary_active: u32,
+    locale_value: u32,
+    preferences_json: *const c_char,
+) -> *mut c_char {
+    if preferences_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(preferences_json) = std::ffi::CStr::from_ptr(preferences_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = scene_for_dock_module_configured_json(
+        mode_value,
+        dock_value,
+        module_value,
+        primary_active,
+        locale_value,
+        preferences_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(scene)
+        .expect("configured module scene JSON cannot contain NUL")
+        .into_raw()
+}
+
 /// Returns a dynamic Music scene for the supplied MediaSession JSON.
 ///
 /// # Safety
@@ -198,6 +255,40 @@ pub unsafe extern "C" fn qiyu_media_scene_for_dock_json(
         dock(dock_value),
         Locale::from_code(locale_value),
         session_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(serde_json::to_string(&scene).expect("media scene serialization cannot fail"))
+        .expect("media scene JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Returns a configured dynamic Music scene for the supplied session and module order.
+///
+/// # Safety
+///
+/// `session_json` and `preferences_json` must point to valid NUL-terminated UTF-8 strings.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_media_scene_for_dock_configured_json(
+    dock_value: u32,
+    locale_value: u32,
+    session_json: *const c_char,
+    preferences_json: *const c_char,
+) -> *mut c_char {
+    if session_json.is_null() || preferences_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(session_json) = std::ffi::CStr::from_ptr(session_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(preferences_json) = std::ffi::CStr::from_ptr(preferences_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::media_scene_for_dock_configured_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        session_json,
+        preferences_json,
     ) else {
         return std::ptr::null_mut();
     };
@@ -449,6 +540,38 @@ pub unsafe extern "C" fn qiyu_focus_scene_for_dock_json(
         .expect("focus scene serialization cannot fail"),
     )
     .expect("focus scene JSON cannot contain NUL")
+    .into_raw()
+}
+
+/// Returns the local clipboard shelf overlay for a snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_shelf_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(snapshot) = serde_json::from_str::<qiyu_core::ShelfSnapshot>(snapshot_json) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(
+        serde_json::to_string(&qiyu_core::shelf_scene_for_dock(
+            dock(dock_value),
+            Locale::from_code(locale_value),
+            &snapshot,
+        ))
+        .expect("shelf scene serialization cannot fail"),
+    )
+    .expect("shelf scene JSON cannot contain NUL")
     .into_raw()
 }
 
@@ -740,6 +863,65 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["text"] == "音乐"));
+    }
+
+    #[test]
+    fn configured_module_scene_respects_order_and_visibility() {
+        let preferences = CString::new(
+            r#"{"modules":[{"module":"shelf","enabled":true},{"module":"music","enabled":true},{"module":"focus","enabled":false},{"module":"tasks","enabled":false},{"module":"today","enabled":false}]}"#,
+        )
+        .unwrap();
+        let output = unsafe {
+            qiyu_scene_for_dock_module_configured_json(
+                1,
+                0,
+                IslandModule::Shelf.code(),
+                0,
+                Locale::En.code(),
+                preferences.as_ptr(),
+            )
+        };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        let elements = value["elements"].as_array().unwrap();
+        let shelf = elements
+            .iter()
+            .find(|element| element["id"] == "shelf")
+            .unwrap();
+        let music = elements
+            .iter()
+            .find(|element| element["id"] == "music")
+            .unwrap();
+        assert!(shelf["y"].as_f64().unwrap() < music["y"].as_f64().unwrap());
+        assert!(!elements.iter().any(|element| element["id"] == "focus"));
+    }
+
+    #[test]
+    fn shelf_scene_json_contains_copy_pin_and_delete_actions() {
+        let snapshot = CString::new(
+            r#"{"items":[{"id":"c1","text":"cargo test --workspace","pinned":true},{"id":"c2","text":"https://example.com","pinned":false}]}"#,
+        )
+        .unwrap();
+        let output = unsafe { qiyu_shelf_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "shelf-copy-0"));
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "shelf-pin-1"));
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "shelf-delete-1"));
     }
 
     #[test]

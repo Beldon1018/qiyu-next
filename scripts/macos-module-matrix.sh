@@ -7,8 +7,9 @@ platforms/macos/scripts/build-app.sh >/tmp/qiyu-module-matrix-build.log 2>&1
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
-for module in music focus tasks today; do
-  QIYU_SKIP_BUILD=1 QIYU_THEME=graphite QIYU_MODULE="$module" QIYU_MASCOT=idle \
+for module in music focus tasks today shelf; do
+  QIYU_SKIP_BUILD=1 QIYU_THEME=graphite QIYU_MODULE="$module" \
+    QIYU_MODULES=music,focus,tasks,today,shelf QIYU_MASCOT=idle \
     scripts/macos-visual-capture.sh "$OUT/$module"
 done
 

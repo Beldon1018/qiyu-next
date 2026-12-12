@@ -2,19 +2,26 @@
 
 ## Modules
 
-The shared core owns four module scenes:
+The shared core owns five module scenes:
 
 - `Music`
 - `Focus`
 - `Tasks`
 - `Today`
+- `Shelf`
 
 Each module has its own main-card content and a boolean primary-action state.
 The state is retained when switching away and back. Module geometry and copy
 remain in `qiyu-core`; native shells only request the selected module scene and
 composite it.
 
-`QIYU_MODULE=music|focus|tasks|today` pins the initial module for visual fixtures.
+Modules can be enabled, disabled, and reordered from **Settings → Modules**.
+The shared core receives the complete order and filters disabled modules before
+drawing the navigation rail. At least one module must remain enabled.
+
+`QIYU_MODULE=music|focus|tasks|today|shelf` pins the initial module for visual
+fixtures. `QIYU_MODULES` and `QIYU_MODULE_ORDER` provide deterministic enabled
+sets and orderings for tests.
 
 ## Module switching
 
@@ -29,11 +36,10 @@ Clicking the island explicitly engages keyboard mode:
 
 - `Tab` cycles forward
 - `Shift+Tab` cycles backward
-- `1` selects Music
-- `2` selects Focus
-- `3` selects Tasks
-- `4` selects Today
-- `Space` toggles the current module's primary state
+- `1`–`5` select the first through fifth currently visible modules
+- `Space` performs the current module's primary action
+- `S` is not reserved; module position, not a fixed hard-coded identity, drives
+  number-key selection
 - `Esc` collapses the island and releases keyboard focus
 
 Clicking outside the island or a normal window deactivation also releases
@@ -50,10 +56,12 @@ The macOS smoke test covers:
 - module switch animation start and settle
 - Space toggling primary state
 - state retention after switching modules
+- dynamic module filtering/order and number-key selection
+- Shelf copy/pin/delete/clear hit regions
 - Tab cycling
 - Esc releasing keyboard focus
 
-The four module scenes also have a PNG regression matrix:
+All five module scenes also have a PNG regression matrix:
 
 ```bash
 ./scripts/macos-module-matrix.sh

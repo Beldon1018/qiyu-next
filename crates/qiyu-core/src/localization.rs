@@ -59,6 +59,14 @@ pub fn text(locale: Locale, key: &'static str) -> &'static str {
         (Locale::ZhCn, "focus_ready") => "准备开始",
         (Locale::En, "today") => "Today",
         (Locale::ZhCn, "today") => "今日",
+        (Locale::En, "shelf") => "Shelf",
+        (Locale::ZhCn, "shelf") => "置物架",
+        (Locale::En, "shelf_title") => "Clipboard shelf",
+        (Locale::ZhCn, "shelf_title") => "剪贴板置物架",
+        (Locale::En, "shelf_subtitle") => "Local clipboard history",
+        (Locale::ZhCn, "shelf_subtitle") => "本机剪贴板历史",
+        (Locale::En, "shelf_empty") => "Copy text to start a private, local history.",
+        (Locale::ZhCn, "shelf_empty") => "复制文本后会在本机生成剪贴板历史。",
         (Locale::En, "today_title") => "Today at a glance",
         (Locale::ZhCn, "today_title") => "今日一览",
         (Locale::En, "today_subtitle") => "Weather and calendar",
@@ -83,10 +91,14 @@ pub fn text(locale: Locale, key: &'static str) -> &'static str {
         (Locale::ZhCn, "task_keep_going") => "1 项已完成 · 继续",
         (Locale::En, "live") => "LIVE",
         (Locale::ZhCn, "live") => "实时",
-        (Locale::En, "footer") => {
+        (Locale::En, "footer_4") => {
             "Tab / 1–4 module  ·  Space action  ·  Esc release  ·  Right-click theme"
         }
-        (Locale::ZhCn, "footer") => "Tab / 1–4 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
+        (Locale::ZhCn, "footer_4") => "Tab / 1–4 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
+        (Locale::En, "footer_5") => {
+            "Tab / 1–5 module  ·  Space action  ·  Esc release  ·  Right-click theme"
+        }
+        (Locale::ZhCn, "footer_5") => "Tab / 1–5 模块  ·  空格 操作  ·  Esc 释放  ·  右键主题",
         (_, _) => key,
     }
 }

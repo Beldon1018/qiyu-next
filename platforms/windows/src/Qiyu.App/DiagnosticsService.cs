@@ -10,7 +10,9 @@ internal sealed record QiyuDiagnosticSnapshot(
     QiyuReduceMotionMode Motion,
     QiyuMascotPreference Mascot,
     QiyuLanguageMode Language,
-    bool Visible);
+    bool Visible,
+    string Modules,
+    bool ClipboardEnabled);
 
 internal static class QiyuDiagnosticsService
 {
@@ -29,6 +31,8 @@ internal static class QiyuDiagnosticsService
         Scale: {snapshot.Scale * 100:0}%
         Motion: {snapshot.Motion}
         Mascot: {snapshot.Mascot}
+        Modules: {snapshot.Modules}
+        Clipboard Capture: {snapshot.ClipboardEnabled}
         Visible: {snapshot.Visible}
         Update Feed Configured: {QiyuUpdateService.FeedUrl is not null}
         Primary Screen: {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}

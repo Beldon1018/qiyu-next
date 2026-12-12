@@ -1,4 +1,5 @@
 use crate::localization::{text, Locale};
+use crate::module_preferences::{module_key, ModulePreferences};
 use crate::placement::{panel_placement, Dock};
 use crate::scene::{Align, Element, IslandMode, IslandModule, Rect, Scene};
 
@@ -42,9 +43,25 @@ pub fn scene_for_module_localized(
     primary_active: bool,
     locale: Locale,
 ) -> Scene {
+    scene_for_module_configured_localized(
+        mode,
+        module,
+        primary_active,
+        locale,
+        &ModulePreferences::default(),
+    )
+}
+
+pub fn scene_for_module_configured_localized(
+    mode: IslandMode,
+    module: IslandModule,
+    primary_active: bool,
+    locale: Locale,
+    preferences: &ModulePreferences,
+) -> Scene {
     match mode {
         IslandMode::Collapsed => collapsed(locale),
-        IslandMode::Expanded => expanded(module, primary_active, locale),
+        IslandMode::Expanded => expanded(module, primary_active, locale, preferences),
     }
 }
 
@@ -72,10 +89,29 @@ pub fn scene_for_dock_module_localized(
     primary_active: bool,
     locale: Locale,
 ) -> Scene {
+    scene_for_dock_module_configured_localized(
+        mode,
+        dock,
+        module,
+        primary_active,
+        locale,
+        &ModulePreferences::default(),
+    )
+}
+
+pub fn scene_for_dock_module_configured_localized(
+    mode: IslandMode,
+    dock: Dock,
+    module: IslandModule,
+    primary_active: bool,
+    locale: Locale,
+    preferences: &ModulePreferences,
+) -> Scene {
     if mode == IslandMode::Collapsed && matches!(dock, Dock::Left | Dock::Right) {
         return side_collapsed(dock, locale);
     }
-    let mut scene = scene_for_module_localized(mode, module, primary_active, locale);
+    let mut scene =
+        scene_for_module_configured_localized(mode, module, primary_active, locale, preferences);
     let base = island_rect(mode);
     let target =
         panel_placement(Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT), dock, mode).island;
@@ -225,13 +261,25 @@ fn collapsed(locale: Locale) -> Scene {
     }
 }
 
-fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene {
+fn expanded(
+    module: IslandModule,
+    primary_active: bool,
+    locale: Locale,
+    preferences: &ModulePreferences,
+) -> Scene {
     let r = island_rect(IslandMode::Expanded);
-    let nav_selection_y = match module {
-        IslandModule::Music => r.y + 151.0,
-        IslandModule::Focus => r.y + 185.0,
-        IslandModule::Tasks => r.y + 219.0,
-        IslandModule::Today => r.y + 253.0,
+    let preferences = preferences.normalized();
+    let visible_modules = preferences.visible_modules();
+    let selected_module = preferences.selected_module(module);
+    let selected_index = visible_modules
+        .iter()
+        .position(|item| *item == selected_module)
+        .unwrap_or(0);
+    let nav_selection_y = r.y + 151.0 + selected_index as f32 * 34.0;
+    let footer_key = if visible_modules.len() > 4 {
+        "footer_5"
+    } else {
+        "footer_4"
     };
     let mut elements = vec![
         Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0)
@@ -326,38 +374,6 @@ fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene
             10.0,
             Align::Left,
         ),
-        module_nav_item(
-            r,
-            module,
-            IslandModule::Music,
-            "music",
-            text(locale, "music"),
-            157.0,
-        ),
-        module_nav_item(
-            r,
-            module,
-            IslandModule::Focus,
-            "focus",
-            text(locale, "focus"),
-            191.0,
-        ),
-        module_nav_item(
-            r,
-            module,
-            IslandModule::Tasks,
-            "tasks",
-            text(locale, "tasks"),
-            225.0,
-        ),
-        module_nav_item(
-            r,
-            module,
-            IslandModule::Today,
-            "today",
-            text(locale, "today"),
-            259.0,
-        ),
         Element::text(
             "telemetry-title",
             "text.secondary",
@@ -418,14 +434,26 @@ fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene
             r.y + 432.0,
             560.0,
             16.0,
-            text(locale, "footer"),
+            text(locale, footer_key),
             9.0,
             Align::Left,
         ),
         Element::circle("accent", "accent", r.x + 684.0, r.y + 22.0, 7.0),
     ];
 
-    let (title, subtitle) = module_copy(module, primary_active, locale);
+    for (index, item) in visible_modules.iter().copied().enumerate() {
+        let y = 157.0 + index as f32 * 34.0;
+        elements.push(module_nav_item(
+            r,
+            selected_module,
+            item,
+            module_key(item),
+            text(locale, module_key(item)),
+            y,
+        ));
+    }
+
+    let (title, subtitle) = module_copy(selected_module, primary_active, locale);
     elements.push(Element::text(
         "main-title",
         "text.primary",
@@ -448,15 +476,16 @@ fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene
         11.0,
         Align::Left,
     ));
-    if module != IslandModule::Today {
+    if !matches!(selected_module, IslandModule::Today | IslandModule::Shelf) {
         append_primary_icon(&mut elements, r, primary_active);
     }
 
-    match module {
+    match selected_module {
         IslandModule::Music => append_music_content(&mut elements, r, primary_active, locale),
         IslandModule::Focus => append_focus_content(&mut elements, r, primary_active, locale),
         IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active, locale),
         IslandModule::Today => append_today_content(&mut elements, r, locale),
+        IslandModule::Shelf => append_shelf_content(&mut elements, r, locale),
     }
 
     Scene {
@@ -508,7 +537,7 @@ fn module_copy(
         ),
         IslandModule::Focus => (text(locale, "focus_title"), text(locale, "focus_subtitle")),
         IslandModule::Tasks => (
-            text(locale, "today"),
+            text(locale, "tasks"),
             if primary_active {
                 text(locale, "tasks_complete")
             } else {
@@ -516,6 +545,7 @@ fn module_copy(
             },
         ),
         IslandModule::Today => (text(locale, "today_title"), text(locale, "today_subtitle")),
+        IslandModule::Shelf => (text(locale, "shelf_title"), text(locale, "shelf_subtitle")),
     }
 }
 
@@ -753,6 +783,20 @@ fn append_today_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
     ));
 }
 
+fn append_shelf_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
+    elements.push(Element::text(
+        "shelf-placeholder",
+        "text.secondary",
+        r.x + 214.0,
+        r.y + 190.0,
+        300.0,
+        36.0,
+        text(locale, "shelf_empty"),
+        11.0,
+        Align::Left,
+    ));
+}
+
 impl Element {
     fn with_stroke(mut self, width: f32) -> Self {
         self.stroke_width = width;
@@ -834,6 +878,7 @@ mod tests {
         let active_focus = scene_for_module(IslandMode::Expanded, IslandModule::Focus, true);
         let tasks = scene_for_module(IslandMode::Expanded, IslandModule::Tasks, false);
         let today = scene_for_module(IslandMode::Expanded, IslandModule::Today, false);
+        let shelf = scene_for_module(IslandMode::Expanded, IslandModule::Shelf, false);
         assert!(music
             .elements
             .iter()
@@ -850,6 +895,10 @@ mod tests {
             .elements
             .iter()
             .any(|element| element.id == "today-placeholder-weather"));
+        assert!(shelf
+            .elements
+            .iter()
+            .any(|element| element.id == "shelf-placeholder"));
         let idle = focus
             .elements
             .iter()
@@ -887,6 +936,61 @@ mod tests {
     }
 
     #[test]
+    fn configured_navigation_filters_and_reorders_modules() {
+        use crate::module_preferences::ModulePreference;
+        let preferences = ModulePreferences {
+            modules: vec![
+                ModulePreference {
+                    module: IslandModule::Tasks,
+                    enabled: true,
+                },
+                ModulePreference {
+                    module: IslandModule::Shelf,
+                    enabled: true,
+                },
+                ModulePreference {
+                    module: IslandModule::Music,
+                    enabled: false,
+                },
+                ModulePreference {
+                    module: IslandModule::Focus,
+                    enabled: false,
+                },
+                ModulePreference {
+                    module: IslandModule::Today,
+                    enabled: false,
+                },
+            ],
+        };
+        let scene = scene_for_module_configured_localized(
+            IslandMode::Expanded,
+            IslandModule::Tasks,
+            false,
+            Locale::En,
+            &preferences,
+        );
+        let tasks = scene
+            .elements
+            .iter()
+            .find(|item| item.id == "tasks")
+            .unwrap();
+        let shelf = scene
+            .elements
+            .iter()
+            .find(|item| item.id == "shelf")
+            .unwrap();
+        assert!(scene.elements.iter().all(|item| item.id != "music"));
+        assert!(scene.elements.iter().all(|item| item.id != "focus"));
+        assert!(tasks.y < shelf.y);
+        let selection = scene
+            .elements
+            .iter()
+            .find(|item| item.id == "nav-selection")
+            .unwrap();
+        assert!((selection.y - (tasks.y - 6.0)).abs() < 0.01);
+    }
+
+    #[test]
     fn checked_in_scene_snapshots_match_the_contract() {
         for (mode, dock, file) in [
             (IslandMode::Collapsed, Dock::Top, "collapsed-top.json"),
@@ -912,6 +1016,11 @@ mod tests {
                 Dock::Top,
                 "expanded-module-today.json",
             ),
+            (
+                IslandMode::Expanded,
+                Dock::Top,
+                "expanded-module-shelf.json",
+            ),
             (IslandMode::Expanded, Dock::Top, "expanded-zh-cn.json"),
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -925,6 +1034,8 @@ mod tests {
                 IslandModule::Tasks
             } else if file.contains("module-today") {
                 IslandModule::Today
+            } else if file.contains("module-shelf") {
+                IslandModule::Shelf
             } else {
                 IslandModule::Music
             };

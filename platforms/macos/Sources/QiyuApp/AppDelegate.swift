@@ -18,7 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var telemetryManager: SystemTelemetryManager?
     private var dailyManager: DailyBriefingManager?
     private var productivityManager: ProductivityManager?
+    private var clipboardManager: ClipboardHistoryManager?
     private let productivityReminderNotifier = ProductivityReminderNotifier()
+    private var moduleSettingsWindow: ModuleSettingsWindow?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -29,6 +31,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["QIYU_PRODUCTIVITY_SMOKE"] == "1" {
             let ok = ProductivityManager.smokeTest()
             print(ok ? "QIYU_PRODUCTIVITY_SMOKE_OK" : "QIYU_PRODUCTIVITY_SMOKE_FAIL")
+            NSApplication.shared.terminate(nil)
+            return
+        }
+        if ProcessInfo.processInfo.environment["QIYU_CLIPBOARD_SMOKE"] == "1" {
+            let ok = ClipboardHistoryManager.smokeTest()
+            print(ok ? "QIYU_CLIPBOARD_SMOKE_OK" : "QIYU_CLIPBOARD_SMOKE_FAIL")
             NSApplication.shared.terminate(nil)
             return
         }
@@ -115,6 +123,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             productivity.start()
         }
         productivityManager = productivity
+
+        let preferences = QiyuSettingsStore.modulePreferences
+        panel.applyModulePreferences(preferences)
+        let clipboard = ClipboardHistoryManager()
+        clipboard.onChange = { [weak panel] snapshot in
+            panel?.applyShelfSnapshot(snapshot)
+        }
+        panel.onCopyShelfItem = { [weak clipboard] id in clipboard?.copyItem(id: id) }
+        panel.onToggleShelfPin = { [weak clipboard] id in clipboard?.togglePin(id: id) }
+        panel.onDeleteShelfItem = { [weak clipboard] id in clipboard?.deleteItem(id: id) }
+        panel.onClearShelf = { [weak clipboard] in clipboard?.clearUnpinned() }
+        if !headless {
+            clipboard.setMonitoringEnabled(preferences.isEnabled(.shelf))
+        }
+        clipboardManager = clipboard
+
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
@@ -166,6 +190,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            ) {
             panel.applyProductivitySnapshot(snapshot)
         }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_SHELF_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(QiyuShelfSnapshot.self, from: data) {
+            panel.applyShelfSnapshot(snapshot)
+        }
         reconcileIslandVisibility()
         if !headless {
             statusBar = StatusBarController(
@@ -206,6 +235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } ?? false
                 let statusOK = StatusBarController.smokeTest()
                 let onboardingOK = OnboardingWindow.smokeTest()
+                let moduleSettingsOK = ModuleSettingsWindow.smokeTest()
+                let clipboardOK = ClipboardHistoryManager.smokeTest()
                 let aboutOK = self?.panel == nil
                     ? false
                     : AboutWindow.smokeTest(
@@ -213,12 +244,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     )
                 let storeOK = QiyuSettingsStore.smokeTest()
                 let ok = panelOK && editorOK && settingsOK && statusOK &&
-                    onboardingOK && aboutOK && storeOK
+                    onboardingOK && aboutOK && moduleSettingsOK &&
+                    clipboardOK && storeOK
                 if !ok {
                     print(
                         "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
                         "settings=\(settingsOK) status=\(statusOK) " +
-                        "onboarding=\(onboardingOK) about=\(aboutOK) store=\(storeOK)"
+                        "onboarding=\(onboardingOK) about=\(aboutOK) " +
+                        "modules=\(moduleSettingsOK) clipboard=\(clipboardOK) " +
+                        "store=\(storeOK)"
                     )
                 }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
@@ -300,6 +334,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dailyManager = nil
         productivityManager?.stop()
         productivityManager = nil
+        clipboardManager?.stop()
+        clipboardManager = nil
+        moduleSettingsWindow = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
@@ -410,6 +447,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editor.present()
     }
 
+    private func openModuleSettings() {
+        guard panel != nil else { return }
+        if let moduleSettingsWindow {
+            moduleSettingsWindow.present()
+            return
+        }
+        let controller = ModuleSettingsWindow(preferences: QiyuSettingsStore.modulePreferences) {
+            [weak self] preferences in
+            self?.applyModulePreferences(preferences)
+        }
+        controller.onClosed = { [weak self] in self?.moduleSettingsWindow = nil }
+        moduleSettingsWindow = controller
+        controller.present()
+    }
+
+    private func applyModulePreferences(_ preferences: QiyuModulePreferences) {
+        QiyuSettingsStore.modulePreferences = preferences
+        let value = QiyuSettingsStore.modulePreferences
+        panel?.applyModulePreferences(value)
+        clipboardManager?.setMonitoringEnabled(value.isEnabled(.shelf))
+    }
+
     private func openSettings() {
         guard let panel else { return }
         if let settingsWindow {
@@ -444,6 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onNotificationSettings: { [weak self] _ in self?.notificationManager?.settingsDidChange() },
             onDailySettings: { [weak self] in self?.dailyManager?.settingsDidChange() },
             onProductivitySettings: { [weak self] in self?.productivityManager?.settingsDidChange() },
+            onModules: { [weak self] in self?.openModuleSettings() },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() },
             onAbout: { [weak self] in self?.openAbout() }
@@ -494,7 +554,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             motion: QiyuSettingsStore.reduceMotionMode,
             mascot: QiyuSettingsStore.mascot,
             language: QiyuSettingsStore.language,
-            visible: userVisibleIsland
+            visible: userVisibleIsland,
+            modules: QiyuSettingsStore.modulePreferences.visibleModules.map(\.key).joined(separator: ","),
+            clipboardEnabled: QiyuSettingsStore.modulePreferences.isEnabled(.shelf)
         ))
     }
 

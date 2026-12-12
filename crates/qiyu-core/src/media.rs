@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::scene_for_dock_module_localized;
+use crate::layout::scene_for_dock_module_configured_localized;
 use crate::localization::Locale;
+use crate::module_preferences::ModulePreferences;
 use crate::placement::Dock;
 use crate::scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
 
@@ -76,13 +77,23 @@ pub enum MediaCommand {
 }
 
 pub fn media_scene_for_dock(dock: Dock, locale: Locale, session: &MediaSession) -> Scene {
+    media_scene_for_dock_configured(dock, locale, session, &ModulePreferences::default())
+}
+
+pub fn media_scene_for_dock_configured(
+    dock: Dock,
+    locale: Locale,
+    session: &MediaSession,
+    preferences: &ModulePreferences,
+) -> Scene {
     let primary_active = session.state == PlaybackState::Playing;
-    let mut scene = scene_for_dock_module_localized(
+    let mut scene = scene_for_dock_module_configured_localized(
         IslandMode::Expanded,
         dock,
         IslandModule::Music,
         primary_active,
         locale,
+        preferences,
     );
     scene.elements.retain(|element| {
         !matches!(
@@ -374,6 +385,22 @@ pub fn media_scene_for_dock_json(
 ) -> Result<Scene, serde_json::Error> {
     let session = serde_json::from_str(session_json)?;
     Ok(media_scene_for_dock(dock, locale, &session))
+}
+
+pub fn media_scene_for_dock_configured_json(
+    dock: Dock,
+    locale: Locale,
+    session_json: &str,
+    preferences_json: &str,
+) -> Result<Scene, serde_json::Error> {
+    let session = serde_json::from_str(session_json)?;
+    let preferences = serde_json::from_str(preferences_json)?;
+    Ok(media_scene_for_dock_configured(
+        dock,
+        locale,
+        &session,
+        &preferences,
+    ))
 }
 
 pub fn scene_control_frame(scene: &Scene, id: &str) -> Option<Rect> {

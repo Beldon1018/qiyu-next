@@ -43,16 +43,24 @@ pub enum IslandModule {
     Focus,
     Tasks,
     Today,
+    Shelf,
 }
 
 impl IslandModule {
-    pub const ALL: [Self; 4] = [Self::Music, Self::Focus, Self::Tasks, Self::Today];
+    pub const ALL: [Self; 5] = [
+        Self::Music,
+        Self::Focus,
+        Self::Tasks,
+        Self::Today,
+        Self::Shelf,
+    ];
 
     pub const fn from_code(code: u32) -> Self {
         match code {
             1 => Self::Focus,
             2 => Self::Tasks,
             3 => Self::Today,
+            4 => Self::Shelf,
             _ => Self::Music,
         }
     }
@@ -63,6 +71,7 @@ impl IslandModule {
             Self::Focus => 1,
             Self::Tasks => 2,
             Self::Today => 3,
+            Self::Shelf => 4,
         }
     }
 }

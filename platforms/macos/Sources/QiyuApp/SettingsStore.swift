@@ -28,6 +28,8 @@ enum QiyuSettingsStore {
     private static let calendarEnabledKey = "qiyu.settings.calendarEnabled"
     private static let waterRemindersKey = "qiyu.settings.waterReminders"
     private static let standRemindersKey = "qiyu.settings.standReminders"
+    private static let moduleOrderKey = "qiyu.settings.moduleOrder"
+    private static let moduleEnabledKey = "qiyu.settings.moduleEnabled"
 
     static var dock: QiyuDock {
         get {
@@ -149,6 +151,45 @@ enum QiyuSettingsStore {
         set { UserDefaults.standard.set(newValue, forKey: standRemindersKey) }
     }
 
+    static var modulePreferences: QiyuModulePreferences {
+        get {
+            let defaults = UserDefaults.standard
+            let order = defaults.stringArray(forKey: moduleOrderKey) ?? []
+            let enabled = Set(defaults.stringArray(forKey: moduleEnabledKey) ?? [])
+            let defaultPreferences = QiyuModulePreferences.standard
+            let base: QiyuModulePreferences
+            if order.isEmpty && enabled.isEmpty {
+                base = defaultPreferences
+            } else {
+                var modules: [QiyuModulePreference] = []
+                for key in order {
+                    guard let module = QiyuModule(key: key) else { continue }
+                    modules.append(QiyuModulePreference(
+                        module: module,
+                        enabled: enabled.contains(key)
+                    ))
+                }
+                for module in QiyuModule.allCases
+                where !modules.contains(where: { $0.module == module }) {
+                    modules.append(QiyuModulePreference(
+                        module: module,
+                        enabled: module != .shelf
+                    ))
+                }
+                base = QiyuModulePreferences(modules: modules).normalized()
+            }
+            return QiyuModulePreferences.environmentConfiguration(base: base)
+        }
+        set {
+            let value = newValue.normalized()
+            UserDefaults.standard.set(value.modules.map(\.module.key), forKey: moduleOrderKey)
+            UserDefaults.standard.set(
+                value.modules.filter(\.enabled).map(\.module.key),
+                forKey: moduleEnabledKey
+            )
+        }
+    }
+
     static func smokeTest() -> Bool {
         let originalDock = dock
         let originalScale = scale
@@ -161,6 +202,7 @@ enum QiyuSettingsStore {
         let originalCalendar = calendarEnabled
         let originalWater = waterRemindersEnabled
         let originalStand = standRemindersEnabled
+        let originalModules = modulePreferences
         defer {
             dock = originalDock
             scale = originalScale
@@ -173,6 +215,7 @@ enum QiyuSettingsStore {
             calendarEnabled = originalCalendar
             waterRemindersEnabled = originalWater
             standRemindersEnabled = originalStand
+            modulePreferences = originalModules
         }
         dock = .left
         scale = 1.2
@@ -189,6 +232,12 @@ enum QiyuSettingsStore {
         calendarEnabled = true
         waterRemindersEnabled = true
         standRemindersEnabled = true
+        var modules = QiyuModulePreferences.standard
+        modules.move(.shelf, by: -4)
+        modules.setEnabled(true, for: .shelf)
+        modules.setEnabled(false, for: .today)
+        modulePreferences = modules
+        let storedModules = modulePreferences
         return dock == .left && abs(scale - 1.2) < 0.0001 &&
             reduceMotionMode == .on && mascot == .focus &&
             language == .simplifiedChinese && onboardingCompleted &&
@@ -196,6 +245,9 @@ enum QiyuSettingsStore {
             notificationSettings.previewMode == .titleOnly &&
             notificationSettings.doNotDisturb &&
             weatherCity == "上海" && calendarEnabled &&
-            waterRemindersEnabled && standRemindersEnabled
+            waterRemindersEnabled && standRemindersEnabled &&
+            storedModules.visibleModules.first == .shelf &&
+            storedModules.visibleModules.contains(.shelf) &&
+            !storedModules.isEnabled(.today)
     }
 }

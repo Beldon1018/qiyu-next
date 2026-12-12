@@ -10,6 +10,8 @@ struct QiyuDiagnosticSnapshot {
     let mascot: QiyuMascotPreference
     let language: QiyuLanguageMode
     let visible: Bool
+    let modules: String
+    let clipboardEnabled: Bool
 }
 
 enum QiyuDiagnosticsService {
@@ -31,6 +33,8 @@ enum QiyuDiagnosticsService {
         Scale: \(Int(snapshot.scale * 100))%
         Motion: \(snapshot.motion.rawValue)
         Mascot: \(snapshot.mascot.rawValue)
+        Modules: \(snapshot.modules)
+        Clipboard Capture: \(snapshot.clipboardEnabled)
         Visible: \(snapshot.visible)
         Update Feed Configured: \(QiyuUpdateService.feedURL != nil)
         \(screens)
@@ -58,7 +62,9 @@ enum QiyuDiagnosticsService {
             motion: .automatic,
             mascot: .adaptive,
             language: .system,
-            visible: true
+            visible: true,
+            modules: "music,focus,tasks,today",
+            clipboardEnabled: false
         ))
         guard report.contains("Qiyu Next Diagnostics"),
               report.contains("App Version:"),

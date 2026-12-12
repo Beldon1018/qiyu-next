@@ -7,16 +7,32 @@ enum SceneBridge {
         dock: QiyuDock = .top,
         module: QiyuModule = .music,
         primaryActive: Bool = false,
-        locale: QiyuLocale? = nil
+        locale: QiyuLocale? = nil,
+        preferences: QiyuModulePreferences? = nil
     ) -> QiyuScene {
-        guard let raw = qiyu_scene_for_dock_module_localized_json(
-            mode.rawValue,
-            dock.rawValue,
-            module.rawValue,
-            primaryActive ? 1 : 0,
-            (locale ?? .current).rawValue
-        ) else {
-            fatalError("qiyu_scene_for_dock_module_localized_json returned null")
+        let raw: UnsafeMutablePointer<CChar>?
+        if let preferencesJSON = (preferences ?? .standard).jsonString {
+            raw = preferencesJSON.withCString {
+                qiyu_scene_for_dock_module_configured_json(
+                    mode.rawValue,
+                    dock.rawValue,
+                    module.rawValue,
+                    primaryActive ? 1 : 0,
+                    (locale ?? .current).rawValue,
+                    $0
+                )
+            }
+        } else {
+            raw = qiyu_scene_for_dock_module_localized_json(
+                mode.rawValue,
+                dock.rawValue,
+                module.rawValue,
+                primaryActive ? 1 : 0,
+                (locale ?? .current).rawValue
+            )
+        }
+        guard let raw else {
+            fatalError("configured module scene returned null")
         }
         defer { qiyu_string_free(raw) }
         let json = String(cString: raw)
@@ -47,14 +63,30 @@ enum SceneBridge {
     static func mediaScene(
         dock: QiyuDock,
         sessionJSON: String,
-        locale: QiyuLocale? = nil
+        locale: QiyuLocale? = nil,
+        preferences: QiyuModulePreferences? = nil
     ) -> QiyuScene? {
-        let scene = sessionJSON.withCString {
-            qiyu_media_scene_for_dock_json(
-                dock.rawValue,
-                (locale ?? .current).rawValue,
-                $0
-            )
+        let preferencesJSON = (preferences ?? .standard).jsonString
+        let scene: UnsafeMutablePointer<CChar>?
+        if let preferencesJSON {
+            scene = sessionJSON.withCString { session in
+                preferencesJSON.withCString { prefs in
+                    qiyu_media_scene_for_dock_configured_json(
+                        dock.rawValue,
+                        (locale ?? .current).rawValue,
+                        session,
+                        prefs
+                    )
+                }
+            }
+        } else {
+            scene = sessionJSON.withCString {
+                qiyu_media_scene_for_dock_json(
+                    dock.rawValue,
+                    (locale ?? .current).rawValue,
+                    $0
+                )
+            }
         }
         guard let scene else { return nil }
         defer { qiyu_string_free(scene) }
@@ -208,6 +240,26 @@ enum SceneBridge {
     ) -> QiyuScene? {
         let scene = snapshotJSON.withCString {
             symbol(dock.rawValue, (locale ?? .current).rawValue, $0)
+        }
+        guard let scene else { return nil }
+        defer { qiyu_string_free(scene) }
+        return try? JSONDecoder().decode(
+            QiyuScene.self,
+            from: Data(String(cString: scene).utf8)
+        )
+    }
+
+    static func shelfScene(
+        dock: QiyuDock,
+        snapshotJSON: String,
+        locale: QiyuLocale? = nil
+    ) -> QiyuScene? {
+        let scene = snapshotJSON.withCString {
+            qiyu_shelf_scene_for_dock_json(
+                dock.rawValue,
+                (locale ?? .current).rawValue,
+                $0
+            )
         }
         guard let scene else { return nil }
         defer { qiyu_string_free(scene) }

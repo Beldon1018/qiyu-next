@@ -222,6 +222,38 @@ final class IslandPanel: NSPanel {
         islandView.applyProductivitySnapshot(snapshot)
     }
 
+    func applyShelfSnapshot(_ snapshot: QiyuShelfSnapshot?) {
+        islandView.applyShelfSnapshot(snapshot)
+    }
+
+    func applyModulePreferences(_ preferences: QiyuModulePreferences) {
+        islandView.applyModulePreferences(preferences)
+    }
+
+    var visibleModules: [QiyuModule] {
+        islandView.visibleModules
+    }
+
+    var onCopyShelfItem: ((String) -> Void)? {
+        get { islandView.onCopyShelfItem }
+        set { islandView.onCopyShelfItem = newValue }
+    }
+
+    var onToggleShelfPin: ((String) -> Void)? {
+        get { islandView.onToggleShelfPin }
+        set { islandView.onToggleShelfPin = newValue }
+    }
+
+    var onDeleteShelfItem: ((String) -> Void)? {
+        get { islandView.onDeleteShelfItem }
+        set { islandView.onDeleteShelfItem = newValue }
+    }
+
+    var onClearShelf: (() -> Void)? {
+        get { islandView.onClearShelf }
+        set { islandView.onClearShelf = newValue }
+    }
+
     var onAddTask: (() -> Void)? {
         get { islandView.onAddTask }
         set { islandView.onAddTask = newValue }
@@ -487,7 +519,7 @@ final class IslandPanel: NSPanel {
                 return fail("module primary state was not retained")
             }
 
-            let expectedNext = islandView.currentModule.next()
+            let expectedNext = islandView.currentModule.next(in: islandView.visibleModules)
             guard islandView.performKeyboardAction(keyCode: 48),
                   islandView.currentModule == expectedNext else {
                 return fail("Tab did not cycle modules")
@@ -506,6 +538,14 @@ final class IslandPanel: NSPanel {
             guard islandView.performKeyboardAction(keyCode: 18),
                   islandView.currentModule == .music else {
                 return fail("number key 1 did not select Music")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            var shelfPreferences = QiyuModulePreferences.standard
+            shelfPreferences.setEnabled(true, for: .shelf)
+            islandView.applyModulePreferences(shelfPreferences)
+            guard islandView.performKeyboardAction(keyCode: 23),
+                  islandView.currentModule == .shelf else {
+                return fail("number key 5 did not select Shelf")
             }
             pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
         }
@@ -534,6 +574,9 @@ final class IslandPanel: NSPanel {
         }
         guard islandView.runProductivityHitSmokeTest() else {
             return fail("productivity controls hit-testing failed")
+        }
+        guard islandView.runShelfHitSmokeTest() else {
+            return fail("shelf controls hit-testing failed")
         }
 
         suspend()
@@ -667,6 +710,9 @@ final class IslandView: NSView {
     private var productivitySnapshot: QiyuProductivitySnapshot?
     private var tasksScene: QiyuScene?
     private var focusScene: QiyuScene?
+    private var shelfSnapshot: QiyuShelfSnapshot?
+    private var shelfScene: QiyuScene?
+    private var modulePreferences: QiyuModulePreferences
     private var hasConnectedWirelessDevice: Bool {
         wirelessSnapshot?.devices.contains(where: \.connected) == true
     }
@@ -699,16 +745,25 @@ final class IslandView: NSView {
     var onDeleteTask: ((String) -> Void)?
     var onFocusToggle: (() -> Void)?
     var onFocusReset: (() -> Void)?
+    var onCopyShelfItem: ((String) -> Void)?
+    var onToggleShelfPin: ((String) -> Void)?
+    var onDeleteShelfItem: ((String) -> Void)?
+    var onClearShelf: (() -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
         let mascotOverride = QiyuMascotExpression.environmentOverride
         let mascotPreference = QiyuSettingsStore.mascot.expression
         let mascotExpression = mascotOverride ?? mascotPreference ?? .idle
-        let initialModule = QiyuModule.environmentOverride
+        let preferences = QiyuSettingsStore.modulePreferences
+        let requestedModule = QiyuModule.environmentOverride
+            ?? preferences.visibleModules.first
+            ?? .music
+        let initialModule = preferences.selectedModule(requestedModule)
         self.dock = dock
         self.theme = theme
         self.scale = scale
+        self.modulePreferences = preferences
         module = initialModule
         primaryState = Dictionary(
             uniqueKeysWithValues: QiyuModule.allCases.map { ($0, false) }
@@ -722,7 +777,8 @@ final class IslandView: NSView {
             .expanded,
             dock: dock,
             module: initialModule,
-            primaryActive: false
+            primaryActive: false,
+            preferences: preferences
         )
         mascotScene = SceneBridge.mascot(dock: dock, expression: mascotExpression, seconds: 0)
         collapsedPlacement = PanelBridge.placement(
@@ -769,14 +825,8 @@ final class IslandView: NSView {
     override func accessibilityChildren() -> [Any]? {
         guard progress > 0.35 else { return [] }
         var children: [Any] = []
-        for module in QiyuModule.allCases {
-            let id = switch module {
-            case .music: "music"
-            case .focus: "focus"
-            case .tasks: "tasks"
-            case .today: "today"
-            }
-            guard let frame = accessibilityFrame(forSceneID: id) else { continue }
+        for module in modulePreferences.visibleModules {
+            guard let frame = accessibilityFrame(forSceneID: module.key) else { continue }
             let item = IslandAccessibilityAction(
                 role: .button,
                 label: module.title,
@@ -979,6 +1029,31 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyShelfSnapshot(_ snapshot: QiyuShelfSnapshot?) {
+        shelfSnapshot = snapshot
+        if let json = snapshot?.jsonString {
+            shelfScene = SceneBridge.shelfScene(dock: dock, snapshotJSON: json)
+        } else {
+            shelfScene = nil
+        }
+        needsDisplay = true
+    }
+
+    func applyModulePreferences(_ preferences: QiyuModulePreferences) {
+        modulePreferences = preferences.normalized()
+        stopModuleAnimation()
+        outgoingModuleScene = nil
+        outgoingDetailScene = nil
+        moduleProgress = 1
+        module = modulePreferences.selectedModule(module)
+        expandedScene = sceneForModule(module)
+        needsDisplay = true
+    }
+
+    var visibleModules: [QiyuModule] {
+        modulePreferences.visibleModules
+    }
+
     func selectModule(_ newModule: QiyuModule, animated: Bool = true) {
         guard newModule != module else { return }
         let outgoing = expandedScene
@@ -1002,7 +1077,7 @@ final class IslandView: NSView {
     }
 
     func cycleModule(forward: Bool = true) {
-        selectModule(module.next(forward: forward))
+        selectModule(module.next(in: modulePreferences.visibleModules, forward: forward))
     }
 
     func togglePrimaryAction() {
@@ -1016,6 +1091,10 @@ final class IslandView: NSView {
         }
         if module == .tasks, productivitySnapshot != nil {
             onAddTask?()
+            return
+        }
+        if module == .shelf, let first = shelfSnapshot?.items.first {
+            onCopyShelfItem?(first.id)
             return
         }
         let updated = !(primaryState[module] ?? false)
@@ -1045,17 +1124,11 @@ final class IslandView: NSView {
         case 48:
             cycleModule(forward: !modifiers.contains(.shift))
             return true
-        case 18:
-            selectModule(.music)
-            return true
-        case 19:
-            selectModule(.focus)
-            return true
-        case 20:
-            selectModule(.tasks)
-            return true
-        case 21:
-            selectModule(.today)
+        case 18, 19, 20, 21, 23:
+            let visible = modulePreferences.visibleModules
+            let index = [18, 19, 20, 21, 23].firstIndex(of: keyCode) ?? 0
+            guard visible.indices.contains(index) else { return true }
+            selectModule(visible[index])
             return true
         case 123:
             onMediaPrevious?()
@@ -1409,6 +1482,64 @@ final class IslandView: NSView {
             focusToggled && focusReset
     }
 
+    func runShelfHitSmokeTest() -> Bool {
+        let snapshot = QiyuShelfSnapshot(items: [
+            QiyuClipboardItem(
+                id: "shelf-one",
+                text: "cargo test --workspace",
+                pinned: false,
+                createdAt: 2
+            ),
+            QiyuClipboardItem(
+                id: "shelf-two",
+                text: "https://github.com/example/qiyu",
+                pinned: true,
+                createdAt: 1
+            ),
+        ])
+        let previousSnapshot = shelfSnapshot
+        let previousPreferences = modulePreferences
+        let previousModule = module
+        let previousCopy = onCopyShelfItem
+        let previousPin = onToggleShelfPin
+        let previousDelete = onDeleteShelfItem
+        let previousClear = onClearShelf
+        var copied = ""
+        var pinned = ""
+        var deleted = ""
+        var cleared = false
+        onCopyShelfItem = { copied = $0 }
+        onToggleShelfPin = { pinned = $0 }
+        onDeleteShelfItem = { deleted = $0 }
+        onClearShelf = { cleared = true }
+        defer {
+            onCopyShelfItem = previousCopy
+            onToggleShelfPin = previousPin
+            onDeleteShelfItem = previousDelete
+            onClearShelf = previousClear
+            applyShelfSnapshot(previousSnapshot)
+            applyModulePreferences(previousPreferences)
+            selectModule(previousModule, animated: false)
+            setProgressForVisual(0)
+        }
+
+        var preferences = QiyuModulePreferences.standard
+        preferences.setEnabled(true, for: .shelf)
+        preferences.move(.shelf, by: -4)
+        applyModulePreferences(preferences)
+        applyShelfSnapshot(snapshot)
+        selectModule(.shelf, animated: false)
+        setProgressForVisual(1)
+        guard clickSceneElement(id: "shelf-copy-0", scene: shelfScene),
+              clickSceneElement(id: "shelf-pin-1", scene: shelfScene),
+              clickSceneElement(id: "shelf-delete-1", scene: shelfScene),
+              clickSceneElement(id: "shelf-clear-hit", scene: shelfScene) else {
+            return false
+        }
+        return copied == "shelf-one" && pinned == "shelf-two" &&
+            deleted == "shelf-two" && cleared
+    }
+
     private func clickSceneElement(id: String, scene: QiyuScene?) -> Bool {
         guard let element = scene?.elements.first(where: { $0.id == id }) else { return false }
         let point = NSPoint(
@@ -1431,14 +1562,19 @@ final class IslandView: NSView {
     private func sceneForModule(_ module: QiyuModule) -> QiyuScene {
         if module == .music, let mediaSession,
            let json = displayedMediaSession(mediaSession).jsonString,
-           let scene = SceneBridge.mediaScene(dock: dock, sessionJSON: json) {
+           let scene = SceneBridge.mediaScene(
+               dock: dock,
+               sessionJSON: json,
+               preferences: modulePreferences
+           ) {
             return scene
         }
         return SceneBridge.scene(
             .expanded,
             dock: dock,
             module: module,
-            primaryActive: primaryState[module] ?? false
+            primaryActive: primaryState[module] ?? false,
+            preferences: modulePreferences
         )
     }
 
@@ -1448,6 +1584,8 @@ final class IslandView: NSView {
             return tasksScene
         case .focus:
             return focusScene
+        case .shelf:
+            return shelfScene
         default:
             return nil
         }
@@ -1499,14 +1637,8 @@ final class IslandView: NSView {
             handleNotificationClick(at: point)
             return
         }
-        for module in QiyuModule.allCases {
-            let id = switch module {
-            case .music: "music"
-            case .focus: "focus"
-            case .tasks: "tasks"
-            case .today: "today"
-            }
-            if elementContains(id: id, point: point, minimumSize: 24) {
+        for module in modulePreferences.visibleModules {
+            if elementContains(id: module.key, point: point, minimumSize: 24) {
                 selectModule(module)
                 return
             }
@@ -1544,6 +1676,26 @@ final class IslandView: NSView {
             if elementContains(id: "focus-reset-hit", point: point, minimumSize: 32) {
                 onFocusReset?()
                 return
+            }
+        }
+        if module == .shelf, let snapshot = shelfSnapshot {
+            if elementContains(id: "shelf-clear-hit", point: point, minimumSize: 28) {
+                onClearShelf?()
+                return
+            }
+            for (index, item) in snapshot.items.prefix(5).enumerated() {
+                if elementContains(id: "shelf-pin-\(index)", point: point, minimumSize: 28) {
+                    onToggleShelfPin?(item.id)
+                    return
+                }
+                if elementContains(id: "shelf-delete-\(index)", point: point, minimumSize: 28) {
+                    onDeleteShelfItem?(item.id)
+                    return
+                }
+                if elementContains(id: "shelf-copy-\(index)", point: point, minimumSize: 32) {
+                    onCopyShelfItem?(item.id)
+                    return
+                }
             }
         }
         guard module == .music, mediaSession != nil else { return }
@@ -1709,6 +1861,9 @@ final class IslandView: NSView {
         if let snapshot = productivitySnapshot, let json = snapshot.jsonString {
             tasksScene = SceneBridge.tasksScene(dock: dock, snapshotJSON: json)
             focusScene = SceneBridge.focusScene(dock: dock, snapshotJSON: json)
+        }
+        if let snapshot = shelfSnapshot, let json = snapshot.jsonString {
+            shelfScene = SceneBridge.shelfScene(dock: dock, snapshotJSON: json)
         }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,

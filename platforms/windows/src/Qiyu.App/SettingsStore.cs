@@ -34,7 +34,9 @@ internal sealed record QiyuSettingsData(
     string WeatherCity = "上海",
     bool CalendarEnabled = false,
     bool WaterRemindersEnabled = false,
-    bool StandRemindersEnabled = false);
+    bool StandRemindersEnabled = false,
+    List<string>? ModuleOrder = null,
+    List<string>? ModuleEnabled = null);
 
 internal static class QiyuSettingsStore
 {
@@ -76,7 +78,8 @@ internal static class QiyuSettingsStore
     }
 
     private static QiyuSettingsData Defaults =>
-        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false, false, false);
+        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false, false, false,
+            null, null);
 
     public static string Dock
     {
@@ -179,6 +182,52 @@ internal static class QiyuSettingsStore
     {
         get => Data.StandRemindersEnabled;
         set => Save(Data with { StandRemindersEnabled = value });
+    }
+
+    public static QiyuModulePreferences ModulePreferences
+    {
+        get
+        {
+            var data = Data;
+            QiyuModulePreferences baseValue;
+            if (data.ModuleOrder is not { Count: > 0 } order)
+            {
+                baseValue = QiyuModulePreferences.Standard;
+            }
+            else
+            {
+                var enabled = (data.ModuleEnabled ?? new List<string>()).ToHashSet();
+                var modules = new List<QiyuModulePreference>();
+                foreach (var key in order)
+                {
+                    if (QiyuModulePreferences.ParseModule(key) is { } module)
+                    {
+                        modules.Add(new QiyuModulePreference(module, enabled.Contains(key)));
+                    }
+                }
+                foreach (var module in Enum.GetValues<QiyuModule>())
+                {
+                    if (modules.All(item => item.Module != module))
+                    {
+                        modules.Add(new QiyuModulePreference(module, module != QiyuModule.Shelf));
+                    }
+                }
+                baseValue = new QiyuModulePreferences { Modules = modules }.Normalized();
+            }
+            return QiyuModulePreferences.EnvironmentConfiguration(baseValue);
+        }
+        set
+        {
+            var normalized = value.Normalized();
+            Save(Data with
+            {
+                ModuleOrder = normalized.Modules.Select(item => item.Module.Key()).ToList(),
+                ModuleEnabled = normalized.Modules
+                    .Where(item => item.Enabled)
+                    .Select(item => item.Module.Key())
+                    .ToList()
+            });
+        }
     }
 
     private static void Save(QiyuSettingsData data)

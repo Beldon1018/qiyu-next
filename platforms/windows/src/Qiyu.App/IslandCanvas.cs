@@ -30,6 +30,9 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuProductivitySnapshot? _productivitySnapshot;
     private QiyuScene? _tasksScene;
     private QiyuScene? _focusScene;
+    private QiyuShelfSnapshot? _shelfSnapshot;
+    private QiyuScene? _shelfScene;
+    private QiyuModulePreferences _modulePreferences = QiyuModulePreferences.Standard;
     private QiyuScene? _outgoingModule;
     private QiyuScene? _outgoingDetail;
     private QiyuModule _module = ModuleSelection.Value;
@@ -60,10 +63,16 @@ public sealed class IslandCanvas : FrameworkElement
     internal event Action<string>? DeleteTaskRequested;
     internal event Action? FocusToggleRequested;
     internal event Action? FocusResetRequested;
+    internal event Action<string>? CopyShelfItemRequested;
+    internal event Action<string>? ToggleShelfPinRequested;
+    internal event Action<string>? DeleteShelfItemRequested;
+    internal event Action? ClearShelfRequested;
 
     public IslandCanvas()
     {
         _dock = DockSelection.Value;
+        _modulePreferences = QiyuSettingsStore.ModulePreferences;
+        _module = _modulePreferences.SelectedModule(ModuleSelection.Value);
         LoadDock(_dock);
         IsHitTestVisible = true;
         Focusable = true;
@@ -71,6 +80,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     public uint Dock => _dock;
     internal QiyuModule CurrentModule => _module;
+    internal IReadOnlyList<QiyuModule> VisibleModules => _modulePreferences.VisibleModules;
     internal bool IsModuleAnimating => _moduleTimer is not null;
     internal bool MascotPinned => _mascotPinned;
 
@@ -156,6 +166,25 @@ public sealed class IslandCanvas : FrameworkElement
         _productivitySnapshot = snapshot;
         _tasksScene = snapshot is null ? null : SceneBridge.LoadTasks(_dock, snapshot);
         _focusScene = snapshot is null ? null : SceneBridge.LoadFocus(_dock, snapshot);
+        InvalidateVisual();
+    }
+
+    internal void ApplyShelfSnapshot(QiyuShelfSnapshot? snapshot)
+    {
+        _shelfSnapshot = snapshot;
+        _shelfScene = snapshot is null ? null : SceneBridge.LoadShelf(_dock, snapshot);
+        InvalidateVisual();
+    }
+
+    internal void ApplyModulePreferences(QiyuModulePreferences preferences)
+    {
+        _modulePreferences = preferences.Normalized();
+        StopModuleTimer();
+        _outgoingModule = null;
+        _outgoingDetail = null;
+        _moduleProgress = 1;
+        _module = _modulePreferences.SelectedModule(_module);
+        _expanded = SceneForModule(_module);
         InvalidateVisual();
     }
 
@@ -328,7 +357,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     internal void CycleModule(bool forward = true)
     {
-        SelectModule(_module.Next(forward));
+        SelectModule(_module.Next(_modulePreferences.VisibleModules, forward));
     }
 
     internal void TogglePrimaryAction()
@@ -346,6 +375,12 @@ public sealed class IslandCanvas : FrameworkElement
         if (_module == QiyuModule.Tasks && _productivitySnapshot is not null)
         {
             AddTaskRequested?.Invoke();
+            return;
+        }
+        if (_module == QiyuModule.Shelf &&
+            _shelfSnapshot?.Items.FirstOrDefault() is { } shelfItem)
+        {
+            CopyShelfItemRequested?.Invoke(shelfItem.Id);
             return;
         }
         var updated = !_primaryState.GetValueOrDefault(_module);
@@ -425,17 +460,9 @@ public sealed class IslandCanvas : FrameworkElement
 
     internal void HandleNonDragClick(Point point)
     {
-        foreach (var module in Enum.GetValues<QiyuModule>())
+        foreach (var module in _modulePreferences.VisibleModules)
         {
-            var id = module switch
-            {
-                QiyuModule.Music => "music",
-                QiyuModule.Focus => "focus",
-                QiyuModule.Tasks => "tasks",
-                QiyuModule.Today => "today",
-                _ => "music"
-            };
-            if (ElementContains(id, point, 24))
+            if (ElementContains(module.Key(), point, 24))
             {
                 SelectModule(module);
                 return;
@@ -475,6 +502,33 @@ public sealed class IslandCanvas : FrameworkElement
             {
                 FocusResetRequested?.Invoke();
                 return;
+            }
+        }
+        if (_module == QiyuModule.Shelf && _shelfSnapshot is not null)
+        {
+            if (ElementContains("shelf-clear-hit", point, 28))
+            {
+                ClearShelfRequested?.Invoke();
+                return;
+            }
+            for (var index = 0; index < Math.Min(5, _shelfSnapshot.Items.Count); index++)
+            {
+                var item = _shelfSnapshot.Items[index];
+                if (ElementContains($"shelf-pin-{index}", point, 28))
+                {
+                    ToggleShelfPinRequested?.Invoke(item.Id);
+                    return;
+                }
+                if (ElementContains($"shelf-delete-{index}", point, 28))
+                {
+                    DeleteShelfItemRequested?.Invoke(item.Id);
+                    return;
+                }
+                if (ElementContains($"shelf-copy-{index}", point, 32))
+                {
+                    CopyShelfItemRequested?.Invoke(item.Id);
+                    return;
+                }
             }
         }
         if (_module != QiyuModule.Music || _mediaSession is null) return;
@@ -520,17 +574,9 @@ public sealed class IslandCanvas : FrameworkElement
     {
         var actions = new List<IslandAccessibilityActionInfo>();
         if (_progress < 0.35) return actions;
-        foreach (var module in Enum.GetValues<QiyuModule>())
+        foreach (var module in _modulePreferences.VisibleModules)
         {
-            var id = module switch
-            {
-                QiyuModule.Music => "music",
-                QiyuModule.Focus => "focus",
-                QiyuModule.Tasks => "tasks",
-                QiyuModule.Today => "today",
-                _ => "music"
-            };
-            if (AccessibilityRect(id, 0) is not { } bounds) continue;
+            if (AccessibilityRect(module.Key(), 0) is not { } bounds) continue;
             actions.Add(new IslandAccessibilityActionInfo(
                 module.Title(),
                 _module == module ? L10n.T("Selected") : null,
@@ -746,6 +792,9 @@ public sealed class IslandCanvas : FrameworkElement
         _focusScene = _productivitySnapshot is null
             ? null
             : SceneBridge.LoadFocus(dock, _productivitySnapshot);
+        _shelfScene = _shelfSnapshot is null
+            ? null
+            : SceneBridge.LoadShelf(dock, _shelfSnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
@@ -859,6 +908,7 @@ public sealed class IslandCanvas : FrameworkElement
     {
         QiyuModule.Tasks => _tasksScene,
         QiyuModule.Focus => _focusScene,
+        QiyuModule.Shelf => _shelfScene,
         _ => null
     };
 
@@ -869,13 +919,17 @@ public sealed class IslandCanvas : FrameworkElement
             var displayed = _mediaSeekPreviewMs is { } position
                 ? media with { PositionMs = position }
                 : media;
-            if (SceneBridge.LoadMedia(_dock, displayed) is { } mediaScene) return mediaScene;
+            if (SceneBridge.LoadMedia(_dock, displayed, _modulePreferences) is { } mediaScene)
+            {
+                return mediaScene;
+            }
         }
         return SceneBridge.Load(
             true,
             _dock,
             module,
-            _primaryState.GetValueOrDefault(module));
+            _primaryState.GetValueOrDefault(module),
+            _modulePreferences);
     }
 
     private double? MediaSeekPosition(Point point, bool requiresHit)

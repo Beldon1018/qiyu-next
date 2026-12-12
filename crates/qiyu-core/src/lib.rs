@@ -8,12 +8,14 @@ pub mod localization;
 pub mod lyrics;
 pub mod mascot;
 pub mod media;
+pub mod module_preferences;
 pub mod motion;
 pub mod notification;
 pub mod oled;
 pub mod placement;
 pub mod productivity;
 pub mod scene;
+pub mod shelf;
 pub mod telemetry;
 pub mod theme;
 pub mod today;
@@ -21,16 +23,18 @@ pub mod version;
 pub mod wireless;
 
 pub use layout::{
-    island_rect, scene, scene_for_dock, scene_for_dock_module, scene_for_dock_module_localized,
-    scene_for_module, scene_for_module_localized, CANVAS_HEIGHT, CANVAS_WIDTH,
+    island_rect, scene, scene_for_dock, scene_for_dock_module,
+    scene_for_dock_module_configured_localized, scene_for_dock_module_localized, scene_for_module,
+    scene_for_module_localized, CANVAS_HEIGHT, CANVAS_WIDTH,
 };
 pub use localization::{text as localized_text, Locale};
 pub use lyrics::{active_line_index, parse_lrc, LyricsLine};
 pub use mascot::{mascot_pose_at, mascot_scene, MascotExpression, MascotPose};
 pub use media::{
-    media_scene_for_dock, media_scene_for_dock_json, scene_control_frame, MediaCommand,
-    MediaSession, PlaybackState,
+    media_scene_for_dock, media_scene_for_dock_configured, media_scene_for_dock_configured_json,
+    media_scene_for_dock_json, scene_control_frame, MediaCommand, MediaSession, PlaybackState,
 };
+pub use module_preferences::{module_key, ModulePreference, ModulePreferences};
 pub use motion::{retarget_duration, sample as sample_easing, value as motion_value, Easing};
 pub use notification::{
     normalize_notifications, notification_card_rect, notification_scene_for_dock,
@@ -47,6 +51,7 @@ pub use productivity::{
     TaskItem,
 };
 pub use scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
+pub use shelf::{shelf_scene_for_dock, ClipboardItem, ShelfSnapshot};
 pub use telemetry::{
     telemetry_scene_for_dock, telemetry_scene_for_dock_json, temporal_scene_for_dock,
     temporal_scene_for_dock_json, TelemetrySnapshot,

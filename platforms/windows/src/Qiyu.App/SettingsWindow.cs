@@ -16,6 +16,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action<QiyuNotificationSettings> _onNotifications;
     private readonly Action _onDailySettings;
     private readonly Action _onProductivitySettings;
+    private readonly Action _onModules;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly Action _onAbout;
@@ -58,6 +59,7 @@ internal sealed class SettingsWindow : Window
         Action<QiyuNotificationSettings> onNotifications,
         Action onDailySettings,
         Action onProductivitySettings,
+        Action onModules,
         Action<bool> onVisibility,
         Action onEditTheme,
         Action onAbout)
@@ -71,6 +73,7 @@ internal sealed class SettingsWindow : Window
         _onNotifications = onNotifications;
         _onDailySettings = onDailySettings;
         _onProductivitySettings = onProductivitySettings;
+        _onModules = onModules;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _onAbout = onAbout;
@@ -79,7 +82,7 @@ internal sealed class SettingsWindow : Window
 
         Title = L10n.T("Qiyu Settings");
         Width = 580;
-        Height = 810;
+        Height = 850;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
@@ -228,6 +231,14 @@ internal sealed class SettingsWindow : Window
         _standReminders.Checked += (_, _) => ProductivityReminderChanged();
         _standReminders.Unchecked += (_, _) => ProductivityReminderChanged();
         AddBlock(root, Row(L10n.T("Stand"), _standReminders));
+
+        var manageModules = new Button
+        {
+            Content = L10n.T("Manage Modules…"),
+            Width = 160
+        };
+        manageModules.Click += (_, _) => _onModules();
+        AddBlock(root, Row(L10n.T("Modules"), manageModules));
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();

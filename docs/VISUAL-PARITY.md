@@ -54,7 +54,8 @@ Each fixture must render in both shells:
 - expanded focus
 - notification banner
 - wireless device state
-- Music, Focus, Tasks, and Today module pages
+- Music, Focus, Tasks, Today, and Shelf module pages
+- Custom module order with disabled modules
 - mascot idle, happy, curious, sleepy, alert, and focus
 - four themes
 - top, bottom, left, and right dock

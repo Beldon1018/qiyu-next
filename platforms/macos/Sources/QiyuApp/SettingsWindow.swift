@@ -48,6 +48,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onNotificationSettings: (QiyuNotificationSettings) -> Void
     private let onDailySettings: () -> Void
     private let onProductivitySettings: () -> Void
+    private let onModules: () -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private let onAbout: () -> Void
@@ -77,6 +78,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onNotificationSettings: @escaping (QiyuNotificationSettings) -> Void,
         onDailySettings: @escaping () -> Void,
         onProductivitySettings: @escaping () -> Void,
+        onModules: @escaping () -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void,
         onAbout: @escaping () -> Void
@@ -90,6 +92,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onNotificationSettings = onNotificationSettings
         self.onDailySettings = onDailySettings
         self.onProductivitySettings = onProductivitySettings
+        self.onModules = onModules
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         self.onAbout = onAbout
@@ -98,7 +101,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 810),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 850),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -165,6 +168,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onNotificationSettings: { _ in },
             onDailySettings: {},
             onProductivitySettings: {},
+            onModules: {},
             onVisibility: { _ in },
             onEditTheme: {},
             onAbout: {}
@@ -338,6 +342,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             row(label: L10n.text("Stand"), controls: [standReminderCheck])
         )
 
+        let manageModules = NSButton(
+            title: L10n.text("Manage Modules…"),
+            target: self,
+            action: #selector(openModules)
+        )
+        stack.addArrangedSubview(
+            row(label: L10n.text("Modules"), controls: [manageModules])
+        )
+
         visibilityCheck.state = visible ? .on : .off
         visibilityCheck.target = self
         visibilityCheck.action = #selector(visibilityChanged)
@@ -481,6 +494,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         )
         QiyuSettingsStore.notificationSettings = settings
         onNotificationSettings(settings)
+    }
+
+    @objc private func openModules() {
+        onModules()
     }
 
     @objc private func visibilityChanged() {

@@ -51,6 +51,18 @@ jobs:
         run: ./scripts/macos-productivity-smoke.sh
         env:
           QIYU_SKIP_BUILD: "1"
+      - name: Clipboard smoke
+        run: ./scripts/macos-clipboard-smoke.sh
+        env:
+          QIYU_SKIP_BUILD: "1"
+      - name: Shelf visual regression
+        run: ./scripts/macos-shelf-regression.sh
+        env:
+          QIYU_SKIP_BUILD: "1"
+      - name: Module order visual regression
+        run: ./scripts/macos-module-order-regression.sh
+        env:
+          QIYU_SKIP_BUILD: "1"
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-macos

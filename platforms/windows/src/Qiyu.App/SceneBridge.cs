@@ -21,10 +21,26 @@ internal static class SceneBridge
         uint locale);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_scene_for_dock_module_configured_json(
+        uint mode,
+        uint dock,
+        uint module,
+        uint primaryActive,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string preferencesJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_media_scene_for_dock_json(
         uint dock,
         uint locale,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string sessionJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_media_scene_for_dock_configured_json(
+        uint dock,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string sessionJson,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string preferencesJson);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_lyrics_timeline_json(
@@ -73,6 +89,12 @@ internal static class SceneBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_shelf_scene_for_dock_json(
+        uint dock,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_mascot_scene_json(uint dock, uint expression, double seconds);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
@@ -87,14 +109,23 @@ internal static class SceneBridge
         bool expanded,
         uint dock = 0,
         QiyuModule module = QiyuModule.Music,
-        bool primaryActive = false)
+        bool primaryActive = false,
+        QiyuModulePreferences? preferences = null)
     {
-        var pointer = qiyu_scene_for_dock_module_localized_json(
-            expanded ? Expanded : Collapsed,
-            dock,
-            (uint)module,
-            primaryActive ? 1u : 0u,
-            (uint)QiyuLocalization.Current);
+        var pointer = preferences is null
+            ? qiyu_scene_for_dock_module_localized_json(
+                expanded ? Expanded : Collapsed,
+                dock,
+                (uint)module,
+                primaryActive ? 1u : 0u,
+                (uint)QiyuLocalization.Current)
+            : qiyu_scene_for_dock_module_configured_json(
+                expanded ? Expanded : Collapsed,
+                dock,
+                (uint)module,
+                primaryActive ? 1u : 0u,
+                (uint)QiyuLocalization.Current,
+                preferences.ToJson());
         return Decode(pointer, "scene");
     }
 
@@ -107,12 +138,21 @@ internal static class SceneBridge
         return Decode(pointer, "mascot scene");
     }
 
-    public static QiyuScene? LoadMedia(uint dock, QiyuMediaSession session)
+    public static QiyuScene? LoadMedia(
+        uint dock,
+        QiyuMediaSession session,
+        QiyuModulePreferences? preferences = null)
     {
-        var pointer = qiyu_media_scene_for_dock_json(
-            dock,
-            (uint)QiyuLocalization.Current,
-            session.ToJson());
+        var pointer = preferences is null
+            ? qiyu_media_scene_for_dock_json(
+                dock,
+                (uint)QiyuLocalization.Current,
+                session.ToJson())
+            : qiyu_media_scene_for_dock_configured_json(
+                dock,
+                (uint)QiyuLocalization.Current,
+                session.ToJson(),
+                preferences.ToJson());
         if (pointer == IntPtr.Zero) return null;
         try
         {
@@ -268,6 +308,26 @@ internal static class SceneBridge
     public static QiyuScene? LoadFocus(uint dock, QiyuProductivitySnapshot snapshot)
     {
         var pointer = qiyu_focus_scene_for_dock_json(
+            dock,
+            (uint)QiyuLocalization.Current,
+            snapshot.ToJson());
+        if (pointer == IntPtr.Zero) return null;
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer);
+            return json is null
+                ? null
+                : JsonSerializer.Deserialize<QiyuScene>(json, JsonOptions);
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static QiyuScene? LoadShelf(uint dock, QiyuShelfSnapshot snapshot)
+    {
+        var pointer = qiyu_shelf_scene_for_dock_json(
             dock,
             (uint)QiyuLocalization.Current,
             snapshot.ToJson());

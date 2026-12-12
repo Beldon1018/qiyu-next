@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private WindowsSystemTelemetryManager? _telemetryManager;
     private WindowsDailyBriefingManager? _dailyManager;
     private WindowsProductivityManager? _productivityManager;
+    private WindowsClipboardHistoryManager? _clipboardManager;
+    private ModuleSettingsWindow? _moduleSettingsWindow;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -104,6 +106,18 @@ public partial class MainWindow : Window
         Island.FocusToggleRequested += () => _productivityManager?.ToggleFocus();
         Island.FocusResetRequested += () => _productivityManager?.ResetFocus();
         Island.ApplyProductivitySnapshot(_productivityManager.Snapshot());
+
+        Island.ApplyModulePreferences(QiyuSettingsStore.ModulePreferences);
+        _clipboardManager = new WindowsClipboardHistoryManager();
+        _clipboardManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyShelfSnapshot(snapshot)));
+        };
+        Island.CopyShelfItemRequested += id => _clipboardManager?.CopyItem(id);
+        Island.ToggleShelfPinRequested += id => _clipboardManager?.TogglePin(id);
+        Island.DeleteShelfItemRequested += id => _clipboardManager?.DeleteItem(id);
+        Island.ClearShelfRequested += () => _clipboardManager?.ClearUnpinned();
+        Island.ApplyShelfSnapshot(_clipboardManager.Snapshot());
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -130,6 +144,8 @@ public partial class MainWindow : Window
             () => Application.Current.Shutdown());
         _tray.UpdateVisibility(_userVisible);
         _productivityManager?.Start();
+        _clipboardManager?.SetMonitoringEnabled(
+            QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf));
         if (!QiyuSettingsStore.OnboardingCompleted)
         {
             Dispatcher.BeginInvoke(new Action(ShowOnboarding));
@@ -324,19 +340,23 @@ public partial class MainWindow : Window
                 break;
             case Key.D1:
             case Key.NumPad1:
-                Island.SelectModule(QiyuModule.Music);
+                SelectVisibleModule(0);
                 break;
             case Key.D2:
             case Key.NumPad2:
-                Island.SelectModule(QiyuModule.Focus);
+                SelectVisibleModule(1);
                 break;
             case Key.D3:
             case Key.NumPad3:
-                Island.SelectModule(QiyuModule.Tasks);
+                SelectVisibleModule(2);
                 break;
             case Key.D4:
             case Key.NumPad4:
-                Island.SelectModule(QiyuModule.Today);
+                SelectVisibleModule(3);
+                break;
+            case Key.D5:
+            case Key.NumPad5:
+                SelectVisibleModule(4);
                 break;
             default:
                 handled = false;
@@ -459,6 +479,34 @@ public partial class MainWindow : Window
         _productivityManager?.AddTask(result.Title, result.DueAt);
     }
 
+    private void SelectVisibleModule(int index)
+    {
+        var visible = Island.VisibleModules;
+        if (index >= 0 && index < visible.Count) Island.SelectModule(visible[index]);
+    }
+
+    private void OpenModuleSettings()
+    {
+        if (_moduleSettingsWindow is not null)
+        {
+            _moduleSettingsWindow.Activate();
+            return;
+        }
+        var preferences = QiyuSettingsStore.ModulePreferences;
+        var window = new ModuleSettingsWindow(preferences, ApplyModulePreferences);
+        window.Closed += (_, _) => _moduleSettingsWindow = null;
+        _moduleSettingsWindow = window;
+        window.Show();
+    }
+
+    private void ApplyModulePreferences(QiyuModulePreferences preferences)
+    {
+        QiyuSettingsStore.ModulePreferences = preferences;
+        var value = QiyuSettingsStore.ModulePreferences;
+        Island.ApplyModulePreferences(value);
+        _clipboardManager?.SetMonitoringEnabled(value.IsEnabled(QiyuModule.Shelf));
+    }
+
     private void OpenSettings()
     {
         if (_settingsWindow is not null)
@@ -497,6 +545,7 @@ public partial class MainWindow : Window
             _ => _notificationManager?.PublishSettingsChanged(),
             () => _dailyManager?.SettingsChanged(),
             () => _productivityManager?.SettingsChanged(),
+            OpenModuleSettings,
             SetIslandVisible,
             OpenThemeEditor,
             () => OpenAbout());
@@ -535,7 +584,9 @@ public partial class MainWindow : Window
             QiyuSettingsStore.ReduceMotionMode,
             QiyuSettingsStore.Mascot,
             QiyuSettingsStore.Language,
-            _userVisible));
+            _userVisible,
+            string.Join(",", QiyuSettingsStore.ModulePreferences.VisibleModules.Select(module => module.Key())),
+            QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf)));
     }
 
     private void RestartApplication()
@@ -613,6 +664,8 @@ public partial class MainWindow : Window
         _onboardingWindow = null;
         _aboutWindow?.Close();
         _aboutWindow = null;
+        _moduleSettingsWindow?.Close();
+        _moduleSettingsWindow = null;
         _tray?.Dispose();
         _tray = null;
         _mediaManager?.Dispose();
@@ -627,6 +680,8 @@ public partial class MainWindow : Window
         _dailyManager = null;
         _productivityManager?.Dispose();
         _productivityManager = null;
+        _clipboardManager?.Dispose();
+        _clipboardManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

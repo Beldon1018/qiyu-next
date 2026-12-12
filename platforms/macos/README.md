@@ -33,6 +33,15 @@ Task/focus persistence and reminder transitions have a dedicated smoke test:
 ./scripts/macos-productivity-smoke.sh
 ```
 
+Clipboard history, Shelf controls, and module ordering have separate checks:
+
+```bash
+./scripts/macos-clipboard-smoke.sh
+./scripts/macos-shelf-regression.sh
+./scripts/macos-module-order-regression.sh
+./scripts/macos-module-settings-capture.sh
+```
+
 `QIYU_SCREEN=0` pins the island to the first display. `QIYU_SCALE` accepts
 `0.8–1.4`. `QIYU_KEEP_FULLSCREEN=1` disables automatic hiding in fullscreen apps.
 

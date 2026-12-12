@@ -57,3 +57,9 @@ process. It is exposed from the About window on both platforms.
 Smoke coverage builds the About window, validates that diagnostics contain no
 home-directory path, writes a temporary diagnostics report, and checks semantic
 version comparison through the C ABI and Rust tests.
+
+## Module and clipboard diagnostics
+
+Diagnostics intentionally exclude clipboard contents. Support reports may include
+the count of enabled modules, their order, and whether Shelf capture is enabled,
+but never clipboard text or pinned snippets.

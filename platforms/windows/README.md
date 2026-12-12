@@ -26,3 +26,10 @@ $env:QIYU_SCALE = "1.2"
 Tasks, the focus timer, and wellness toggles persist in
 `%LOCALAPPDATA%\QiyuNext\productivity.json`. The Tasks `+` control opens a
 native WPF task sheet. Reminder callbacks use the notification-area icon.
+
+## Clipboard shelf and modules
+
+The optional Shelf module stores local text clipboard history in
+`%LOCALAPPDATA%\QiyuNext\clipboard.json`. Capture stops immediately when Shelf
+is disabled. Module visibility and order are configured from **Settings →
+Manage Modules…**.

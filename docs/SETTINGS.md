@@ -27,7 +27,12 @@ The independent settings window provides:
 - notification capture, preview privacy, and do-not-disturb
 - weather city and opt-in calendar access
 - independent water and standing wellness reminders
+- module visibility and ordering through **Manage Modules…**
 - island visibility
+
+The Shelf module is disabled by default because enabling it starts local
+clipboard capture. Disabling Shelf stops capture immediately without deleting
+existing history.
 
 Theme, dock, motion, mascot, notification, productivity, and visibility changes
 apply immediately. Scale and language are stored and applied on the next launch.
@@ -50,6 +55,8 @@ variables still override persisted values for deterministic tests.
 ./scripts/macos-smoke.sh
 ./scripts/macos-settings-capture.sh
 ./scripts/macos-productivity-smoke.sh
+./scripts/macos-clipboard-smoke.sh
+./scripts/macos-module-settings-capture.sh
 ```
 
 Smoke coverage checks the status menu structure, settings-window construction,
