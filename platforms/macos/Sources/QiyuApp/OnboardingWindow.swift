@@ -3,12 +3,18 @@ import AppKit
 final class OnboardingWindow: NSWindowController, NSWindowDelegate {
     private let onContinue: () -> Void
     private let onOpenSettings: () -> Void
+    private let onOpenPermissions: () -> Void
     private var finished = false
     var onClosed: (() -> Void)?
 
-    init(onContinue: @escaping () -> Void, onOpenSettings: @escaping () -> Void) {
+    init(
+        onContinue: @escaping () -> Void,
+        onOpenSettings: @escaping () -> Void,
+        onOpenPermissions: @escaping () -> Void
+    ) {
         self.onContinue = onContinue
         self.onOpenSettings = onOpenSettings
+        self.onOpenPermissions = onOpenPermissions
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 620, height: 480),
             styleMask: [.titled, .closable],
@@ -41,7 +47,11 @@ final class OnboardingWindow: NSWindowController, NSWindowDelegate {
     }
 
     static func smokeTest() -> Bool {
-        let window = OnboardingWindow(onContinue: {}, onOpenSettings: {})
+        let window = OnboardingWindow(
+            onContinue: {},
+            onOpenSettings: {},
+            onOpenPermissions: {}
+        )
         guard let content = window.window?.contentView else { return false }
         if let directory = ProcessInfo.processInfo.environment["QIYU_ONBOARDING_DIR"] {
             content.layoutSubtreeIfNeeded()
@@ -70,6 +80,8 @@ final class OnboardingWindow: NSWindowController, NSWindowDelegate {
 
     private func buildInterface() {
         guard let content = window?.contentView else { return }
+        content.wantsLayer = true
+        content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -133,6 +145,11 @@ final class OnboardingWindow: NSWindowController, NSWindowDelegate {
         privacy.textColor = .secondaryLabelColor
         stack.addArrangedSubview(privacy)
 
+        let permissions = NSButton(
+            title: L10n.text("Review Permissions…"),
+            target: self,
+            action: #selector(openPermissions)
+        )
         let settings = NSButton(
             title: L10n.text("Open Settings"),
             target: self,
@@ -144,7 +161,7 @@ final class OnboardingWindow: NSWindowController, NSWindowDelegate {
             action: #selector(continueOnboarding)
         )
         cont.keyEquivalent = "\r"
-        let buttons = NSStackView(views: [settings, NSView(), cont])
+        let buttons = NSStackView(views: [permissions, settings, NSView(), cont])
         buttons.orientation = .horizontal
         buttons.translatesAutoresizingMaskIntoConstraints = false
         buttons.widthAnchor.constraint(equalToConstant: 540).isActive = true
@@ -153,6 +170,10 @@ final class OnboardingWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func openSettings() {
         onOpenSettings()
+    }
+
+    @objc private func openPermissions() {
+        onOpenPermissions()
     }
 
     @objc private func continueOnboarding() {

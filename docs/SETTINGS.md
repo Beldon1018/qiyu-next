@@ -35,12 +35,15 @@ The available settings include
 - module visibility and ordering through **Manage Modules…**
 - IMAP mail account setup, connection testing, and password removal
 - versioned backup export and import with restart feedback
+- a Permissions window for Accessibility, chat/reminder notifications, Calendar, Screen Recording and mail credentials
 - island visibility
 
 The Shelf and Mail modules are disabled by default. Enabling Shelf starts local
 clipboard capture; disabling it stops capture immediately without deleting
 existing history. Mail secrets are stored in macOS Keychain or Windows Credential
-Manager, never in the regular settings file.
+Manager, never in the regular settings file. Permission request attempts are
+kept separately and are never included in exported backups; see
+[`PERMISSIONS.md`](PERMISSIONS.md).
 
 Theme, dock, motion, mascot, notification, productivity, and visibility changes
 apply immediately. Scale, language, and imported backups are applied on the next

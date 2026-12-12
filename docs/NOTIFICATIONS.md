@@ -23,7 +23,9 @@ message.
 
 Notification access is disabled by default. The platform adapter starts only
 after the user enables notifications in Settings; this keeps macOS private
-database reads and Windows capability prompts explicit.
+database reads and Windows capability prompts explicit. The shared permission
+policy never prompts at startup, prompts at most once and then directs a denied
+user to System Settings. See [`PERMISSIONS.md`](PERMISSIONS.md).
 
 ## macOS
 

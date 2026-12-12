@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private WindowsMailManager? _mailManager;
     private ModuleSettingsWindow? _moduleSettingsWindow;
     private MailAccountWindow? _mailAccountWindow;
+    private PermissionCenterWindow? _permissionWindow;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -76,7 +77,7 @@ public partial class MainWindow : Window
         };
         Island.NotificationOpenRequested += () => _notificationManager?.OpenLatest();
         Island.NotificationDismissRequested += () => _notificationManager?.DismissLatest();
-        _ = _notificationManager.StartAsync();
+        _ = _notificationManager.StartAsync(requestAccess: false);
         _bluetoothManager = new WindowsBluetoothManager();
         _bluetoothManager.Changed += snapshot =>
         {
@@ -579,12 +580,14 @@ public partial class MainWindow : Window
                     WindowsMailCredentialStore.SavePassword(password, value.CredentialAccount);
                 }
                 _mailManager?.SettingsChanged();
+                _permissionWindow?.RefreshAsync();
             },
             () =>
             {
                 WindowsMailCredentialStore.DeletePassword(settings.CredentialAccount);
                 QiyuSettingsStore.MailAccount = QiyuMailAccountSettings.Empty;
                 _mailManager?.SettingsChanged();
+                _permissionWindow?.RefreshAsync();
             },
             (value, password) => _mailManager?.TestConnectionAsync(value, password)
                 ?? Task.FromResult<string?>("Mail manager unavailable."));
@@ -635,17 +638,67 @@ public partial class MainWindow : Window
             _ => Island.RefreshMotionPreference(),
             preference => Island.ApplyMascotPreference(preference),
             _ => { },
-            _ => _notificationManager?.PublishSettingsChanged(),
-            () => _dailyManager?.SettingsChanged(),
-            () => _productivityManager?.SettingsChanged(),
+            _ =>
+            {
+                _notificationManager?.PublishSettingsChanged(userInitiated: true);
+                _permissionWindow?.RefreshAsync();
+            },
+            ApplyDailySettingsChanged,
+            () =>
+            {
+                _productivityManager?.SettingsChanged();
+                _permissionWindow?.RefreshAsync();
+            },
             OpenModuleSettings,
             OpenMailAccount,
+            OpenPermissions,
             SetIslandVisible,
             OpenThemeEditor,
             () => OpenAbout());
         settings.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow = settings;
         settings.Show();
+    }
+
+    private void OpenPermissions()
+    {
+        if (_permissionWindow is not null)
+        {
+            _permissionWindow.Activate();
+            _ = _permissionWindow.RefreshAsync();
+            return;
+        }
+        var window = new PermissionCenterWindow(
+            onOpenMailAccount: OpenMailAccount,
+            onPermissionChanged: kind =>
+            {
+                switch (kind)
+                {
+                    case QiyuPermissionKind.Calendar:
+                        _dailyManager?.SettingsChanged();
+                        break;
+                    case QiyuPermissionKind.ChatNotifications:
+                        _notificationManager?.PublishSettingsChanged(userInitiated: false);
+                        break;
+                }
+            });
+        window.Closed += (_, _) => _permissionWindow = null;
+        _permissionWindow = window;
+        window.Show();
+    }
+
+    private async void ApplyDailySettingsChanged(bool calendarChanged)
+    {
+        if (calendarChanged && QiyuSettingsStore.CalendarEnabled)
+        {
+            await QiyuPermissionCenter.Shared.RequestIfNeededAsync(
+                QiyuPermissionKind.Calendar);
+        }
+        _dailyManager?.SettingsChanged();
+        if (_permissionWindow is { } permissionWindow)
+        {
+            await permissionWindow.RefreshAsync();
+        }
     }
 
     private void OpenAbout(bool checkForUpdates = false)
@@ -719,7 +772,8 @@ public partial class MainWindow : Window
         }
         var onboarding = new OnboardingWindow(
             () => QiyuSettingsStore.OnboardingCompleted = true,
-            OpenSettings);
+            OpenSettings,
+            OpenPermissions);
         onboarding.Closed += (_, _) => _onboardingWindow = null;
         _onboardingWindow = onboarding;
         onboarding.Show();
@@ -765,6 +819,8 @@ public partial class MainWindow : Window
         _moduleSettingsWindow = null;
         _mailAccountWindow?.Close();
         _mailAccountWindow = null;
+        _permissionWindow?.Close();
+        _permissionWindow = null;
         _tray?.Dispose();
         _tray = null;
         _mediaManager?.Dispose();

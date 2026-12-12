@@ -17,10 +17,11 @@ internal sealed class SettingsWindow : Window
     private readonly Action<QiyuMascotPreference> _onMascot;
     private readonly Action<QiyuLanguageMode> _onLanguage;
     private readonly Action<QiyuNotificationSettings> _onNotifications;
-    private readonly Action _onDailySettings;
+    private readonly Action<bool> _onDailySettings;
     private readonly Action _onProductivitySettings;
     private readonly Action _onModules;
     private readonly Action _onMailAccount;
+    private readonly Action _onPermissions;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly Action _onAbout;
@@ -66,10 +67,11 @@ internal sealed class SettingsWindow : Window
         Action<QiyuMascotPreference> onMascot,
         Action<QiyuLanguageMode> onLanguage,
         Action<QiyuNotificationSettings> onNotifications,
-        Action onDailySettings,
+        Action<bool> onDailySettings,
         Action onProductivitySettings,
         Action onModules,
         Action onMailAccount,
+        Action onPermissions,
         Action<bool> onVisibility,
         Action onEditTheme,
         Action onAbout)
@@ -85,6 +87,7 @@ internal sealed class SettingsWindow : Window
         _onProductivitySettings = onProductivitySettings;
         _onModules = onModules;
         _onMailAccount = onMailAccount;
+        _onPermissions = onPermissions;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _onAbout = onAbout;
@@ -204,11 +207,11 @@ internal sealed class SettingsWindow : Window
 
         _weatherCity.Text = weatherCity;
         _weatherCity.Width = 186;
-        _weatherCity.LostFocus += (_, _) => DailySettingsChanged();
+        _weatherCity.LostFocus += (_, _) => DailySettingsChanged(false);
 
         _calendarEnabled.IsChecked = calendarEnabled;
-        _calendarEnabled.Checked += (_, _) => DailySettingsChanged();
-        _calendarEnabled.Unchecked += (_, _) => DailySettingsChanged();
+        _calendarEnabled.Checked += (_, _) => DailySettingsChanged(true);
+        _calendarEnabled.Unchecked += (_, _) => DailySettingsChanged(true);
 
         _waterReminders.IsChecked = waterReminders;
         _waterReminders.Checked += (_, _) => ProductivityReminderChanged();
@@ -231,6 +234,13 @@ internal sealed class SettingsWindow : Window
             Width = 160
         };
         mailAccount.Click += (_, _) => _onMailAccount();
+
+        var permissions = new Button
+        {
+            Content = L10n.T("Permissions…"),
+            Width = 160
+        };
+        permissions.Click += (_, _) => _onPermissions();
 
         var backupStatus = new TextBlock
         {
@@ -267,7 +277,8 @@ internal sealed class SettingsWindow : Window
             Row("Language", _languageBox), Row("Show Island", _visibility));
         Note(appearance, "Scale and language apply after restart.");
         var services = new StackPanel();
-        Group(services, Row("Modules", manageModules), Row("Mail", mailAccount));
+        Group(services, Row("Modules", manageModules), Row("Mail", mailAccount),
+            Row("Permissions", permissions));
         Note(services, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.");
         Group(services, Row("Weather city", _weatherCity), Row("Enable calendar", _calendarEnabled));
         Note(services, "Today uses your city for weather. Calendar access is optional.");
@@ -472,13 +483,13 @@ internal sealed class SettingsWindow : Window
         _onNotifications(settings);
     }
 
-    private void DailySettingsChanged()
+    private void DailySettingsChanged(bool calendarChanged)
     {
         if (_loading) return;
         QiyuSettingsStore.WeatherCity = _weatherCity.Text;
         QiyuSettingsStore.CalendarEnabled = _calendarEnabled.IsChecked == true;
         _weatherCity.Text = QiyuSettingsStore.WeatherCity;
-        _onDailySettings();
+        _onDailySettings(calendarChanged);
     }
 
     private void ProductivityReminderChanged()

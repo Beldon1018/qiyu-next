@@ -67,6 +67,11 @@ internal sealed class WindowsDailyBriefingManager : IDisposable
 
     public void SettingsChanged()
     {
+        _ = SettingsChangedAsync();
+    }
+
+    private async Task SettingsChangedAsync()
+    {
         if (QiyuSettingsStore.WeatherCity != _lastCity)
         {
             _ = FetchWeatherAsync();
@@ -75,10 +80,18 @@ internal sealed class WindowsDailyBriefingManager : IDisposable
         {
             _calendar = new QiyuCalendarSnapshot(false, new List<QiyuCalendarEntry>());
             Publish();
+            return;
         }
-        else if (DateTime.UtcNow - _lastCalendarRead > TimeSpan.FromMinutes(1))
+        var permission = await QiyuPermissionCenter.Shared.StatusAsync(
+            QiyuPermissionKind.Calendar);
+        if (permission == QiyuPermissionStatus.Authorized)
         {
-            _ = ReadCalendarAsync();
+            await ReadCalendarAsync();
+        }
+        else
+        {
+            _calendar = new QiyuCalendarSnapshot(false, new List<QiyuCalendarEntry>());
+            Publish();
         }
     }
 
@@ -90,7 +103,17 @@ internal sealed class WindowsDailyBriefingManager : IDisposable
             await FetchWeatherAsync();
             if (QiyuSettingsStore.CalendarEnabled)
             {
-                await ReadCalendarAsync();
+                // Periodic refresh only observes an already granted capability.
+                var permission = await QiyuPermissionCenter.Shared.StatusAsync(
+                    QiyuPermissionKind.Calendar);
+                if (permission == QiyuPermissionStatus.Authorized)
+                {
+                    await ReadCalendarAsync();
+                }
+                else
+                {
+                    _calendar = new QiyuCalendarSnapshot(false, new List<QiyuCalendarEntry>());
+                }
             }
             else
             {
@@ -203,10 +226,14 @@ internal sealed class WindowsDailyBriefingManager : IDisposable
                 })
                 .ToList();
             _calendar = new QiyuCalendarSnapshot(true, entries);
+            QiyuPermissionCenter.Shared.RememberStatus(
+                QiyuPermissionKind.Calendar, QiyuPermissionStatus.Authorized);
         }
         catch
         {
             _calendar = new QiyuCalendarSnapshot(false, new List<QiyuCalendarEntry>());
+            QiyuPermissionCenter.Shared.RememberStatus(
+                QiyuPermissionKind.Calendar, QiyuPermissionStatus.Denied);
         }
     }
 

@@ -2,33 +2,21 @@ import Foundation
 import UserNotifications
 
 final class ProductivityReminderNotifier {
-    private var authorizationRequested = false
-
     func notify(title: String, body: String) {
         guard !title.isEmpty, !body.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { [weak self] settings in
+        center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
                 Self.deliver(title: title, body: body)
             case .notDetermined:
-                self?.requestAuthorization(center: center, title: title, body: body)
+                QiyuPermissionCenter.shared.requestIfNeeded(.reminderNotifications) { status in
+                    guard status == .authorized else { return }
+                    Self.deliver(title: title, body: body)
+                }
             default:
                 break
             }
-        }
-    }
-
-    private func requestAuthorization(
-        center: UNUserNotificationCenter,
-        title: String,
-        body: String
-    ) {
-        guard !authorizationRequested else { return }
-        authorizationRequested = true
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            Self.deliver(title: title, body: body)
         }
     }
 

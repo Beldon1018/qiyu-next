@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let productivityReminderNotifier = ProductivityReminderNotifier()
     private var moduleSettingsWindow: ModuleSettingsWindow?
     private var mailAccountWindow: MailAccountWindow?
+    private var permissionWindow: PermissionCenterWindow?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -268,6 +269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let moduleSettingsOK = ModuleSettingsWindow.smokeTest()
                 let mailAccountOK = MailAccountWindow.smokeTest()
                 let clipboardOK = ClipboardHistoryManager.smokeTest()
+                let permissionPolicyOK = QiyuPermissionCenter.smokeTest()
+                let permissionWindowOK = PermissionCenterWindow.smokeTest()
                 let aboutOK = self?.panel == nil
                     ? false
                     : AboutWindow.smokeTest(
@@ -276,14 +279,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let storeOK = QiyuSettingsStore.smokeTest()
                 let ok = panelOK && editorOK && settingsOK && statusOK &&
                     onboardingOK && aboutOK && moduleSettingsOK &&
-                    mailAccountOK && clipboardOK && storeOK
+                    mailAccountOK && clipboardOK && permissionPolicyOK &&
+                    permissionWindowOK && storeOK
                 if !ok {
                     print(
                         "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
                         "settings=\(settingsOK) status=\(statusOK) " +
                         "onboarding=\(onboardingOK) about=\(aboutOK) " +
                         "modules=\(moduleSettingsOK) mailAccount=\(mailAccountOK) " +
-                        "clipboard=\(clipboardOK) store=\(storeOK)"
+                        "clipboard=\(clipboardOK) permissionPolicy=\(permissionPolicyOK) " +
+                        "permissionWindow=\(permissionWindowOK) store=\(storeOK)"
                     )
                 }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
@@ -527,11 +532,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     )
                 }
                 self?.mailManager?.settingsDidChange()
+                self?.permissionWindow?.refresh()
             },
             onRemove: { [weak self] in
                 _ = MailCredentialStore.deletePassword(account: settings.credentialAccount)
                 QiyuSettingsStore.mailAccount = .empty
                 self?.mailManager?.settingsDidChange()
+                self?.permissionWindow?.refresh()
             },
             onTest: { [weak self] settings, password, completion in
                 self?.mailManager?.testConnection(
@@ -550,6 +557,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let code = mailManager?.currentCode, !code.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(code, forType: .string)
+    }
+
+    private func openPermissions() {
+        if let permissionWindow {
+            permissionWindow.present()
+            return
+        }
+        let controller = PermissionCenterWindow(
+            onOpenMailAccount: { [weak self] in
+                self?.openMailAccount()
+            },
+            onPermissionChanged: { [weak self] kind in
+                switch kind {
+                case .calendar:
+                    self?.dailyManager?.settingsDidChange()
+                case .chatNotifications:
+                    self?.notificationManager?.settingsDidChange()
+                default:
+                    break
+                }
+            }
+        )
+        controller.onClosed = { [weak self] in self?.permissionWindow = nil }
+        permissionWindow = controller
+        controller.present()
     }
 
     private func openSettings() {
@@ -583,11 +615,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 panel?.applyMascotPreference(preference.expression)
             },
             onLanguage: { _ in },
-            onNotificationSettings: { [weak self] _ in self?.notificationManager?.settingsDidChange() },
-            onDailySettings: { [weak self] in self?.dailyManager?.settingsDidChange() },
-            onProductivitySettings: { [weak self] in self?.productivityManager?.settingsDidChange() },
+            onNotificationSettings: { [weak self] _ in
+                self?.notificationManager?.settingsDidChange()
+                self?.permissionWindow?.refresh()
+            },
+            onDailySettings: { [weak self] calendarChanged in
+                self?.dailyManager?.settingsDidChange(calendarUserInitiated: calendarChanged)
+            },
+            onProductivitySettings: { [weak self] in
+                self?.productivityManager?.settingsDidChange()
+                if QiyuSettingsStore.waterRemindersEnabled ||
+                    QiyuSettingsStore.standRemindersEnabled {
+                    QiyuPermissionCenter.shared.requestIfNeeded(.reminderNotifications) { _ in
+                        self?.permissionWindow?.refresh()
+                    }
+                }
+            },
             onModules: { [weak self] in self?.openModuleSettings() },
             onMailAccount: { [weak self] in self?.openMailAccount() },
+            onPermissions: { [weak self] in self?.openPermissions() },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() },
             onAbout: { [weak self] in self?.openAbout() }
@@ -606,7 +652,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onContinue: {
                 QiyuSettingsStore.onboardingCompleted = true
             },
-            onOpenSettings: { [weak self] in self?.openSettings() }
+            onOpenSettings: { [weak self] in self?.openSettings() },
+            onOpenPermissions: { [weak self] in self?.openPermissions() }
         )
         onboarding.onClosed = { [weak self] in self?.onboardingWindow = nil }
         onboardingWindow = onboarding

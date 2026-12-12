@@ -76,7 +76,7 @@ internal sealed class WindowsNotificationManager : IDisposable
 
     public event Action<QiyuNotificationSnapshot?>? Changed;
 
-    public async Task StartAsync()
+    public async Task StartAsync(bool requestAccess)
     {
         if (!QiyuSettingsStore.NotificationSettings.Enabled) return;
         if (Interlocked.Exchange(ref _starting, 1) == 1) return;
@@ -85,7 +85,9 @@ internal sealed class WindowsNotificationManager : IDisposable
             _queue = LoadQueue();
             _listener = UserNotificationListener.Current;
             var access = _listener.GetAccessStatus();
-            if (access == UserNotificationListenerAccessStatus.Unspecified && !_accessRequested)
+            if (access == UserNotificationListenerAccessStatus.Unspecified &&
+                requestAccess &&
+                !_accessRequested)
             {
                 _accessRequested = true;
                 access = await _listener.RequestAccessAsync();
@@ -152,7 +154,7 @@ internal sealed class WindowsNotificationManager : IDisposable
         }
     }
 
-    public void PublishSettingsChanged()
+    public void PublishSettingsChanged(bool userInitiated)
     {
         var settings = QiyuSettingsStore.NotificationSettings;
         if (!settings.Enabled)
@@ -164,7 +166,7 @@ internal sealed class WindowsNotificationManager : IDisposable
         }
         if (_timer is null)
         {
-            _ = StartAsync();
+            _ = StartAsync(requestAccess: userInitiated);
             return;
         }
         Publish(VisibleSnapshot());

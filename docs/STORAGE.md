@@ -97,8 +97,8 @@ stable envelope:
 `documents` always contains the four allowlisted Qiyu documents. A `null`
 document restores that document to its empty state. Lyrics payloads are not
 exported; only aggregate cache metadata is included. Passwords, verification
-codes, message bodies, notification data, diagnostics and operating-system
-credentials are never included. The backup can still contain private mail
+codes, message bodies, notification data, diagnostics, permission state and
+operating-system credentials are never included. The backup can still contain private mail
 account metadata, tasks, focus state and Shelf text, so users must protect the
 file.
 

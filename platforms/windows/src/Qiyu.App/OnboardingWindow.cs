@@ -8,12 +8,17 @@ internal sealed class OnboardingWindow : Window
 {
     private readonly Action _onContinue;
     private readonly Action _onOpenSettings;
+    private readonly Action _onOpenPermissions;
     private bool _finished;
 
-    public OnboardingWindow(Action onContinue, Action onOpenSettings)
+    public OnboardingWindow(
+        Action onContinue,
+        Action onOpenSettings,
+        Action onOpenPermissions)
     {
         _onContinue = onContinue;
         _onOpenSettings = onOpenSettings;
+        _onOpenPermissions = onOpenPermissions;
         Title = L10n.T("Welcome to Qiyu Next");
         Width = 640;
         Height = 500;
@@ -71,7 +76,19 @@ internal sealed class OnboardingWindow : Window
             Width = 540
         });
 
-        var settings = new Button { Content = L10n.T("Open Settings"), Width = 120 };
+        var permissions = new Button
+        {
+            Content = L10n.T("Review Permissions…"),
+            Width = 150,
+            Margin = new Thickness(0, 0, 10, 0)
+        };
+        permissions.Click += (_, _) => _onOpenPermissions();
+        var settings = new Button
+        {
+            Content = L10n.T("Open Settings"),
+            Width = 120,
+            Margin = new Thickness(0, 0, 10, 0)
+        };
         settings.Click += (_, _) => _onOpenSettings();
         var continueButton = new Button
         {
@@ -85,7 +102,7 @@ internal sealed class OnboardingWindow : Window
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right
         };
-        settings.Margin = new Thickness(0, 0, 10, 0);
+        buttons.Children.Add(permissions);
         buttons.Children.Add(settings);
         buttons.Children.Add(continueButton);
         AddBlock(root, buttons);

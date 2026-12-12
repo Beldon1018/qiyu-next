@@ -106,7 +106,6 @@ final class DailyBriefingManager {
     private var hasPublished = false
     private var weatherRequest: URLSessionDataTask?
     private var lastCity = ""
-    private var calendarAccessRequested = false
     private let eventStore = EKEventStore()
     var onChange: ((QiyuDailySnapshot) -> Void)?
 
@@ -127,22 +126,56 @@ final class DailyBriefingManager {
         weatherRequest = nil
     }
 
-    func settingsDidChange() {
+    func settingsDidChange(calendarUserInitiated: Bool = false) {
         if QiyuSettingsStore.weatherCity != lastCity {
             fetchWeather()
         }
         if QiyuSettingsStore.calendarEnabled {
-            requestCalendarAccessIfNeeded()
+            if calendarUserInitiated {
+                requestCalendarAccess()
+            } else {
+                observeCalendarAccess()
+            }
         } else {
             calendar = QiyuCalendarSnapshot(authorized: false, entries: [])
             publish()
         }
     }
 
+    private func requestCalendarAccess() {
+        QiyuPermissionCenter.shared.requestIfNeeded(.calendar) { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if status == .authorized {
+                    self.readCalendar()
+                } else {
+                    self.calendar = QiyuCalendarSnapshot(authorized: false, entries: [])
+                    self.publish()
+                }
+            }
+        }
+    }
+
+    private func observeCalendarAccess() {
+        QiyuPermissionCenter.shared.status(for: .calendar) { [weak self] status in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if status == .authorized {
+                    self.readCalendar()
+                } else {
+                    self.calendar = QiyuCalendarSnapshot(authorized: false, entries: [])
+                    self.publish()
+                }
+            }
+        }
+    }
+
     private func refresh() {
         fetchWeather()
         if QiyuSettingsStore.calendarEnabled {
-            requestCalendarAccessIfNeeded()
+            // Periodic refreshes only observe an already-granted capability.
+            // They never trigger a prompt or open System Settings.
+            observeCalendarAccess()
         } else {
             calendar = QiyuCalendarSnapshot(authorized: false, entries: [])
             publish()
@@ -233,43 +266,6 @@ final class DailyBriefingManager {
             }.resume()
         }
         weatherRequest?.resume()
-    }
-
-    private func requestCalendarAccessIfNeeded() {
-        let status = EKEventStore.authorizationStatus(for: .event)
-        if #available(macOS 14.0, *) {
-            if status == .fullAccess {
-                calendarAccessRequested = true
-                readCalendar()
-                return
-            }
-        } else if status == .authorized {
-            calendarAccessRequested = true
-            readCalendar()
-            return
-        }
-        guard status == .notDetermined, !calendarAccessRequested else {
-            calendar = QiyuCalendarSnapshot(authorized: false, entries: [])
-            publish()
-            return
-        }
-        calendarAccessRequested = true
-        let completion: (Bool, Error?) -> Void = { [weak self] granted, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if granted {
-                    self.readCalendar()
-                } else {
-                    self.calendar = QiyuCalendarSnapshot(authorized: false, entries: [])
-                    self.publish()
-                }
-            }
-        }
-        if #available(macOS 14.0, *) {
-            eventStore.requestFullAccessToEvents(completion: completion)
-        } else {
-            eventStore.requestAccess(to: .event, completion: completion)
-        }
     }
 
     private func readCalendar() {

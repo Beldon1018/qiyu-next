@@ -55,7 +55,7 @@ together. Click the clock again to return to the previous module.
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
 - Independent settings windows for module management, IMAP mail, theme, dock, scale, motion, mascot, notifications, productivity reminders, and island visibility
-- First-run onboarding with explicit permission policy and no empty system prompts
+- First-run onboarding with an explicit permission policy, a dedicated Permissions window, and no startup prompt loops
 - Shared English and Simplified Chinese localization for island scenes and native windows
 - VoiceOver/Narrator semantics for module navigation and the current primary action
 - About, semantic update checks, sanitized diagnostics, and in-place restart
@@ -158,6 +158,7 @@ The macOS static shell smoke is:
 
 ```bash
 ./scripts/macos-smoke.sh
+./scripts/macos-permission-smoke.sh
 ./scripts/macos-reduced-motion-smoke.sh
 ./scripts/macos-frame-baseline.sh
 ./scripts/macos-theme-editor-capture.sh
@@ -215,6 +216,7 @@ Module and keyboard behavior is documented in
 Shell controls and persisted settings are documented in
 [`docs/SETTINGS.md`](docs/SETTINGS.md).
 See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
+[`docs/PERMISSIONS.md`](docs/PERMISSIONS.md),
 [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md), and
 [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.
 Support, update-feed, diagnostics, and restart behavior is documented in

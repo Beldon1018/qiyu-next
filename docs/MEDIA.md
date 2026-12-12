@@ -55,8 +55,9 @@ only the Soda window (`screencapture -o -l<window-id>`), crops the visible AX
 image rectangle, and stores the result in memory. It never uses a full-screen
 crop, which could show an unrelated foreground window. Without Screen
 Recording, the card falls back to the shared `♪` placeholder. The app only
-checks `CGPreflightScreenCaptureAccess`; it does not request the permission on
-its own.
+checks `CGPreflightScreenCaptureAccess` during polling. A user can explicitly
+request Screen Recording from the Permissions window; background media polling
+never opens a prompt. See [`PERMISSIONS.md`](PERMISSIONS.md).
 
 MediaRemote is a private framework. It is a best-effort adapter for local
 builds and must not be the only path for future App Store distribution.

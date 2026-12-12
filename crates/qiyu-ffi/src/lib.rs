@@ -7,8 +7,9 @@ use std::os::raw::c_char;
 
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
-    panel_placement_scaled, retarget_duration, scene, scene_for_dock, Dock, Easing, IslandMode,
-    IslandModule, Locale, MascotExpression, ModulePreferences, Rect, ThemeValidation,
+    panel_placement_scaled, permission_action, retarget_duration, scene, scene_for_dock, Dock,
+    Easing, IslandMode, IslandModule, Locale, MascotExpression, ModulePreferences,
+    PermissionStatus, Rect, ThemeValidation,
 };
 
 /// Runs a storage request in the shell's application data directory.
@@ -936,6 +937,23 @@ pub unsafe extern "C" fn qiyu_string_free(ptr: *mut c_char) {
     }
 }
 
+/// Returns the shared permission action. Startup callers must pass
+/// `user_initiated = 0`; native shells persist `request_attempted`.
+#[no_mangle]
+pub extern "C" fn qiyu_permission_action(
+    status: u32,
+    request_attempted: u32,
+    can_request: u32,
+    user_initiated: u32,
+) -> u32 {
+    permission_action(
+        PermissionStatus::from_code(status),
+        request_attempted != 0,
+        can_request != 0,
+        user_initiated != 0,
+    ) as u32
+}
+
 /// Returns the ABI version for a shell or installer to verify.
 #[no_mangle]
 pub extern "C" fn qiyu_abi_version() -> u32 {
@@ -1351,5 +1369,24 @@ mod tests {
         assert_eq!(value["dock"], "top");
         assert_eq!(value["window"]["width"], 760.0);
         assert_eq!(value["island"]["width"], 416.0);
+    }
+    #[test]
+    fn permission_policy_round_trips_through_abi() {
+        assert_eq!(
+            qiyu_permission_action(0, 0, 1, 1),
+            qiyu_core::PermissionAction::Request as u32
+        );
+        assert_eq!(
+            qiyu_permission_action(0, 1, 1, 1),
+            qiyu_core::PermissionAction::OpenSettings as u32
+        );
+        assert_eq!(
+            qiyu_permission_action(0, 0, 1, 0),
+            qiyu_core::PermissionAction::None as u32
+        );
+        assert_eq!(
+            qiyu_permission_action(3, 0, 1, 1),
+            qiyu_core::PermissionAction::None as u32
+        );
     }
 }

@@ -27,10 +27,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onMascot: (QiyuMascotPreference) -> Void
     private let onLanguage: (QiyuLanguageMode) -> Void
     private let onNotificationSettings: (QiyuNotificationSettings) -> Void
-    private let onDailySettings: () -> Void
+    private let onDailySettings: (Bool) -> Void
     private let onProductivitySettings: () -> Void
     private let onModules: () -> Void
     private let onMailAccount: () -> Void
+    private let onPermissions: () -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private let onAbout: () -> Void
@@ -58,10 +59,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onMascot: @escaping (QiyuMascotPreference) -> Void,
         onLanguage: @escaping (QiyuLanguageMode) -> Void,
         onNotificationSettings: @escaping (QiyuNotificationSettings) -> Void,
-        onDailySettings: @escaping () -> Void,
+        onDailySettings: @escaping (Bool) -> Void,
         onProductivitySettings: @escaping () -> Void,
         onModules: @escaping () -> Void,
         onMailAccount: @escaping () -> Void,
+        onPermissions: @escaping () -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void,
         onAbout: @escaping () -> Void
@@ -77,6 +79,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onProductivitySettings = onProductivitySettings
         self.onModules = onModules
         self.onMailAccount = onMailAccount
+        self.onPermissions = onPermissions
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         self.onAbout = onAbout
@@ -154,10 +157,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onMascot: { _ in },
             onLanguage: { _ in },
             onNotificationSettings: { _ in },
-            onDailySettings: {},
+            onDailySettings: { _ in },
             onProductivitySettings: {},
             onModules: {},
             onMailAccount: {},
+            onPermissions: {},
             onVisibility: { _ in },
             onEditTheme: {},
             onAbout: {}
@@ -301,6 +305,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let edit = NSButton(title: L10n.text("Edit…"), target: self, action: #selector(editTheme))
         let modules = NSButton(title: L10n.text("Manage Modules…"), target: self, action: #selector(openModules))
         let mail = NSButton(title: L10n.text("Mail account…"), target: self, action: #selector(openMailAccount))
+        let permissions = NSButton(
+            title: L10n.text("Permissions…"),
+            target: self,
+            action: #selector(openPermissions)
+        )
         let exportBackup = NSButton(
             title: L10n.text("Export Backup…"),
             target: self,
@@ -329,7 +338,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                   row("Motion", motionPopup), row("Mascot", mascotPopup), row("Language", languagePopup),
                   row("Show Island", visibilityCheck)])
         note(0, "Scale and language apply after restart.")
-        group(1, [row("Modules", modules), row("Mail", mail)])
+        group(1, [row("Modules", modules), row("Mail", mail), row("Permissions", permissions)])
         note(1, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.")
         group(1, [row("Weather city", weatherCityField), row("Enable calendar", calendarCheck)])
         note(1, "Today uses your city for weather. Calendar access is optional.")
@@ -489,12 +498,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     @objc private func weatherCityChanged() {
         QiyuSettingsStore.weatherCity = weatherCityField.stringValue
         weatherCityField.stringValue = QiyuSettingsStore.weatherCity
-        onDailySettings()
+        onDailySettings(false)
     }
 
     @objc private func calendarEnabledChanged() {
         QiyuSettingsStore.calendarEnabled = calendarCheck.state == .on
-        onDailySettings()
+        onDailySettings(true)
     }
 
     @objc private func productivityReminderChanged() {
@@ -520,6 +529,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func openMailAccount() {
         onMailAccount()
+    }
+
+    @objc private func openPermissions() {
+        onPermissions()
     }
 
     @objc private func exportBackup() {

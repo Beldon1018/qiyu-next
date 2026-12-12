@@ -14,6 +14,7 @@ pub mod module_preferences;
 pub mod motion;
 pub mod notification;
 pub mod oled;
+pub mod permission;
 pub mod placement;
 pub mod productivity;
 pub mod scene;
@@ -49,6 +50,7 @@ pub use notification::{
     NotificationPriority, NotificationSnapshot, NOTIFICATION_QUEUE_LIMIT,
 };
 pub use oled::{offset as oled_offset, OledOffset};
+pub use permission::{permission_action, PermissionAction, PermissionStatus};
 pub use placement::{
     clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
     Dock, PanelPlacement, SNAP_THRESHOLD,

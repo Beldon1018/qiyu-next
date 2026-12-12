@@ -44,7 +44,9 @@ current adapter is intentionally local-calendar first.
 
 macOS bundles `NSCalendarsUsageDescription` and
 `NSCalendarsFullAccessUsageDescription` in the app bundle. EventKit permission is
-requested only after the user enables Calendar in Settings.
+requested only after the user enables Calendar in Settings. Periodic refresh
+only observes the existing status and never opens a prompt. The shared request
+loop is documented in [`PERMISSIONS.md`](PERMISSIONS.md).
 
 ## Privacy
 
