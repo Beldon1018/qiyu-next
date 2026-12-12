@@ -270,6 +270,35 @@ pub extern "C" fn qiyu_mascot_scene_json(
         .into_raw()
 }
 
+/// Returns the wireless-device telemetry overlay for a dock and snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_wireless_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::wireless_scene_for_dock_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        snapshot_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(serde_json::to_string(&scene).expect("wireless scene serialization cannot fail"))
+        .expect("wireless scene JSON cannot contain NUL")
+        .into_raw()
+}
+
 fn dock_number(dock: Dock) -> u32 {
     match dock {
         Dock::Top => 0,
@@ -624,6 +653,23 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["id"] == "notification-surface"));
+    }
+
+    #[test]
+    fn wireless_scene_json_contains_three_battery_parts() {
+        let snapshot = CString::new(
+            "{\"devices\":[{\"id\":\"airpods\",\"name\":\"AirPods Pro\",\"kind\":\"earbuds\",\"connected\":true,\"batteryParts\":[{\"id\":\"left\",\"label\":\"L\",\"level\":82},{\"id\":\"right\",\"label\":\"R\",\"level\":77},{\"id\":\"case\",\"label\":\"Case\",\"level\":61}]}],\"bluetoothAvailable\":true}",
+        )
+        .unwrap();
+        let output = unsafe { qiyu_wireless_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        assert!(!output.is_null());
+        let raw = unsafe { CString::from_raw(output) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "wireless-battery-label-2"));
     }
 
     #[test]

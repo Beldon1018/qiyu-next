@@ -48,6 +48,14 @@ The notification fixture uses a deterministic WeChat snapshot:
 ./scripts/macos-notification-regression.sh
 ```
 
+The wireless fixture uses an AirPods-style device with independent left, right,
+and charging-case battery values:
+
+```bash
+./scripts/macos-wireless-fixture.sh
+./scripts/macos-wireless-regression.sh
+```
+
 The general settings window has a structural capture smoke:
 
 ```bash

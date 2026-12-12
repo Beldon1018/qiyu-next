@@ -94,6 +94,26 @@ enum SceneBridge {
         )
     }
 
+    static func wirelessScene(
+        dock: QiyuDock,
+        snapshotJSON: String,
+        locale: QiyuLocale? = nil
+    ) -> QiyuScene? {
+        let scene = snapshotJSON.withCString {
+            qiyu_wireless_scene_for_dock_json(
+                dock.rawValue,
+                (locale ?? .current).rawValue,
+                $0
+            )
+        }
+        guard let scene else { return nil }
+        defer { qiyu_string_free(scene) }
+        return try? JSONDecoder().decode(
+            QiyuScene.self,
+            from: Data(String(cString: scene).utf8)
+        )
+    }
+
     static var abiVersion: UInt32 {
         qiyu_abi_version()
     }

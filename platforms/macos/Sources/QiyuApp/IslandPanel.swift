@@ -206,6 +206,10 @@ final class IslandPanel: NSPanel {
         islandView.setNotificationIcon(image)
     }
 
+    func applyWirelessSnapshot(_ snapshot: QiyuWirelessSnapshot?) {
+        islandView.applyWirelessSnapshot(snapshot)
+    }
+
     var onNotificationOpen: (() -> Void)? {
         get { islandView.onNotificationOpen }
         set { islandView.onNotificationOpen = newValue }
@@ -310,6 +314,9 @@ final class IslandPanel: NSPanel {
         guard let screen = activeScreen else { return fail("no active screen") }
         guard QiyuFonts.font(size: 12).fontName.lowercased().contains("inter") else {
             return fail("Inter font is not registered")
+        }
+        guard BluetoothDeviceManager.smokeTest() else {
+            return fail("Bluetooth battery parsing failed")
         }
         let island = islandView.islandRectInScreen(window: self)
         updateMousePassthrough(at: NSPoint(x: island.midX, y: island.midY))
@@ -604,6 +611,8 @@ final class IslandView: NSView {
     private var notificationScene: QiyuScene?
     private var notificationIcon: NSImage?
     private var notificationClickArmed = false
+    private var wirelessSnapshot: QiyuWirelessSnapshot?
+    private var wirelessScene: QiyuScene?
     private var frameProbeTimestamps: [TimeInterval] = []
     private var frameProbeRenderMs: [Double] = []
     private var frameProbeActive = false
@@ -1156,6 +1165,15 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyWirelessSnapshot(_ snapshot: QiyuWirelessSnapshot?) {
+        wirelessSnapshot = snapshot
+        wirelessScene = snapshot.flatMap {
+            guard let json = $0.jsonString else { return nil }
+            return SceneBridge.wirelessScene(dock: dock, snapshotJSON: json)
+        }
+        needsDisplay = true
+    }
+
     func runNotificationSmokeTest() -> Bool {
         let snapshot = QiyuNotificationSnapshot(
             items: [
@@ -1418,6 +1436,9 @@ final class IslandView: NSView {
                 snapshotJSON: json
             )
         }
+        if let snapshot = wirelessSnapshot, let json = snapshot.jsonString {
+            wirelessScene = SceneBridge.wirelessScene(dock: dock, snapshotJSON: json)
+        }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
@@ -1644,6 +1665,9 @@ final class IslandView: NSView {
                 draw(scene: expandedScene, alpha: progress * moduleProgress)
             } else {
                 draw(scene: expandedScene, alpha: progress)
+            }
+            if let wirelessScene {
+                draw(scene: wirelessScene, alpha: progress)
             }
             draw(scene: mascotScene, alpha: progress)
         }

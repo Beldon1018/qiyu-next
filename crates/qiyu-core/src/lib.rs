@@ -15,6 +15,7 @@ pub mod placement;
 pub mod scene;
 pub mod theme;
 pub mod version;
+pub mod wireless;
 
 pub use layout::{
     island_rect, scene, scene_for_dock, scene_for_dock_module, scene_for_dock_module_localized,
@@ -43,3 +44,7 @@ pub use theme::{
     validate_theme, validate_theme_json, ThemeDefinition, ThemeValidation, THEME_ROLES,
 };
 pub use version::compare_versions;
+pub use wireless::{
+    wireless_scene_for_dock, wireless_scene_for_dock_json, BatteryPart, WirelessDevice,
+    WirelessKind, WirelessSnapshot,
+};

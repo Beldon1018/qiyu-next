@@ -53,5 +53,12 @@ album art, lyrics, and system-volume state:
 ./scripts/macos-notification-regression.sh
 ```
 
+`wireless/` contains the expanded wireless battery overlay:
+
+```bash
+./scripts/macos-wireless-fixture.sh
+./scripts/macos-wireless-regression.sh
+```
+
 `localization/zh-cn` contains the Chinese island plus structural onboarding,
 settings, theme-editor, and About captures.

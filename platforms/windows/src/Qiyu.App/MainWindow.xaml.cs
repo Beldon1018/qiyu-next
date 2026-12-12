@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private TrayController? _tray;
     private WindowsMediaSessionManager? _mediaManager;
     private WindowsNotificationManager? _notificationManager;
+    private WindowsBluetoothManager? _bluetoothManager;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -64,6 +65,15 @@ public partial class MainWindow : Window
         Island.NotificationOpenRequested += () => _notificationManager?.OpenLatest();
         Island.NotificationDismissRequested += () => _notificationManager?.DismissLatest();
         _ = _notificationManager.StartAsync();
+        _bluetoothManager = new WindowsBluetoothManager();
+        _bluetoothManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyWirelessSnapshot(snapshot)));
+        };
+        Island.ApplyWirelessSnapshot(new QiyuWirelessSnapshot(
+            new List<QiyuWirelessDevice>(),
+            true));
+        _bluetoothManager.Start();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -561,6 +571,8 @@ public partial class MainWindow : Window
         _mediaManager = null;
         _notificationManager?.Dispose();
         _notificationManager = null;
+        _bluetoothManager?.Dispose();
+        _bluetoothManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

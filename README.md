@@ -29,6 +29,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - LRCLIB lyrics with shared LRC parsing, disk cache, retry, and synchronized current-line rendering
 - CoreAudio/SMTC-adjacent system volume and mute controls from the music card
 - Persistent WeChat/QQ/WeCom notification queue with privacy previews and do-not-disturb filtering
+- macOS/Windows Bluetooth device snapshots with dynamic left/right/case battery components
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
@@ -150,6 +151,8 @@ The macOS static shell smoke is:
 ./scripts/macos-lyrics-smoke.sh
 ./scripts/macos-notification-fixture.sh
 ./scripts/macos-notification-regression.sh
+./scripts/macos-wireless-fixture.sh
+./scripts/macos-wireless-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -190,6 +193,8 @@ Media adapters, artwork privacy, permissions, and platform limitations are
 documented in [`docs/MEDIA.md`](docs/MEDIA.md).
 Notification sources, permissions, privacy previews, and queue behavior are
 documented in [`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md).
+Wireless device sources, dynamic battery parts, and platform capabilities are
+documented in [`docs/WIRELESS.md`](docs/WIRELESS.md).
 
 ## License
 

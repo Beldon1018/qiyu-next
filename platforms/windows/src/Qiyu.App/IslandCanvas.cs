@@ -20,6 +20,8 @@ public sealed class IslandCanvas : FrameworkElement
     private double? _mediaSeekPreviewMs;
     private QiyuNotificationSnapshot? _notificationSnapshot;
     private QiyuScene? _notificationScene;
+    private QiyuWirelessSnapshot? _wirelessSnapshot;
+    private QiyuScene? _wirelessScene;
     private QiyuScene? _outgoingModule;
     private QiyuModule _module = ModuleSelection.Value;
     private readonly Dictionary<QiyuModule, bool> _primaryState =
@@ -102,6 +104,15 @@ public sealed class IslandCanvas : FrameworkElement
     internal void SetNotificationArtwork(ImageSource? image)
     {
         _notificationArtwork = image;
+        InvalidateVisual();
+    }
+
+    internal void ApplyWirelessSnapshot(QiyuWirelessSnapshot? snapshot)
+    {
+        _wirelessSnapshot = snapshot;
+        _wirelessScene = snapshot is null
+            ? null
+            : SceneBridge.LoadWireless(_dock, snapshot);
         InvalidateVisual();
     }
 
@@ -534,6 +545,16 @@ public sealed class IslandCanvas : FrameworkElement
                     _mediaArtwork,
                     _notificationArtwork);
             }
+            if (_wirelessScene is not null)
+            {
+                DrawScene(
+                    drawingContext,
+                    _wirelessScene,
+                    _progress,
+                    _palette,
+                    _mediaArtwork,
+                    _notificationArtwork);
+            }
             DrawScene(
                 drawingContext,
                 _mascot,
@@ -553,6 +574,9 @@ public sealed class IslandCanvas : FrameworkElement
         _notificationScene = _notificationSnapshot is null
             ? null
             : SceneBridge.LoadNotification(dock, _notificationSnapshot);
+        _wirelessScene = _wirelessSnapshot is null
+            ? null
+            : SceneBridge.LoadWireless(dock, _wirelessSnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);

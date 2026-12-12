@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var aboutWindow: AboutWindow?
     private var mediaManager: MediaSessionManager?
     private var notificationManager: NotificationCenterManager?
+    private var bluetoothManager: BluetoothDeviceManager?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -61,6 +62,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notifications.start()
         }
         notificationManager = notifications
+        let bluetooth = BluetoothDeviceManager()
+        bluetooth.onChange = { [weak panel] snapshot in
+            panel?.applyWirelessSnapshot(snapshot)
+        }
+        if !headless {
+            panel.applyWirelessSnapshot(
+                QiyuWirelessSnapshot(devices: [], bluetoothAvailable: true)
+            )
+            bluetooth.start()
+        }
+        bluetoothManager = bluetooth
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
@@ -79,6 +91,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let iconPath = ProcessInfo.processInfo.environment["QIYU_NOTIFICATION_ICON_FILE"] {
                 panel.setNotificationIcon(NSImage(contentsOfFile: iconPath))
             }
+        }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_WIRELESS_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(
+               QiyuWirelessSnapshot.self,
+               from: data
+           ) {
+            panel.applyWirelessSnapshot(snapshot)
         }
         reconcileIslandVisibility()
         if !headless {
@@ -206,6 +226,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mediaManager = nil
         notificationManager?.stop()
         notificationManager = nil
+        bluetoothManager?.stop()
+        bluetoothManager = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
