@@ -13,6 +13,8 @@ internal sealed class TrayController : IDisposable
         Action onToggleVisibility,
         Action onSettings,
         Action onThemeEditor,
+        Action onCheckUpdates,
+        Action onAbout,
         Action onExit)
     {
         _onToggleVisibility = onToggleVisibility;
@@ -28,6 +30,14 @@ internal sealed class TrayController : IDisposable
             L10n.T("Theme Editor…"),
             null,
             (_, _) => onThemeEditor()));
+        menu.Items.Add(new Forms.ToolStripMenuItem(
+            L10n.T("Check for Updates"),
+            null,
+            (_, _) => onCheckUpdates()));
+        menu.Items.Add(new Forms.ToolStripMenuItem(
+            L10n.T("About Qiyu Next"),
+            null,
+            (_, _) => onAbout()));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(new Forms.ToolStripMenuItem(
             L10n.T("Quit Qiyu Next"),

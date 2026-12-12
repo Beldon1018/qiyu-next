@@ -6,17 +6,23 @@ final class StatusBarController: NSObject {
     private let onToggleVisibility: () -> Void
     private let onSettings: () -> Void
     private let onThemeEditor: () -> Void
+    private let onCheckUpdates: () -> Void
+    private let onAbout: () -> Void
     private let onQuit: () -> Void
 
     init(
         onToggleVisibility: @escaping () -> Void,
         onSettings: @escaping () -> Void,
         onThemeEditor: @escaping () -> Void,
+        onCheckUpdates: @escaping () -> Void,
+        onAbout: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.onToggleVisibility = onToggleVisibility
         self.onSettings = onSettings
         self.onThemeEditor = onThemeEditor
+        self.onCheckUpdates = onCheckUpdates
+        self.onAbout = onAbout
         self.onQuit = onQuit
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         visibilityItem = NSMenuItem(
@@ -55,6 +61,20 @@ final class StatusBarController: NSObject {
         )
         theme.target = self
         menu.addItem(theme)
+        let updates = NSMenuItem(
+            title: L10n.text("Check for Updates"),
+            action: #selector(checkUpdates),
+            keyEquivalent: ""
+        )
+        updates.target = self
+        menu.addItem(updates)
+        let about = NSMenuItem(
+            title: L10n.text("About Qiyu Next"),
+            action: #selector(openAbout),
+            keyEquivalent: ""
+        )
+        about.target = self
+        menu.addItem(about)
         menu.addItem(.separator())
 
         let quit = NSMenuItem(
@@ -76,6 +96,8 @@ final class StatusBarController: NSObject {
             onToggleVisibility: {},
             onSettings: {},
             onThemeEditor: {},
+            onCheckUpdates: {},
+            onAbout: {},
             onQuit: {}
         )
         controller.updateVisibility(false)
@@ -83,7 +105,7 @@ final class StatusBarController: NSObject {
         controller.updateVisibility(true)
         return hiddenTitle == L10n.text("Show Island") &&
             controller.visibilityItem.title == L10n.text("Hide Island") &&
-            (controller.statusItem.menu?.items.count ?? 0) == 6
+            (controller.statusItem.menu?.items.count ?? 0) == 8
     }
 
     deinit {
@@ -100,6 +122,14 @@ final class StatusBarController: NSObject {
 
     @objc private func openThemeEditor() {
         onThemeEditor()
+    }
+
+    @objc private func checkUpdates() {
+        onCheckUpdates()
+    }
+
+    @objc private func openAbout() {
+        onAbout()
     }
 
     @objc private func quit() {

@@ -1,6 +1,7 @@
 //! Minimal C ABI for native shells. The ABI returns an owned UTF-8 JSON scene;
 //! callers must release it with `qiyu_string_free`.
 
+use std::cmp::Ordering;
 use std::ffi::CString;
 use std::os::raw::c_char;
 
@@ -326,6 +327,34 @@ pub unsafe extern "C" fn qiyu_theme_validate_json(theme_json: *const c_char) -> 
         .into_raw()
 }
 
+/// Compares two semantic version strings.
+///
+/// Returns -1, 0, or 1, and `INT32_MIN` for malformed input.
+///
+/// # Safety
+///
+/// Both pointers must point to valid NUL-terminated UTF-8 strings.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_version_compare(left: *const c_char, right: *const c_char) -> i32 {
+    if left.is_null() || right.is_null() {
+        return i32::MIN;
+    }
+    let left = match std::ffi::CStr::from_ptr(left).to_str() {
+        Ok(value) => value,
+        Err(_) => return i32::MIN,
+    };
+    let right = match std::ffi::CStr::from_ptr(right).to_str() {
+        Ok(value) => value,
+        Err(_) => return i32::MIN,
+    };
+    match qiyu_core::compare_versions(left, right) {
+        Some(Ordering::Less) => -1,
+        Some(Ordering::Equal) => 0,
+        Some(Ordering::Greater) => 1,
+        None => i32::MIN,
+    }
+}
+
 /// Returns the shared scaled panel placement for a top-left screen work area.
 ///
 /// `dock`: 0 top, 1 bottom, 2 left, 3 right. `mode`: 0 collapsed, 1 expanded.
@@ -450,6 +479,20 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["text"] == "音乐"));
+    }
+
+    #[test]
+    fn semantic_version_comparison_round_trips_through_the_abi() {
+        let left = CString::new("0.1.0").unwrap();
+        let right = CString::new("0.2.0").unwrap();
+        assert_eq!(
+            unsafe { qiyu_version_compare(left.as_ptr(), right.as_ptr()) },
+            -1
+        );
+        assert_eq!(
+            unsafe { qiyu_version_compare(right.as_ptr(), left.as_ptr()) },
+            1
+        );
     }
 
     #[test]

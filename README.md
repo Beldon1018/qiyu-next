@@ -33,6 +33,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - First-run onboarding with explicit permission policy and no empty system prompts
 - Shared English and Simplified Chinese localization for island scenes and native windows
 - VoiceOver/Narrator semantics for module navigation and the current primary action
+- About, semantic update checks, sanitized diagnostics, and in-place restart
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -138,6 +139,7 @@ The macOS static shell smoke is:
 ./scripts/macos-onboarding-capture.sh
 ./scripts/macos-localization-capture.sh
 ./scripts/macos-localization-regression.sh
+./scripts/macos-about-capture.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -172,6 +174,8 @@ Shell controls and persisted settings are documented in
 See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
 [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md), and
 [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.
+Support, update-feed, diagnostics, and restart behavior is documented in
+[`docs/SUPPORT.md`](docs/SUPPORT.md).
 
 ## License
 

@@ -13,6 +13,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>QiyuNext</AssemblyName>
     <RootNamespace>Qiyu.Next</RootNamespace>
+    <Version>0.1.0</Version>
+    <FileVersion>0.1.0.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\Fonts\InterVariable.ttf" />

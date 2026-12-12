@@ -15,6 +15,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action<QiyuLanguageMode> _onLanguage;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
+    private readonly Action _onAbout;
     private readonly ComboBox _themeBox = new();
     private readonly ComboBox _dockBox = new();
     private readonly ComboBox _scaleBox = new();
@@ -40,7 +41,8 @@ internal sealed class SettingsWindow : Window
         Action<QiyuMascotPreference> onMascot,
         Action<QiyuLanguageMode> onLanguage,
         Action<bool> onVisibility,
-        Action onEditTheme)
+        Action onEditTheme,
+        Action onAbout)
     {
         _onTheme = onTheme;
         _onDock = onDock;
@@ -50,6 +52,7 @@ internal sealed class SettingsWindow : Window
         _onLanguage = onLanguage;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
+        _onAbout = onAbout;
         _themes = ThemeStore.BuiltIns.ToList();
         if (ThemeStore.CustomTheme() is { } custom) _themes.Add(custom);
 
@@ -155,6 +158,12 @@ internal sealed class SettingsWindow : Window
             Width = 500
         });
 
+        var about = new Button
+        {
+            Content = L10n.T("About & Diagnostics…"),
+            Width = 170
+        };
+        about.Click += (_, _) => _onAbout();
         var close = new Button
         {
             Content = L10n.T("Close"),
@@ -163,7 +172,15 @@ internal sealed class SettingsWindow : Window
             IsDefault = true
         };
         close.Click += (_, _) => Close();
-        AddBlock(root, close);
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        about.Margin = new Thickness(0, 0, 10, 0);
+        actions.Children.Add(about);
+        actions.Children.Add(close);
+        AddBlock(root, actions);
         Content = root;
         _loading = false;
     }

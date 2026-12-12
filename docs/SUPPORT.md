@@ -1,0 +1,59 @@
+# About, Updates, Diagnostics, and Restart
+
+## About
+
+The About window is available from the tray menu, the settings window, or the
+tray `Check for Updates` entry. It shows:
+
+- app version and build
+- MIT OR Apache-2.0 licensing
+- optional repository URL from `QIYU_REPOSITORY_URL`
+- update status
+- diagnostics actions
+- restart action
+
+## Update checks
+
+Update checking is semantic and uses the shared Rust version comparator through
+`qiyu_version_compare`.
+
+Set `QIYU_UPDATE_FEED` to a JSON endpoint:
+
+```json
+{
+  "version": "0.2.0",
+  "url": "https://example.com/releases/qiyu-next-0.2.0",
+  "notes": "Release notes"
+}
+```
+
+When no feed is configured, the UI reports `Update channel not configured`
+instead of pretending the app is up to date. The update action opens the release
+URL; automatic download and installation remain part of I09.
+
+## Diagnostics
+
+Diagnostics include only:
+
+- app version/build and FFI ABI
+- OS, architecture, locale, and screen geometry
+- selected theme, dock, scale, motion mode, mascot, and visibility
+- whether an update feed is configured
+
+User names, home paths, notification bodies, media metadata, tokens, and update
+feed URLs are excluded. Reports can be copied or saved as plain text.
+
+## Restart
+
+Restart launches the current executable again and terminates the existing
+process. It is exposed from the About window on both platforms.
+
+## Verification
+
+```bash
+./scripts/macos-about-capture.sh
+```
+
+Smoke coverage builds the About window, validates that diagnostics contain no
+home-directory path, writes a temporary diagnostics report, and checks semantic
+version comparison through the C ABI and Rust tests.

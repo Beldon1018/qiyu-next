@@ -39,4 +39,4 @@ compare them with:
 ```
 
 `localization/zh-cn` contains the Chinese island plus structural onboarding,
-settings, and theme-editor captures.
+settings, theme-editor, and About captures.

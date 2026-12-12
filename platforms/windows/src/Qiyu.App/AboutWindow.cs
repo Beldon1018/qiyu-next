@@ -1,0 +1,165 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Qiyu.Next;
+
+internal sealed class AboutWindow : Window
+{
+    private readonly Func<string> _diagnostics;
+    private readonly Action _onRestart;
+    private readonly TextBlock _status = new();
+    private readonly Button _releaseButton = new() { Content = L10n.T("Open Release"), Visibility = Visibility.Collapsed };
+    private readonly Button _checkButton = new() { Content = L10n.T("Check for Updates") };
+    private Uri? _releaseUrl;
+
+    public AboutWindow(Func<string> diagnostics, Action onRestart)
+    {
+        _diagnostics = diagnostics;
+        _onRestart = onRestart;
+        Title = L10n.T("About Qiyu Next");
+        Width = 620;
+        Height = 500;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
+        Topmost = true;
+        FontFamily = QiyuFonts.Family;
+        BuildInterface();
+    }
+
+    public async Task CheckForUpdatesAsync()
+    {
+        _checkButton.IsEnabled = false;
+        _status.Text = L10n.T("Checking…");
+        _status.Foreground = Brushes.Gray;
+        var result = await QiyuUpdateService.CheckAsync(QiyuAppInfo.Version);
+        _checkButton.IsEnabled = true;
+        switch (result)
+        {
+            case QiyuUpdateResult.NotConfigured:
+                _status.Text = L10n.T("Update channel not configured");
+                break;
+            case QiyuUpdateResult.Current:
+                _status.Text = L10n.T("Up to date");
+                break;
+            case QiyuUpdateResult.Available available:
+                _status.Text = $"{L10n.T("Update available")}: {available.Manifest.Version}";
+                _releaseUrl = Uri.TryCreate(available.Manifest.Url, UriKind.Absolute, out var uri)
+                    ? uri
+                    : null;
+                _releaseButton.Visibility = _releaseUrl is null
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+                break;
+            case QiyuUpdateResult.Failed:
+                _status.Text = L10n.T("Unable to check updates");
+                break;
+        }
+    }
+
+    private void BuildInterface()
+    {
+        var root = new StackPanel { Margin = new Thickness(34) };
+        AddBlock(root, new TextBlock
+        {
+            Text = "Qiyu Next",
+            FontSize = 28,
+            FontWeight = FontWeights.SemiBold
+        });
+        AddBlock(root, new TextBlock
+        {
+            Text = $"{L10n.T("Version")} {QiyuAppInfo.Version} ({QiyuAppInfo.Build})",
+            Foreground = Brushes.Gray
+        });
+        AddBlock(root, new TextBlock
+        {
+            Text = L10n.T("A native desktop island for music, focus, tasks, and quick system controls."),
+            TextWrapping = TextWrapping.Wrap,
+            Width = 540
+        });
+        AddBlock(root, new TextBlock
+        {
+            Text = $"{L10n.T("License")}: MIT OR Apache-2.0",
+            Foreground = Brushes.Gray
+        });
+        if (QiyuAppInfo.RepositoryUrl is { } repository)
+        {
+            var link = new Button
+            {
+                Content = $"{L10n.T("Repository")}: {repository.Host}",
+                Padding = new Thickness(0),
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Foreground = Brushes.DodgerBlue
+            };
+            link.Click += (_, _) => OpenUrl(repository);
+            AddBlock(root, link);
+        }
+
+        _checkButton.Click += async (_, _) => await CheckForUpdatesAsync();
+        _releaseButton.Click += (_, _) => OpenUrl(_releaseUrl);
+        var updateRow = new StackPanel { Orientation = Orientation.Horizontal };
+        _releaseButton.Margin = new Thickness(10, 0, 0, 0);
+        updateRow.Children.Add(_checkButton);
+        updateRow.Children.Add(_releaseButton);
+        AddBlock(root, updateRow);
+        _status.Foreground = Brushes.Gray;
+        AddBlock(root, _status);
+
+        var copy = new Button { Content = L10n.T("Copy Diagnostics"), Width = 140 };
+        copy.Click += (_, _) =>
+        {
+            Clipboard.SetText(_diagnostics());
+            _status.Text = L10n.T("Diagnostics copied");
+        };
+        var save = new Button { Content = L10n.T("Save Diagnostics…"), Width = 140 };
+        save.Margin = new Thickness(10, 0, 0, 0);
+        save.Click += (_, _) => SaveDiagnostics();
+        var restart = new Button { Content = L10n.T("Restart"), Width = 96 };
+        restart.Click += (_, _) => _onRestart();
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        buttons.Children.Add(copy);
+        buttons.Children.Add(save);
+        restart.Margin = new Thickness(10, 0, 0, 0);
+        buttons.Children.Add(restart);
+        AddBlock(root, buttons);
+        Content = root;
+    }
+
+    private void SaveDiagnostics()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = "qiyu-diagnostics.txt",
+            Filter = "Text files (*.txt)|*.txt"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            System.IO.File.WriteAllText(dialog.FileName, _diagnostics());
+            _status.Text = L10n.T("Diagnostics saved");
+        }
+        catch
+        {
+            _status.Text = L10n.T("Unable to save Diagnostics");
+        }
+    }
+
+    private static void AddBlock(Panel panel, UIElement child)
+    {
+        child.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 13));
+        panel.Children.Add(child);
+    }
+
+    private static void OpenUrl(Uri? uri)
+    {
+        if (uri is null) return;
+        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+    }
+}

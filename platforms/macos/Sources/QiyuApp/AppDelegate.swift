@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var themeEditor: ThemeEditorWindow?
     private var settingsWindow: SettingsWindow?
     private var onboardingWindow: OnboardingWindow?
+    private var aboutWindow: AboutWindow?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
     private var fullscreenActive = false
@@ -32,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onToggleVisibility: { [weak self] in self?.toggleIslandVisibility() },
                 onSettings: { [weak self] in self?.openSettings() },
                 onThemeEditor: { [weak self] in self?.openThemeEditor() },
+                onCheckUpdates: { [weak self] in self?.openAbout(checkForUpdates: true) },
+                onAbout: { [weak self] in self?.openAbout() },
                 onQuit: { NSApplication.shared.terminate(nil) }
             )
             statusBar?.updateVisibility(userVisibleIsland)
@@ -64,14 +67,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } ?? false
                 let statusOK = StatusBarController.smokeTest()
                 let onboardingOK = OnboardingWindow.smokeTest()
+                let aboutOK = self?.panel == nil
+                    ? false
+                    : AboutWindow.smokeTest(
+                        diagnostics: { self?.diagnosticsReport() ?? "" }
+                    )
                 let storeOK = QiyuSettingsStore.smokeTest()
                 let ok = panelOK && editorOK && settingsOK && statusOK &&
-                    onboardingOK && storeOK
+                    onboardingOK && aboutOK && storeOK
                 if !ok {
                     print(
                         "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
                         "settings=\(settingsOK) status=\(statusOK) " +
-                        "onboarding=\(onboardingOK) store=\(storeOK)"
+                        "onboarding=\(onboardingOK) about=\(aboutOK) store=\(storeOK)"
                     )
                 }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
@@ -144,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
+        aboutWindow = nil
     }
 
     private func openThemeEditor() {
@@ -190,7 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onLanguage: { _ in },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
-            onEditTheme: { [weak self] in self?.openThemeEditor() }
+            onEditTheme: { [weak self] in self?.openThemeEditor() },
+            onAbout: { [weak self] in self?.openAbout() }
         )
         settings.onClosed = { [weak self] in self?.settingsWindow = nil }
         settingsWindow = settings
@@ -211,6 +221,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboarding.onClosed = { [weak self] in self?.onboardingWindow = nil }
         onboardingWindow = onboarding
         onboarding.present()
+    }
+
+    private func openAbout(checkForUpdates: Bool = false) {
+        if let aboutWindow {
+            aboutWindow.present()
+            if checkForUpdates { aboutWindow.checkForUpdates() }
+            return
+        }
+        let about = AboutWindow(
+            diagnostics: { [weak self] in self?.diagnosticsReport() ?? "" },
+            onRestart: { [weak self] in self?.restartApplication() }
+        )
+        about.onClosed = { [weak self] in self?.aboutWindow = nil }
+        aboutWindow = about
+        about.present()
+        if checkForUpdates { about.checkForUpdates() }
+    }
+
+    private func diagnosticsReport() -> String {
+        guard let panel else { return "Qiyu Next Diagnostics\nApp unavailable" }
+        return QiyuDiagnosticsService.report(QiyuDiagnosticSnapshot(
+            theme: panel.theme.name,
+            dock: panel.dock.title,
+            scale: QiyuScale.current,
+            motion: QiyuSettingsStore.reduceMotionMode,
+            mascot: QiyuSettingsStore.mascot,
+            language: QiyuSettingsStore.language,
+            visible: userVisibleIsland
+        ))
+    }
+
+    private func restartApplication() {
+        guard let executable = Bundle.main.executableURL else { return }
+        let process = Process()
+        process.executableURL = executable
+        do {
+            try process.run()
+            NSApplication.shared.terminate(nil)
+        } catch {
+            NSLog("Unable to restart Qiyu Next: %@", error.localizedDescription)
+        }
     }
 
     private func toggleIslandVisibility() {

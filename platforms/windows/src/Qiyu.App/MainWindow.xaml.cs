@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private ThemeEditorWindow? _themeEditor;
     private SettingsWindow? _settingsWindow;
     private OnboardingWindow? _onboardingWindow;
+    private AboutWindow? _aboutWindow;
     private TrayController? _tray;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
@@ -60,6 +61,8 @@ public partial class MainWindow : Window
             () => SetIslandVisible(!_userVisible),
             OpenSettings,
             OpenThemeEditor,
+            () => OpenAbout(true),
+            () => OpenAbout(),
             () => Application.Current.Shutdown());
         _tray.UpdateVisibility(_userVisible);
         if (!QiyuSettingsStore.OnboardingCompleted)
@@ -358,10 +361,52 @@ public partial class MainWindow : Window
             preference => Island.ApplyMascotPreference(preference),
             _ => { },
             SetIslandVisible,
-            OpenThemeEditor);
+            OpenThemeEditor,
+            () => OpenAbout());
         settings.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow = settings;
         settings.Show();
+    }
+
+    private void OpenAbout(bool checkForUpdates = false)
+    {
+        if (_aboutWindow is not null)
+        {
+            _aboutWindow.Activate();
+            if (checkForUpdates) _ = _aboutWindow.CheckForUpdatesAsync();
+            return;
+        }
+        var about = new AboutWindow(DiagnosticsReport, RestartApplication);
+        about.Closed += (_, _) => _aboutWindow = null;
+        _aboutWindow = about;
+        about.Show();
+        if (checkForUpdates) _ = about.CheckForUpdatesAsync();
+    }
+
+    private string DiagnosticsReport()
+    {
+        return QiyuDiagnosticsService.Report(new QiyuDiagnosticSnapshot(
+            _activeTheme.Name,
+            _dock switch
+            {
+                1 => "bottom",
+                2 => "left",
+                3 => "right",
+                _ => "top"
+            },
+            QiyuSettingsStore.Scale,
+            QiyuSettingsStore.ReduceMotionMode,
+            QiyuSettingsStore.Mascot,
+            QiyuSettingsStore.Language,
+            _userVisible));
+    }
+
+    private void RestartApplication()
+    {
+        var executable = Environment.ProcessPath;
+        if (executable is null) return;
+        System.Diagnostics.Process.Start(executable);
+        Application.Current.Shutdown();
     }
 
     private void SetIslandVisible(bool visible)
@@ -429,6 +474,8 @@ public partial class MainWindow : Window
         _settingsWindow = null;
         _onboardingWindow?.Close();
         _onboardingWindow = null;
+        _aboutWindow?.Close();
+        _aboutWindow = null;
         _tray?.Dispose();
         _tray = null;
     }

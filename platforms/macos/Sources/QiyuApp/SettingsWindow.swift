@@ -20,6 +20,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onLanguage: (QiyuLanguageMode) -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
+    private let onAbout: () -> Void
     private var themes: [QiyuActiveTheme]
     private let scales: [CGFloat] = [0.8, 1.0, 1.2, 1.4]
     var onClosed: (() -> Void)?
@@ -39,7 +40,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onMascot: @escaping (QiyuMascotPreference) -> Void,
         onLanguage: @escaping (QiyuLanguageMode) -> Void,
         onVisibility: @escaping (Bool) -> Void,
-        onEditTheme: @escaping () -> Void
+        onEditTheme: @escaping () -> Void,
+        onAbout: @escaping () -> Void
     ) {
         self.onTheme = onTheme
         self.onDock = onDock
@@ -49,6 +51,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onLanguage = onLanguage
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
+        self.onAbout = onAbout
         themes = QiyuThemeStore.builtInThemes
         if let custom = QiyuThemeStore.customTheme() {
             themes.append(custom)
@@ -109,7 +112,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onMascot: { _ in },
             onLanguage: { _ in },
             onVisibility: { _ in },
-            onEditTheme: {}
+            onEditTheme: {},
+            onAbout: {}
         )
         guard let content = window.window?.contentView else { return false }
         if let directory = ProcessInfo.processInfo.environment["QIYU_SETTINGS_DIR"] {
@@ -230,10 +234,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         note.widthAnchor.constraint(equalToConstant: 490).isActive = true
         stack.addArrangedSubview(note)
 
+        let about = NSButton(
+            title: L10n.text("About & Diagnostics…"),
+            target: self,
+            action: #selector(openAbout)
+        )
         let close = NSButton(title: L10n.text("Close"), target: self, action: #selector(closeSettings))
         close.bezelStyle = .rounded
         close.keyEquivalent = "\r"
-        let closeRow = NSStackView(views: [NSView(), close])
+        let closeRow = NSStackView(views: [about, NSView(), close])
         closeRow.orientation = .horizontal
         closeRow.translatesAutoresizingMaskIntoConstraints = false
         closeRow.widthAnchor.constraint(equalToConstant: 500).isActive = true
@@ -308,5 +317,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func closeSettings() {
         close()
+    }
+
+    @objc private func openAbout() {
+        onAbout()
     }
 }

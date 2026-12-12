@@ -46,3 +46,9 @@ First-run and Chinese-localization captures:
 ./scripts/macos-localization-capture.sh
 ./scripts/macos-localization-regression.sh
 ```
+
+About, update, diagnostics, and restart UI capture:
+
+```bash
+./scripts/macos-about-capture.sh
+```

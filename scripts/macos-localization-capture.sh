@@ -13,5 +13,6 @@ QIYU_SKIP_BUILD=1 QIYU_LOCALE=zh-cn QIYU_THEME=graphite QIYU_DOCK=top \
 QIYU_LOCALE=zh-cn scripts/macos-onboarding-capture.sh "$OUT/onboarding" >/dev/null
 QIYU_LOCALE=zh-cn scripts/macos-settings-capture.sh "$OUT/settings" >/dev/null
 QIYU_LOCALE=zh-cn scripts/macos-theme-editor-capture.sh "$OUT/theme-editor" >/dev/null
+QIYU_LOCALE=zh-cn scripts/macos-about-capture.sh "$OUT/about" >/dev/null
 
 echo "QIYU_LOCALIZATION_CAPTURE_OK $OUT"

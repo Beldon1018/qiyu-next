@@ -319,7 +319,10 @@ final class IslandPanel: NSPanel {
                 return fail("expansion did not reach an interruptible midpoint")
             }
             islandView.setExpanded(false)
-            pumpRunLoop(for: 0.05)
+            let reverseDeadline = Date().addingTimeInterval(0.12)
+            while islandView.currentProgress == interruptedAt, Date() < reverseDeadline {
+                pumpRunLoop(for: 0.01)
+            }
             guard islandView.currentProgress > 0.001,
                   islandView.currentProgress < interruptedAt else {
                 return fail(
