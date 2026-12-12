@@ -1,5 +1,11 @@
 import AppKit
 
+if ProcessInfo.processInfo.environment["QIYU_NETWORK_SMOKE"] == "1" {
+    let success = QiyuNetworkPolicy.smokeTest()
+    print(success ? "QIYU_NETWORK_SMOKE_OK" : "QIYU_NETWORK_SMOKE_FAIL")
+    exit(success ? 0 : 1)
+}
+
 if ProcessInfo.processInfo.environment["QIYU_STORAGE_SMOKE"] == "1" {
     let success = (try? StorageSmoke.run()) == true
     print(success ? "QIYU_STORAGE_SMOKE_OK" : "QIYU_STORAGE_SMOKE_FAIL")

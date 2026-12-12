@@ -195,14 +195,22 @@ final class DailyBriefingManager {
             URLQueryItem(name: "language", value: QiyuLocale.current == .zhCn ? "zh" : "en"),
             URLQueryItem(name: "format", value: "json"),
         ]
-        guard let geocodeURL = geocode.url else { return }
-        weatherRequest = URLSession.shared.dataTask(with: geocodeURL) { [weak self] data, _, error in
+        guard let geocodeURL = geocode.url,
+              let request = QiyuNetworkPolicy.request(
+                url: geocodeURL,
+                purpose: .weather,
+                timeout: 12
+              ) else { return }
+        weatherRequest = QiyuNetworkPolicy.session.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return }
             if let error {
                 Self.appendDebug("GEOCODE_ERROR \(error.localizedDescription)\n")
                 return
             }
             guard let data,
+                  let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  QiyuNetworkPolicy.allows(http.url ?? geocodeURL, purpose: .weather),
                   let response = try? JSONDecoder().decode(GeocodeResponse.self, from: data),
                   let result = response.results?.first else {
                 Self.appendDebug("GEOCODE_DECODE_FAILED\n")
@@ -218,14 +226,22 @@ final class DailyBriefingManager {
                 URLQueryItem(name: "timezone", value: "auto"),
                 URLQueryItem(name: "forecast_days", value: "2"),
             ]
-            guard let forecastURL = forecast?.url else { return }
-            URLSession.shared.dataTask(with: forecastURL) { [weak self] data, _, error in
+            guard let forecastURL = forecast?.url,
+                  let request = QiyuNetworkPolicy.request(
+                    url: forecastURL,
+                    purpose: .weather,
+                    timeout: 12
+                  ) else { return }
+            QiyuNetworkPolicy.session.dataTask(with: request) { [weak self] data, response, error in
                 guard let self else { return }
                 if let error {
                     Self.appendDebug("FORECAST_ERROR \(error.localizedDescription)\n")
                     return
                 }
                 guard let data,
+                      let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode),
+                      QiyuNetworkPolicy.allows(http.url ?? forecastURL, purpose: .weather),
                       let decoded = try? JSONDecoder().decode(ForecastResponse.self, from: data),
                       let high = decoded.daily.temperature2mMax.first,
                       let low = decoded.daily.temperature2mMin.first else {

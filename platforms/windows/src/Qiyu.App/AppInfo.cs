@@ -17,7 +17,10 @@ internal static class QiyuAppInfo
         get
         {
             var raw = Environment.GetEnvironmentVariable("QIYU_REPOSITORY_URL");
-            return Uri.TryCreate(raw, UriKind.Absolute, out var uri) ? uri : null;
+            return Uri.TryCreate(raw, UriKind.Absolute, out var uri) &&
+                   QiyuNetworkPolicy.IsAllowed(uri, QiyuNetworkPurpose.Update)
+                ? uri
+                : null;
         }
     }
 

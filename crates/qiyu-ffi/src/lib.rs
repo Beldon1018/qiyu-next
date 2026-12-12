@@ -8,7 +8,7 @@ use std::os::raw::c_char;
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
     panel_placement_scaled, permission_action, retarget_duration, scene, scene_for_dock, Dock,
-    Easing, IslandMode, IslandModule, Locale, MascotExpression, ModulePreferences,
+    Easing, IslandMode, IslandModule, Locale, MascotExpression, ModulePreferences, NetworkPurpose,
     PermissionStatus, Rect, ThemeValidation,
 };
 
@@ -937,6 +937,36 @@ pub unsafe extern "C" fn qiyu_string_free(ptr: *mut c_char) {
     }
 }
 
+/// Returns 1 only when a URL passes the shared HTTPS host allowlist.
+///
+/// `extra_hosts` is a comma-separated exact-host list used by the update
+/// channel. Redirects must still be blocked by the native HTTP client.
+///
+/// # Safety
+/// All pointers must be null or valid NUL-terminated UTF-8 strings.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_network_url_allowed(
+    url: *const c_char,
+    purpose: u32,
+    extra_hosts: *const c_char,
+) -> u32 {
+    if url.is_null() {
+        return 0;
+    }
+    let Ok(url) = std::ffi::CStr::from_ptr(url).to_str() else {
+        return 0;
+    };
+    let extra_hosts = if extra_hosts.is_null() {
+        ""
+    } else {
+        let Ok(value) = std::ffi::CStr::from_ptr(extra_hosts).to_str() else {
+            return 0;
+        };
+        value
+    };
+    qiyu_core::network_url_allowed(url, NetworkPurpose::from_code(purpose), extra_hosts) as u32
+}
+
 /// Returns the shared permission action. Startup callers must pass
 /// `user_initiated = 0`; native shells persist `request_attempted`.
 #[no_mangle]
@@ -1387,6 +1417,29 @@ mod tests {
         assert_eq!(
             qiyu_permission_action(3, 0, 1, 1),
             qiyu_core::PermissionAction::None as u32
+        );
+    }
+    #[test]
+    fn network_policy_round_trips_through_abi() {
+        let allowed = c"https://api.open-meteo.com/v1/forecast";
+        let blocked = c"http://api.open-meteo.com/v1/forecast";
+        let extra = c"updates.example.com";
+        assert_eq!(
+            unsafe { qiyu_network_url_allowed(allowed.as_ptr(), 0, std::ptr::null()) },
+            1
+        );
+        assert_eq!(
+            unsafe { qiyu_network_url_allowed(blocked.as_ptr(), 0, std::ptr::null()) },
+            0
+        );
+        let custom = c"https://updates.example.com/qiyu.json";
+        assert_eq!(
+            unsafe { qiyu_network_url_allowed(custom.as_ptr(), 2, extra.as_ptr()) },
+            1
+        );
+        assert_eq!(
+            unsafe { qiyu_network_url_allowed(std::ptr::null(), 0, std::ptr::null()) },
+            0
         );
     }
 }

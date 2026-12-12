@@ -39,6 +39,7 @@ together. Click the clock again to return to the previous module.
 - Scene-level shadow/rim semantics for both native renderers
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
 - Shared now-playing media contract with artwork, title, artist, timeline, playback state, and transport controls
+- Shared HTTPS host allowlist, redirect blocking, TLS 1.2+ HTTP clients and certificate/hostname-verified IMAP TLS
 - macOS MediaRemote/Accessibility media adapters and Windows SMTC media adapter
 - LRCLIB lyrics with shared LRC parsing, disk cache, retry, and synchronized current-line rendering
 - CoreAudio/SMTC-adjacent system volume and mute controls from the music card
@@ -160,6 +161,7 @@ The macOS static shell smoke is:
 ```bash
 ./scripts/macos-smoke.sh
 ./scripts/macos-permission-smoke.sh
+./scripts/macos-network-smoke.sh
 ./scripts/macos-reduced-motion-smoke.sh
 ./scripts/macos-frame-baseline.sh
 ./scripts/macos-theme-editor-capture.sh
@@ -218,6 +220,7 @@ Shell controls and persisted settings are documented in
 [`docs/SETTINGS.md`](docs/SETTINGS.md).
 See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
 [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md),
+[`docs/NETWORK.md`](docs/NETWORK.md),
 [`docs/MIGRATION.md`](docs/MIGRATION.md),
 [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md), and
 [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.

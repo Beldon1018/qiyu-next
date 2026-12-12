@@ -15,14 +15,18 @@ internal abstract record QiyuUpdateResult
 
 internal static class QiyuUpdateService
 {
-    private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly HttpClient Client = QiyuNetworkPolicy.CreateHttpClient(
+        TimeSpan.FromSeconds(8));
 
     public static Uri? FeedUrl
     {
         get
         {
             var raw = Environment.GetEnvironmentVariable("QIYU_UPDATE_FEED");
-            return Uri.TryCreate(raw, UriKind.Absolute, out var uri) ? uri : null;
+            return Uri.TryCreate(raw, UriKind.Absolute, out var uri) &&
+                   QiyuNetworkPolicy.IsAllowed(uri, QiyuNetworkPurpose.Update)
+                ? uri
+                : null;
         }
     }
 
@@ -35,7 +39,12 @@ internal static class QiyuUpdateService
             var manifest = JsonSerializer.Deserialize<QiyuUpdateManifest>(
                 json,
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (manifest is null) return new QiyuUpdateResult.Failed("invalid update feed");
+            if (manifest is null ||
+                !Uri.TryCreate(manifest.Url, UriKind.Absolute, out var release) ||
+                !QiyuNetworkPolicy.IsAllowed(release, QiyuNetworkPurpose.Update))
+            {
+                return new QiyuUpdateResult.Failed("invalid update feed");
+            }
             var ordering = QiyuAppInfo.CompareVersions(manifest.Version, currentVersion);
             return ordering switch
             {

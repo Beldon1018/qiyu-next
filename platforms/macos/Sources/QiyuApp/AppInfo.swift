@@ -12,7 +12,8 @@ enum QiyuAppInfo {
 
     static var repositoryURL: URL? {
         guard let raw = ProcessInfo.processInfo.environment["QIYU_REPOSITORY_URL"],
-              let url = URL(string: raw) else {
+              let url = URL(string: raw),
+              QiyuNetworkPolicy.allows(url, purpose: .update) else {
             return nil
         }
         return url

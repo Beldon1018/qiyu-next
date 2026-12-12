@@ -59,6 +59,9 @@ fn fetch_mail_inner(config: &MailFetchConfig) -> Result<MailFetchResult, String>
     tcp.set_write_timeout(Some(Duration::from_secs(15)))
         .map_err(|error| format!("Unable to set IMAP write timeout: {error}"))?;
     let tls = native_tls::TlsConnector::builder()
+        .min_protocol_version(Some(native_tls::Protocol::Tlsv12))
+        .danger_accept_invalid_certs(false)
+        .danger_accept_invalid_hostnames(false)
         .build()
         .map_err(|error| format!("Unable to initialise TLS: {error}"))?;
     let stream = tls
@@ -153,8 +156,8 @@ fn validate(config: &MailFetchConfig) -> Result<(), String> {
     if host.is_empty() {
         return Err("IMAP host is required".into());
     }
-    if host.contains("://") || host.contains('/') || host.contains(' ') {
-        return Err("IMAP host must be a hostname without a URL scheme".into());
+    if !valid_imap_hostname(host) {
+        return Err("IMAP host must be a DNS hostname without a URL scheme or port".into());
     }
     if config.port == 0 {
         return Err("IMAP port is invalid".into());
@@ -169,6 +172,27 @@ fn validate(config: &MailFetchConfig) -> Result<(), String> {
         return Err("IMAP mailbox is required".into());
     }
     Ok(())
+}
+
+fn valid_imap_hostname(host: &str) -> bool {
+    if host.is_empty()
+        || host.len() > 253
+        || host.parse::<std::net::IpAddr>().is_ok()
+        || !host.contains('.')
+        || host.starts_with('.')
+        || host.ends_with('.')
+    {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    })
 }
 
 fn connect_tcp(host: &str, port: u16) -> Result<TcpStream, String> {
@@ -253,8 +277,18 @@ mod tests {
         assert!(validate(&config).is_err());
         config.host = "imap.example.com".into();
         assert!(validate(&config).is_ok());
-        config.host = "https://imap.example.com".into();
-        assert!(validate(&config).is_err());
+        for invalid in [
+            "https://imap.example.com",
+            "imap.example.com:993",
+            "user@imap.example.com",
+            "127.0.0.1",
+            "localhost",
+            "-imap.example.com",
+            "imap..example.com",
+        ] {
+            config.host = invalid.into();
+            assert!(validate(&config).is_err(), "{invalid}");
+        }
     }
 
     #[test]

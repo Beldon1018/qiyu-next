@@ -18,7 +18,8 @@ The network client lives in the separate Rust crate `qiyu-mail`, keeping
 `qiyu-core` filesystem/network-free.
 
 - Direct TLS IMAP, default port `993`
-- Certificate and hostname verification through platform-native TLS
+- Certificate and hostname verification through platform-native TLS, TLS 1.2+
+- DNS hostname validation with URL schemes, ports, user-info and IP literals rejected
 - 10-second TCP connect timeout and 15-second read/write timeout
 - Latest five messages from the configured mailbox
 - Header fetch plus the first 16 KiB of message text

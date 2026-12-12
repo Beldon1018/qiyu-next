@@ -152,18 +152,22 @@ final class LyricsService {
         expectsArray: Bool = false,
         completion: @escaping (Any?) -> Void
     ) {
-        guard let url else {
+        guard let url,
+              var request = QiyuNetworkPolicy.request(
+                url: url,
+                purpose: .lyrics,
+                timeout: 12
+              ) else {
             completion(nil)
             return
         }
-        var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("QiyuNext/0.1 (LRCLIB lyrics adapter)", forHTTPHeaderField: "User-Agent")
-        request.timeoutInterval = 12
-        activeTask = URLSession.shared.dataTask(with: request) { data, response, error in
+        activeTask = QiyuNetworkPolicy.session.dataTask(with: request) { data, response, error in
             guard error == nil,
                   let response = response as? HTTPURLResponse,
                   (200...299).contains(response.statusCode),
+                  QiyuNetworkPolicy.allows(response.url ?? url, purpose: .lyrics),
                   let data else {
                 DispatchQueue.main.async { completion(nil) }
                 return

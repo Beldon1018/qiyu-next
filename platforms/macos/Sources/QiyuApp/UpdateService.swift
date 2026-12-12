@@ -19,11 +19,19 @@ enum QiyuUpdateService {
               !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
         }
-        return URL(string: raw)
+        guard let url = URL(string: raw),
+              QiyuNetworkPolicy.allows(url, purpose: .update) else {
+            return nil
+        }
+        return url
     }
 
     static func parse(_ data: Data) -> QiyuUpdateManifest? {
-        try? JSONDecoder().decode(QiyuUpdateManifest.self, from: data)
+        guard let manifest = try? JSONDecoder().decode(QiyuUpdateManifest.self, from: data),
+              QiyuNetworkPolicy.allows(manifest.url, purpose: .update) else {
+            return nil
+        }
+        return manifest
     }
 
     static func check(currentVersion: String, completion: @escaping (QiyuUpdateResult) -> Void) {
@@ -31,15 +39,23 @@ enum QiyuUpdateService {
             DispatchQueue.main.async { completion(.notConfigured) }
             return
         }
-        var request = URLRequest(url: feedURL)
-        request.timeoutInterval = 8
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        guard var request = QiyuNetworkPolicy.request(
+            url: feedURL,
+            purpose: .update,
+            timeout: 8
+        ) else {
+            DispatchQueue.main.async { completion(.failed("update URL not allowed")) }
+            return
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        QiyuNetworkPolicy.session.dataTask(with: request) { data, response, error in
             if let error {
                 DispatchQueue.main.async { completion(.failed(error.localizedDescription)) }
                 return
             }
             guard let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode),
+                  QiyuNetworkPolicy.allows(http.url ?? feedURL, purpose: .update),
                   let data,
                   let manifest = parse(data) else {
                 DispatchQueue.main.async { completion(.failed("invalid update feed")) }

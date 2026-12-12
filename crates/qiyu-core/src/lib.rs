@@ -12,6 +12,7 @@ pub mod mascot;
 pub mod media;
 pub mod module_preferences;
 pub mod motion;
+pub mod network;
 pub mod notification;
 pub mod oled;
 pub mod permission;
@@ -44,6 +45,7 @@ pub use media::{
 };
 pub use module_preferences::{module_key, ModulePreference, ModulePreferences};
 pub use motion::{retarget_duration, sample as sample_easing, value as motion_value, Easing};
+pub use network::{network_url_allowed, NetworkPurpose};
 pub use notification::{
     normalize_notifications, notification_card_rect, notification_scene_for_dock,
     notification_scene_for_dock_json, NotificationItem, NotificationPreviewMode,

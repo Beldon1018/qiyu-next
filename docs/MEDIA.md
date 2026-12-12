@@ -49,9 +49,12 @@ card after a short grace period.
 
 ### Artwork
 
-For Soda, the AX image value is a signed, relative ByteDance URI and cannot be
-downloaded directly. If Screen Recording is already authorized, Qiyu captures
-only the Soda window (`screencapture -o -l<window-id>`), crops the visible AX
+For Soda, the AX image value is a signed ByteDance URI. Qiyu downloads it only
+from the explicit media-artwork host allowlist, with HTTPS, image MIME checks,
+a 10 MiB limit and redirects disabled. See [`NETWORK.md`](NETWORK.md). If the URI
+cannot be validated or downloaded directly, Qiyu falls back to the window
+capture path when Screen Recording is already authorized. It captures only the
+Soda window (`screencapture -o -l<window-id>`), crops the visible AX
 image rectangle, and stores the result in memory. It never uses a full-screen
 crop, which could show an unrelated foreground window. Without Screen
 Recording, the card falls back to the shared `♪` placeholder. The app only

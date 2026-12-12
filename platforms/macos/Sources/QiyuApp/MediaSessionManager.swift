@@ -425,9 +425,22 @@ final class MediaSessionManager {
     }
 
     private func downloadArtwork(_ result: QiyuAxMediaResult, key: String?) {
-        if let url = result.artworkURL {
-            URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-                guard let self, let data, let image = NSImage(data: data) else { return }
+        if let url = result.artworkURL,
+           let request = QiyuNetworkPolicy.request(
+               url: url,
+               purpose: .mediaArtwork,
+               timeout: 10
+           ) {
+            QiyuNetworkPolicy.session.dataTask(with: request) { [weak self] data, response, _ in
+                guard let self,
+                      let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode),
+                      QiyuNetworkPolicy.allows(http.url ?? url, purpose: .mediaArtwork),
+                      let mime = http.mimeType,
+                      mime.hasPrefix("image/"),
+                      let data,
+                      data.count <= 10 * 1024 * 1024,
+                      let image = NSImage(data: data) else { return }
                 DispatchQueue.main.async {
                     guard self.adapter == .sodaAccessibility,
                           self.axArtworkKey == key else { return }

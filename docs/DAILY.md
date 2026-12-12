@@ -50,8 +50,9 @@ loop is documented in [`PERMISSIONS.md`](PERMISSIONS.md).
 
 ## Privacy
 
-Weather requests contain only the configured city/coordinates needed by
-Open-Meteo. Calendar data remains local. Neither service writes event titles or
+Weather requests contain only the configured city/coordinates needed by the two
+allowlisted Open-Meteo HTTPS hosts. Redirects are blocked and TLS 1.2+ is
+required; see [`NETWORK.md`](NETWORK.md). Calendar data remains local. Neither service writes event titles or
 weather payloads to diagnostics. The optional `QIYU_DAILY_DEBUG=1` switch logs
 only weather/hour/event counts.
 

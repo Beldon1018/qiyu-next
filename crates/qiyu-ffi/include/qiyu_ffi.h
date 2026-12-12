@@ -22,9 +22,14 @@ extern "C" {
 #define QIYU_PERMISSION_ACTION_NONE          0u
 #define QIYU_PERMISSION_ACTION_REQUEST       1u
 #define QIYU_PERMISSION_ACTION_OPEN_SETTINGS 2u
+#define QIYU_NETWORK_WEATHER       0u
+#define QIYU_NETWORK_LYRICS        1u
+#define QIYU_NETWORK_UPDATE        2u
+#define QIYU_NETWORK_MEDIA_ARTWORK 3u
 
 uint32_t qiyu_abi_version(void);
 uint32_t qiyu_permission_action(uint32_t status, uint32_t request_attempted, uint32_t can_request, uint32_t user_initiated);
+uint32_t qiyu_network_url_allowed(const char *url, uint32_t purpose, const char *extra_hosts);
 char *qiyu_storage_json(const char *root, const char *request_json);
 float qiyu_music_bar_height(uint32_t index, double seconds);
 char *qiyu_glance_json(uint32_t dock, uint32_t locale, const char *snapshot_json);

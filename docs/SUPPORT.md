@@ -17,12 +17,15 @@ tray `Check for Updates` entry. It shows:
 Update checking is semantic and uses the shared Rust version comparator through
 `qiyu_version_compare`.
 
-Set `QIYU_UPDATE_FEED` to a JSON endpoint:
+Set `QIYU_UPDATE_FEED` to an HTTPS JSON endpoint on one of the default GitHub
+hosts or on an exact host listed in `QIYU_UPDATE_ALLOWED_HOSTS`. Redirects are
+blocked and the release URL in the manifest is checked by the same policy. See
+[`NETWORK.md`](NETWORK.md).
 
 ```json
 {
   "version": "0.2.0",
-  "url": "https://example.com/releases/qiyu-next-0.2.0",
+  "url": "https://github.com/example/qiyu/releases/tag/v0.2.0",
   "notes": "Release notes"
 }
 ```

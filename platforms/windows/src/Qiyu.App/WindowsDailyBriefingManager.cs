@@ -45,7 +45,7 @@ internal sealed record QiyuDailySnapshot(
 
 internal sealed class WindowsDailyBriefingManager : IDisposable
 {
-    private readonly HttpClient _http = new();
+    private readonly HttpClient _http = QiyuNetworkPolicy.CreateHttpClient();
     private System.Threading.Timer? _timer;
     private int _refreshing;
     private QiyuWeatherSnapshot? _weather;
@@ -135,9 +135,17 @@ internal sealed class WindowsDailyBriefingManager : IDisposable
     {
         _lastCity = QiyuSettingsStore.WeatherCity;
         var city = Uri.EscapeDataString(_lastCity);
-        var geocodeUrl = $"https://geocoding-api.open-meteo.com/v1/search?name={city}&count=1&language=zh&format=json";
-        using var geocodeResponse = await _http.GetAsync(geocodeUrl);
-        if (!geocodeResponse.IsSuccessStatusCode) return;
+        var geocodeUri = new Uri(
+            $"https://geocoding-api.open-meteo.com/v1/search?name={city}&count=1&language=zh&format=json");
+        if (!QiyuNetworkPolicy.IsAllowed(geocodeUri, QiyuNetworkPurpose.Weather)) return;
+        using var geocodeResponse = await _http.GetAsync(geocodeUri);
+        if (!geocodeResponse.IsSuccessStatusCode ||
+            !QiyuNetworkPolicy.IsAllowed(
+                geocodeResponse.RequestMessage?.RequestUri,
+                QiyuNetworkPurpose.Weather))
+        {
+            return;
+        }
         using var geocodeDocument = JsonDocument.Parse(await geocodeResponse.Content.ReadAsStringAsync());
         var results = geocodeDocument.RootElement.GetProperty("results");
         if (results.GetArrayLength() == 0) return;
@@ -157,8 +165,16 @@ internal sealed class WindowsDailyBriefingManager : IDisposable
             "&hourly=temperature_2m,weather_code" +
             "&daily=temperature_2m_max,temperature_2m_min" +
             "&timezone=auto&forecast_days=2";
-        using var forecastResponse = await _http.GetAsync(forecastUrl);
-        if (!forecastResponse.IsSuccessStatusCode) return;
+        var forecastUri = new Uri(forecastUrl);
+        if (!QiyuNetworkPolicy.IsAllowed(forecastUri, QiyuNetworkPurpose.Weather)) return;
+        using var forecastResponse = await _http.GetAsync(forecastUri);
+        if (!forecastResponse.IsSuccessStatusCode ||
+            !QiyuNetworkPolicy.IsAllowed(
+                forecastResponse.RequestMessage?.RequestUri,
+                QiyuNetworkPurpose.Weather))
+        {
+            return;
+        }
         using var forecast = JsonDocument.Parse(await forecastResponse.Content.ReadAsStringAsync());
         var current = forecast.RootElement.GetProperty("current");
         var currentTime = current.GetProperty("time").GetString() ?? "";

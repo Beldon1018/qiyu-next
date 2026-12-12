@@ -29,7 +29,7 @@ internal sealed class LyricsService : IDisposable
     };
 
     private readonly object _gate = new();
-    private readonly HttpClient _http = new();
+    private readonly HttpClient _http = QiyuNetworkPolicy.CreateHttpClient();
     private readonly TimeSpan _cacheLifetime = TimeSpan.FromDays(30);
     private readonly TimeSpan _retryLifetime = TimeSpan.FromSeconds(60);
     private readonly Dictionary<string, DateTime> _retryAfter = new();
@@ -179,10 +179,14 @@ internal sealed class LyricsService : IDisposable
         {
             query.Add($"duration={session.DurationMs / 1000.0:F3}");
         }
-        using var response = await _http.GetAsync(
-            $"https://lrclib.net/api/get?{string.Join("&", query)}",
-            token);
-        if (!response.IsSuccessStatusCode) return null;
+        var uri = new Uri($"https://lrclib.net/api/get?{string.Join("&", query)}");
+        if (!QiyuNetworkPolicy.IsAllowed(uri, QiyuNetworkPurpose.Lyrics)) return null;
+        using var response = await _http.GetAsync(uri, token);
+        if (!response.IsSuccessStatusCode ||
+            !QiyuNetworkPolicy.IsAllowed(response.RequestMessage?.RequestUri, QiyuNetworkPurpose.Lyrics))
+        {
+            return null;
+        }
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         return await JsonSerializer.DeserializeAsync<ApiResponse>(stream, JsonOptions, token);
     }
@@ -193,10 +197,14 @@ internal sealed class LyricsService : IDisposable
     {
         var query = $"track_name={Uri.EscapeDataString(session.Title)}" +
                     $"&artist_name={Uri.EscapeDataString(session.Artist)}";
-        using var response = await _http.GetAsync(
-            $"https://lrclib.net/api/search?{query}",
-            token);
-        if (!response.IsSuccessStatusCode) return null;
+        var uri = new Uri($"https://lrclib.net/api/search?{query}");
+        if (!QiyuNetworkPolicy.IsAllowed(uri, QiyuNetworkPurpose.Lyrics)) return null;
+        using var response = await _http.GetAsync(uri, token);
+        if (!response.IsSuccessStatusCode ||
+            !QiyuNetworkPolicy.IsAllowed(response.RequestMessage?.RequestUri, QiyuNetworkPurpose.Lyrics))
+        {
+            return null;
+        }
         await using var stream = await response.Content.ReadAsStreamAsync(token);
         var results = await JsonSerializer.DeserializeAsync<List<ApiResponse>>(
             stream,
