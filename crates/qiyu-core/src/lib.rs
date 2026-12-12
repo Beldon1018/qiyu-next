@@ -12,6 +12,7 @@ pub mod motion;
 pub mod notification;
 pub mod oled;
 pub mod placement;
+pub mod productivity;
 pub mod scene;
 pub mod telemetry;
 pub mod theme;
@@ -40,6 +41,10 @@ pub use oled::{offset as oled_offset, OledOffset};
 pub use placement::{
     clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
     Dock, PanelPlacement, SNAP_THRESHOLD,
+};
+pub use productivity::{
+    focus_scene_for_dock, tasks_scene_for_dock, FocusPhase, FocusState, ProductivitySnapshot,
+    TaskItem,
 };
 pub use scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
 pub use telemetry::{

@@ -27,7 +27,11 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuScene? _temporalScene;
     private QiyuDailySnapshot? _dailySnapshot;
     private QiyuScene? _todayScene;
+    private QiyuProductivitySnapshot? _productivitySnapshot;
+    private QiyuScene? _tasksScene;
+    private QiyuScene? _focusScene;
     private QiyuScene? _outgoingModule;
+    private QiyuScene? _outgoingDetail;
     private QiyuModule _module = ModuleSelection.Value;
     private readonly Dictionary<QiyuModule, bool> _primaryState =
         Enum.GetValues<QiyuModule>().ToDictionary(module => module, _ => false);
@@ -51,6 +55,11 @@ public sealed class IslandCanvas : FrameworkElement
     internal event Action? MediaMuteRequested;
     internal event Action? NotificationOpenRequested;
     internal event Action? NotificationDismissRequested;
+    internal event Action? AddTaskRequested;
+    internal event Action<string>? ToggleTaskRequested;
+    internal event Action<string>? DeleteTaskRequested;
+    internal event Action? FocusToggleRequested;
+    internal event Action? FocusResetRequested;
 
     public IslandCanvas()
     {
@@ -142,6 +151,14 @@ public sealed class IslandCanvas : FrameworkElement
         InvalidateVisual();
     }
 
+    internal void ApplyProductivitySnapshot(QiyuProductivitySnapshot? snapshot)
+    {
+        _productivitySnapshot = snapshot;
+        _tasksScene = snapshot is null ? null : SceneBridge.LoadTasks(_dock, snapshot);
+        _focusScene = snapshot is null ? null : SceneBridge.LoadFocus(_dock, snapshot);
+        InvalidateVisual();
+    }
+
     internal void SetOledOffset(QiyuOffset offset)
     {
         if (Math.Abs(offset.X - _oledOffset.X) < 0.0001 &&
@@ -159,6 +176,7 @@ public sealed class IslandCanvas : FrameworkElement
         _dock = dock;
         StopModuleTimer();
         _outgoingModule = null;
+        _outgoingDetail = null;
         _moduleProgress = 1;
         LoadDock(dock);
         InvalidateVisual();
@@ -171,6 +189,7 @@ public sealed class IslandCanvas : FrameworkElement
         _timer = null;
         StopModuleTimer();
         _outgoingModule = null;
+        _outgoingDetail = null;
         _moduleProgress = 1;
         StopMascotTimer();
         _target = 0;
@@ -285,11 +304,13 @@ public sealed class IslandCanvas : FrameworkElement
     {
         if (_module == module) return;
         var outgoing = _expanded;
+        var outgoingDetail = DetailScene(_module);
         _module = module;
         var incoming = SceneForModule(_module);
         if (animated && !_reduceMotion && _progress > 0.9)
         {
             _outgoingModule = outgoing;
+            _outgoingDetail = outgoingDetail;
             _expanded = incoming;
             _moduleProgress = 0;
             StartModuleTimer();
@@ -298,6 +319,7 @@ public sealed class IslandCanvas : FrameworkElement
         {
             StopModuleTimer();
             _outgoingModule = null;
+            _outgoingDetail = null;
             _moduleProgress = 1;
             _expanded = incoming;
         }
@@ -316,6 +338,16 @@ public sealed class IslandCanvas : FrameworkElement
             MediaCommandRequested?.Invoke(QiyuMediaCommand.Toggle);
             return;
         }
+        if (_module == QiyuModule.Focus && _productivitySnapshot is not null)
+        {
+            FocusToggleRequested?.Invoke();
+            return;
+        }
+        if (_module == QiyuModule.Tasks && _productivitySnapshot is not null)
+        {
+            AddTaskRequested?.Invoke();
+            return;
+        }
         var updated = !_primaryState.GetValueOrDefault(_module);
         _primaryState[_module] = updated;
         var outgoing = _expanded;
@@ -332,7 +364,9 @@ public sealed class IslandCanvas : FrameworkElement
     internal bool PrimaryActive(QiyuModule module) =>
         module == QiyuModule.Music && _mediaSession is not null
             ? _mediaSession.State == "playing"
-            : _primaryState.GetValueOrDefault(module);
+            : module == QiyuModule.Focus && _productivitySnapshot is not null
+                ? _productivitySnapshot.Focus.Phase is "focus" or "break"
+                : _primaryState.GetValueOrDefault(module);
 
     internal void ApplyMediaSession(QiyuMediaSession? session)
     {
@@ -404,6 +438,42 @@ public sealed class IslandCanvas : FrameworkElement
             if (ElementContains(id, point, 24))
             {
                 SelectModule(module);
+                return;
+            }
+        }
+        if (_module == QiyuModule.Tasks && _productivitySnapshot is not null)
+        {
+            if (ElementContains("task-add-hit", point, 30))
+            {
+                AddTaskRequested?.Invoke();
+                return;
+            }
+            for (var index = 0; index < Math.Min(5, _productivitySnapshot.Tasks.Count); index++)
+            {
+                var task = _productivitySnapshot.Tasks[index];
+                if (ElementContains($"task-delete-{index}", point, 28))
+                {
+                    DeleteTaskRequested?.Invoke(task.Id);
+                    return;
+                }
+                if (ElementContains($"task-toggle-{index}", point, 32))
+                {
+                    ToggleTaskRequested?.Invoke(task.Id);
+                    return;
+                }
+            }
+        }
+        if (_module == QiyuModule.Focus && _productivitySnapshot is not null)
+        {
+            if (ElementContains("focus-toggle-hit", point, 38) ||
+                ElementContains("focus-toggle", point, 38))
+            {
+                FocusToggleRequested?.Invoke();
+                return;
+            }
+            if (ElementContains("focus-reset-hit", point, 32))
+            {
+                FocusResetRequested?.Invoke();
                 return;
             }
         }
@@ -483,7 +553,9 @@ public sealed class IslandCanvas : FrameworkElement
 
     private Rect? AccessibilityRect(string id, double minimumHeight)
     {
-        var element = _expanded.Elements.FirstOrDefault(candidate => candidate.Id == id);
+        var candidates = (DetailScene(_module)?.Elements ?? new List<QiyuElement>())
+            .Concat(_expanded.Elements);
+        var element = candidates.FirstOrDefault(candidate => candidate.Id == id);
         if (element is null) return null;
         var origin = PointToScreen(new Point(
             element.X * _scale + _oledOffset.X * _scale,
@@ -508,6 +580,7 @@ public sealed class IslandCanvas : FrameworkElement
             _progress = _target;
             StopModuleTimer();
             _outgoingModule = null;
+            _outgoingDetail = null;
             _moduleProgress = 1;
             StopMascotTimer();
             RefreshMascot(0);
@@ -555,6 +628,16 @@ public sealed class IslandCanvas : FrameworkElement
                     _palette,
                     _mediaArtwork,
                     _notificationArtwork);
+                if (_outgoingDetail is not null)
+                {
+                    DrawScene(
+                        drawingContext,
+                        _outgoingDetail,
+                        _progress * (1 - _moduleProgress),
+                        _palette,
+                        _mediaArtwork,
+                        _notificationArtwork);
+                }
                 DrawScene(
                     drawingContext,
                     _expanded,
@@ -562,6 +645,16 @@ public sealed class IslandCanvas : FrameworkElement
                     _palette,
                     _mediaArtwork,
                     _notificationArtwork);
+                if (DetailScene(_module) is { } detail)
+                {
+                    DrawScene(
+                        drawingContext,
+                        detail,
+                        _progress * _moduleProgress,
+                        _palette,
+                        _mediaArtwork,
+                        _notificationArtwork);
+                }
             }
             else
             {
@@ -572,6 +665,16 @@ public sealed class IslandCanvas : FrameworkElement
                     _palette,
                     _mediaArtwork,
                     _notificationArtwork);
+                if (DetailScene(_module) is { } detail)
+                {
+                    DrawScene(
+                        drawingContext,
+                        detail,
+                        _progress,
+                        _palette,
+                        _mediaArtwork,
+                        _notificationArtwork);
+                }
             }
             var railScene = _wirelessSnapshot?.Devices.Any(device => device.Connected) == true
                 ? _wirelessScene
@@ -637,6 +740,12 @@ public sealed class IslandCanvas : FrameworkElement
         _todayScene = _dailySnapshot is null
             ? null
             : SceneBridge.LoadToday(dock, _dailySnapshot);
+        _tasksScene = _productivitySnapshot is null
+            ? null
+            : SceneBridge.LoadTasks(dock, _productivitySnapshot);
+        _focusScene = _productivitySnapshot is null
+            ? null
+            : SceneBridge.LoadFocus(dock, _productivitySnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
@@ -716,6 +825,7 @@ public sealed class IslandCanvas : FrameworkElement
             {
                 _moduleProgress = 1;
                 _outgoingModule = null;
+                _outgoingDetail = null;
                 StopModuleTimer();
             }
         };
@@ -744,6 +854,13 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _mascot = SceneBridge.LoadMascot(_dock, _mascotExpression, seconds);
     }
+
+    private QiyuScene? DetailScene(QiyuModule module) => module switch
+    {
+        QiyuModule.Tasks => _tasksScene,
+        QiyuModule.Focus => _focusScene,
+        _ => null
+    };
 
     private QiyuScene SceneForModule(QiyuModule module)
     {
@@ -785,7 +902,9 @@ public sealed class IslandCanvas : FrameworkElement
 
     private bool ElementContains(string id, Point point, double minimumSize)
     {
-        var element = _expanded.Elements.FirstOrDefault(candidate => candidate.Id == id);
+        var candidates = (DetailScene(_module)?.Elements ?? new List<QiyuElement>())
+            .Concat(_expanded.Elements);
+        var element = candidates.FirstOrDefault(candidate => candidate.Id == id);
         if (element is null) return false;
         var width = Math.Max(minimumSize, element.Width) * _scale;
         var height = Math.Max(minimumSize, element.Height) * _scale;

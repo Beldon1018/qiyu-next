@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private WindowsBluetoothManager? _bluetoothManager;
     private WindowsSystemTelemetryManager? _telemetryManager;
     private WindowsDailyBriefingManager? _dailyManager;
+    private WindowsProductivityManager? _productivityManager;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -88,6 +89,21 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() => Island.ApplyDailySnapshot(snapshot)));
         };
         _dailyManager.Start();
+        _productivityManager = new WindowsProductivityManager();
+        _productivityManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyProductivitySnapshot(snapshot)));
+        };
+        _productivityManager.Reminder += (title, body) =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => _tray?.ShowNotification(title, body)));
+        };
+        Island.AddTaskRequested += OpenTaskEntry;
+        Island.ToggleTaskRequested += id => _productivityManager?.ToggleTask(id);
+        Island.DeleteTaskRequested += id => _productivityManager?.DeleteTask(id);
+        Island.FocusToggleRequested += () => _productivityManager?.ToggleFocus();
+        Island.FocusResetRequested += () => _productivityManager?.ResetFocus();
+        Island.ApplyProductivitySnapshot(_productivityManager.Snapshot());
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -113,6 +129,7 @@ public partial class MainWindow : Window
             () => OpenAbout(),
             () => Application.Current.Shutdown());
         _tray.UpdateVisibility(_userVisible);
+        _productivityManager?.Start();
         if (!QiyuSettingsStore.OnboardingCompleted)
         {
             Dispatcher.BeginInvoke(new Action(ShowOnboarding));
@@ -435,6 +452,13 @@ public partial class MainWindow : Window
         editor.Show();
     }
 
+    private void OpenTaskEntry()
+    {
+        var dialog = new TaskEntryWindow(this);
+        if (dialog.ShowDialog() != true || dialog.Result is not { } result) return;
+        _productivityManager?.AddTask(result.Title, result.DueAt);
+    }
+
     private void OpenSettings()
     {
         if (_settingsWindow is not null)
@@ -452,6 +476,8 @@ public partial class MainWindow : Window
             QiyuSettingsStore.NotificationSettings,
             QiyuSettingsStore.WeatherCity,
             QiyuSettingsStore.CalendarEnabled,
+            QiyuSettingsStore.WaterRemindersEnabled,
+            QiyuSettingsStore.StandRemindersEnabled,
             _userVisible,
             theme =>
             {
@@ -470,6 +496,7 @@ public partial class MainWindow : Window
             _ => { },
             _ => _notificationManager?.PublishSettingsChanged(),
             () => _dailyManager?.SettingsChanged(),
+            () => _productivityManager?.SettingsChanged(),
             SetIslandVisible,
             OpenThemeEditor,
             () => OpenAbout());
@@ -598,6 +625,8 @@ public partial class MainWindow : Window
         _telemetryManager = null;
         _dailyManager?.Dispose();
         _dailyManager = null;
+        _productivityManager?.Dispose();
+        _productivityManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

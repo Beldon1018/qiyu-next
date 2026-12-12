@@ -32,7 +32,9 @@ internal sealed record QiyuSettingsData(
     string NotificationPreview = "full",
     bool NotificationDnd = false,
     string WeatherCity = "上海",
-    bool CalendarEnabled = false);
+    bool CalendarEnabled = false,
+    bool WaterRemindersEnabled = false,
+    bool StandRemindersEnabled = false);
 
 internal static class QiyuSettingsStore
 {
@@ -74,7 +76,7 @@ internal static class QiyuSettingsStore
     }
 
     private static QiyuSettingsData Defaults =>
-        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false);
+        new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false, false, false);
 
     public static string Dock
     {
@@ -165,6 +167,18 @@ internal static class QiyuSettingsStore
     {
         get => Data.CalendarEnabled;
         set => Save(Data with { CalendarEnabled = value });
+    }
+
+    public static bool WaterRemindersEnabled
+    {
+        get => Data.WaterRemindersEnabled;
+        set => Save(Data with { WaterRemindersEnabled = value });
+    }
+
+    public static bool StandRemindersEnabled
+    {
+        get => Data.StandRemindersEnabled;
+        set => Save(Data with { StandRemindersEnabled = value });
     }
 
     private static void Save(QiyuSettingsData data)

@@ -61,6 +61,18 @@ internal static class SceneBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_tasks_scene_for_dock_json(
+        uint dock,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_focus_scene_for_dock_json(
+        uint dock,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_mascot_scene_json(uint dock, uint expression, double seconds);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
@@ -216,6 +228,46 @@ internal static class SceneBridge
     public static QiyuScene? LoadToday(uint dock, QiyuDailySnapshot snapshot)
     {
         var pointer = qiyu_today_scene_for_dock_json(
+            dock,
+            (uint)QiyuLocalization.Current,
+            snapshot.ToJson());
+        if (pointer == IntPtr.Zero) return null;
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer);
+            return json is null
+                ? null
+                : JsonSerializer.Deserialize<QiyuScene>(json, JsonOptions);
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static QiyuScene? LoadTasks(uint dock, QiyuProductivitySnapshot snapshot)
+    {
+        var pointer = qiyu_tasks_scene_for_dock_json(
+            dock,
+            (uint)QiyuLocalization.Current,
+            snapshot.ToJson());
+        if (pointer == IntPtr.Zero) return null;
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer);
+            return json is null
+                ? null
+                : JsonSerializer.Deserialize<QiyuScene>(json, JsonOptions);
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static QiyuScene? LoadFocus(uint dock, QiyuProductivitySnapshot snapshot)
+    {
+        var pointer = qiyu_focus_scene_for_dock_json(
             dock,
             (uint)QiyuLocalization.Current,
             snapshot.ToJson());

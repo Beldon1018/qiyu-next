@@ -47,6 +47,10 @@ jobs:
         run: ./platforms/macos/scripts/build-app.sh
       - name: Verify signature
         run: codesign --verify --deep --strict --verbose=2 platforms/macos/.build/QiyuNext.app
+      - name: Productivity smoke
+        run: ./scripts/macos-productivity-smoke.sh
+        env:
+          QIYU_SKIP_BUILD: "1"
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-macos

@@ -3,6 +3,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT/platforms/macos"
 "$ROOT/platforms/macos/scripts/build-rust.sh"
+if [[ ! -x .build/debug/QiyuNext || Vendor/QiyuCore/libqiyu_ffi.a -nt .build/debug/QiyuNext ]]; then
+  swift package clean >/dev/null
+fi
 swift build -c debug
 mkdir -p .build/QiyuNext.app/Contents/MacOS
 cp .build/debug/QiyuNext .build/QiyuNext.app/Contents/MacOS/QiyuNext

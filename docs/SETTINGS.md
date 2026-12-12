@@ -24,10 +24,13 @@ The independent settings window provides:
 - motion mode: follow system, always reduce, or always animate
 - mascot mode: adaptive or a pinned expression
 - language: follow system, English, or Simplified Chinese
+- notification capture, preview privacy, and do-not-disturb
+- weather city and opt-in calendar access
+- independent water and standing wellness reminders
 - island visibility
 
-Theme, dock, motion, mascot, and visibility changes apply immediately. Scale and
-language are stored and applied on the next launch.
+Theme, dock, motion, mascot, notification, productivity, and visibility changes
+apply immediately. Scale and language are stored and applied on the next launch.
 
 ## Persistence
 
@@ -46,6 +49,7 @@ variables still override persisted values for deterministic tests.
 ```bash
 ./scripts/macos-smoke.sh
 ./scripts/macos-settings-capture.sh
+./scripts/macos-productivity-smoke.sh
 ```
 
 Smoke coverage checks the status menu structure, settings-window construction,

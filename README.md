@@ -32,12 +32,13 @@ core, new native shells, new design tokens, and a new release pipeline.
 - macOS/Windows Bluetooth device snapshots with dynamic left/right/case battery components
 - Real CPU, GPU, memory, network, temperature telemetry and offline date/lunar/solar-term labels
 - Open-Meteo weather with hourly forecast plus an opt-in local calendar Today module
+- Local tasks, a 25/5 focus timer, due reminders, and opt-in water/standing wellness reminders
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks/Today scenes with retained per-module state and shared switch animation
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
-- Independent settings window for theme, dock, scale, motion, mascot, notifications, and island visibility
+- Independent settings window for theme, dock, scale, motion, mascot, notifications, productivity reminders, and island visibility
 - First-run onboarding with explicit permission policy and no empty system prompts
 - Shared English and Simplified Chinese localization for island scenes and native windows
 - VoiceOver/Narrator semantics for module navigation and the current primary action
@@ -205,6 +206,8 @@ System telemetry and calendar behavior is documented in
 [`docs/TELEMETRY.md`](docs/TELEMETRY.md).
 The Today weather and calendar module is documented in
 [`docs/DAILY.md`](docs/DAILY.md).
+Tasks, focus, persistence, and wellness reminders are documented in
+[`docs/PRODUCTIVITY.md`](docs/PRODUCTIVITY.md).
 
 ## License
 

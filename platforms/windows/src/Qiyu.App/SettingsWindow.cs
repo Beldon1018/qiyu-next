@@ -15,6 +15,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action<QiyuLanguageMode> _onLanguage;
     private readonly Action<QiyuNotificationSettings> _onNotifications;
     private readonly Action _onDailySettings;
+    private readonly Action _onProductivitySettings;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly Action _onAbout;
@@ -29,6 +30,8 @@ internal sealed class SettingsWindow : Window
     private readonly CheckBox _notificationDnd = new() { Content = L10n.T("Do not disturb") };
     private readonly TextBox _weatherCity = new();
     private readonly CheckBox _calendarEnabled = new() { Content = L10n.T("Enable calendar") };
+    private readonly CheckBox _waterReminders = new() { Content = L10n.T("Water reminders") };
+    private readonly CheckBox _standReminders = new() { Content = L10n.T("Stand reminders") };
     private readonly CheckBox _visibility = new() { Content = L10n.T("Show Island") };
     private readonly double[] _scales = [0.8, 1.0, 1.2, 1.4];
     private bool _loading;
@@ -43,6 +46,8 @@ internal sealed class SettingsWindow : Window
         QiyuNotificationSettings notifications,
         string weatherCity,
         bool calendarEnabled,
+        bool waterReminders,
+        bool standReminders,
         bool visible,
         Action<QiyuActiveTheme> onTheme,
         Action<uint> onDock,
@@ -52,6 +57,7 @@ internal sealed class SettingsWindow : Window
         Action<QiyuLanguageMode> onLanguage,
         Action<QiyuNotificationSettings> onNotifications,
         Action onDailySettings,
+        Action onProductivitySettings,
         Action<bool> onVisibility,
         Action onEditTheme,
         Action onAbout)
@@ -64,6 +70,7 @@ internal sealed class SettingsWindow : Window
         _onLanguage = onLanguage;
         _onNotifications = onNotifications;
         _onDailySettings = onDailySettings;
+        _onProductivitySettings = onProductivitySettings;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _onAbout = onAbout;
@@ -72,7 +79,7 @@ internal sealed class SettingsWindow : Window
 
         Title = L10n.T("Qiyu Settings");
         Width = 580;
-        Height = 720;
+        Height = 810;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
@@ -88,6 +95,8 @@ internal sealed class SettingsWindow : Window
             notifications,
             weatherCity,
             calendarEnabled,
+            waterReminders,
+            standReminders,
             visible);
     }
 
@@ -101,6 +110,8 @@ internal sealed class SettingsWindow : Window
         QiyuNotificationSettings notifications,
         string weatherCity,
         bool calendarEnabled,
+        bool waterReminders,
+        bool standReminders,
         bool visible)
     {
         _loading = true;
@@ -207,6 +218,16 @@ internal sealed class SettingsWindow : Window
         _calendarEnabled.Checked += (_, _) => DailySettingsChanged();
         _calendarEnabled.Unchecked += (_, _) => DailySettingsChanged();
         AddBlock(root, Row(L10n.T("Calendar"), _calendarEnabled));
+
+        _waterReminders.IsChecked = waterReminders;
+        _waterReminders.Checked += (_, _) => ProductivityReminderChanged();
+        _waterReminders.Unchecked += (_, _) => ProductivityReminderChanged();
+        AddBlock(root, Row(L10n.T("Water"), _waterReminders));
+
+        _standReminders.IsChecked = standReminders;
+        _standReminders.Checked += (_, _) => ProductivityReminderChanged();
+        _standReminders.Unchecked += (_, _) => ProductivityReminderChanged();
+        AddBlock(root, Row(L10n.T("Stand"), _standReminders));
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
@@ -356,6 +377,14 @@ internal sealed class SettingsWindow : Window
         QiyuSettingsStore.CalendarEnabled = _calendarEnabled.IsChecked == true;
         _weatherCity.Text = QiyuSettingsStore.WeatherCity;
         _onDailySettings();
+    }
+
+    private void ProductivityReminderChanged()
+    {
+        if (_loading) return;
+        QiyuSettingsStore.WaterRemindersEnabled = _waterReminders.IsChecked == true;
+        QiyuSettingsStore.StandRemindersEnabled = _standReminders.IsChecked == true;
+        _onProductivitySettings();
     }
 
     private void VisibilityChanged()

@@ -26,6 +26,8 @@ enum QiyuSettingsStore {
     private static let notificationEnabledKey = "qiyu.settings.notificationEnabled"
     private static let weatherCityKey = "qiyu.settings.weatherCity"
     private static let calendarEnabledKey = "qiyu.settings.calendarEnabled"
+    private static let waterRemindersKey = "qiyu.settings.waterReminders"
+    private static let standRemindersKey = "qiyu.settings.standReminders"
 
     static var dock: QiyuDock {
         get {
@@ -137,6 +139,16 @@ enum QiyuSettingsStore {
         set { UserDefaults.standard.set(newValue, forKey: calendarEnabledKey) }
     }
 
+    static var waterRemindersEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: waterRemindersKey) }
+        set { UserDefaults.standard.set(newValue, forKey: waterRemindersKey) }
+    }
+
+    static var standRemindersEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: standRemindersKey) }
+        set { UserDefaults.standard.set(newValue, forKey: standRemindersKey) }
+    }
+
     static func smokeTest() -> Bool {
         let originalDock = dock
         let originalScale = scale
@@ -147,6 +159,8 @@ enum QiyuSettingsStore {
         let originalNotification = notificationSettings
         let originalWeatherCity = weatherCity
         let originalCalendar = calendarEnabled
+        let originalWater = waterRemindersEnabled
+        let originalStand = standRemindersEnabled
         defer {
             dock = originalDock
             scale = originalScale
@@ -157,6 +171,8 @@ enum QiyuSettingsStore {
             notificationSettings = originalNotification
             weatherCity = originalWeatherCity
             calendarEnabled = originalCalendar
+            waterRemindersEnabled = originalWater
+            standRemindersEnabled = originalStand
         }
         dock = .left
         scale = 1.2
@@ -171,12 +187,15 @@ enum QiyuSettingsStore {
         )
         weatherCity = "上海"
         calendarEnabled = true
+        waterRemindersEnabled = true
+        standRemindersEnabled = true
         return dock == .left && abs(scale - 1.2) < 0.0001 &&
             reduceMotionMode == .on && mascot == .focus &&
             language == .simplifiedChinese && onboardingCompleted &&
             notificationSettings.enabled &&
             notificationSettings.previewMode == .titleOnly &&
             notificationSettings.doNotDisturb &&
-            weatherCity == "上海" && calendarEnabled
+            weatherCity == "上海" && calendarEnabled &&
+            waterRemindersEnabled && standRemindersEnabled
     }
 }

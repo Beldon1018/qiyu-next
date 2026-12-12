@@ -24,6 +24,16 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         target: nil,
         action: nil
     )
+    private let waterReminderCheck = NSButton(
+        checkboxWithTitle: L10n.text("Water reminders"),
+        target: nil,
+        action: nil
+    )
+    private let standReminderCheck = NSButton(
+        checkboxWithTitle: L10n.text("Stand reminders"),
+        target: nil,
+        action: nil
+    )
     private let visibilityCheck = NSButton(
         checkboxWithTitle: L10n.text("Show Island"),
         target: nil,
@@ -37,6 +47,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let onLanguage: (QiyuLanguageMode) -> Void
     private let onNotificationSettings: (QiyuNotificationSettings) -> Void
     private let onDailySettings: () -> Void
+    private let onProductivitySettings: () -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private let onAbout: () -> Void
@@ -54,6 +65,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         notificationSettings: QiyuNotificationSettings,
         weatherCity: String,
         calendarEnabled: Bool,
+        waterReminders: Bool,
+        standReminders: Bool,
         visible: Bool,
         onTheme: @escaping (QiyuActiveTheme) -> Void,
         onDock: @escaping (QiyuDock) -> Void,
@@ -63,6 +76,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         onLanguage: @escaping (QiyuLanguageMode) -> Void,
         onNotificationSettings: @escaping (QiyuNotificationSettings) -> Void,
         onDailySettings: @escaping () -> Void,
+        onProductivitySettings: @escaping () -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void,
         onAbout: @escaping () -> Void
@@ -75,6 +89,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onLanguage = onLanguage
         self.onNotificationSettings = onNotificationSettings
         self.onDailySettings = onDailySettings
+        self.onProductivitySettings = onProductivitySettings
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         self.onAbout = onAbout
@@ -83,7 +98,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 690),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 810),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -103,6 +118,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             notificationSettings: notificationSettings,
             weatherCity: weatherCity,
             calendarEnabled: calendarEnabled,
+            waterReminders: waterReminders,
+            standReminders: standReminders,
             visible: visible
         )
     }
@@ -136,6 +153,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             notificationSettings: QiyuSettingsStore.notificationSettings,
             weatherCity: QiyuSettingsStore.weatherCity,
             calendarEnabled: QiyuSettingsStore.calendarEnabled,
+            waterReminders: QiyuSettingsStore.waterRemindersEnabled,
+            standReminders: QiyuSettingsStore.standRemindersEnabled,
             visible: visible,
             onTheme: { _ in },
             onDock: { _ in },
@@ -145,6 +164,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onLanguage: { _ in },
             onNotificationSettings: { _ in },
             onDailySettings: {},
+            onProductivitySettings: {},
             onVisibility: { _ in },
             onEditTheme: {},
             onAbout: {}
@@ -185,6 +205,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         notificationSettings: QiyuNotificationSettings,
         weatherCity: String,
         calendarEnabled: Bool,
+        waterReminders: Bool,
+        standReminders: Bool,
         visible: Bool
     ) {
         guard let content = window?.contentView else { return }
@@ -300,6 +322,20 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         calendarCheck.action = #selector(calendarEnabledChanged)
         stack.addArrangedSubview(
             row(label: L10n.text("Calendar"), controls: [calendarCheck])
+        )
+
+        waterReminderCheck.state = waterReminders ? .on : .off
+        waterReminderCheck.target = self
+        waterReminderCheck.action = #selector(productivityReminderChanged)
+        stack.addArrangedSubview(
+            row(label: L10n.text("Water"), controls: [waterReminderCheck])
+        )
+
+        standReminderCheck.state = standReminders ? .on : .off
+        standReminderCheck.target = self
+        standReminderCheck.action = #selector(productivityReminderChanged)
+        stack.addArrangedSubview(
+            row(label: L10n.text("Stand"), controls: [standReminderCheck])
         )
 
         visibilityCheck.state = visible ? .on : .off
@@ -428,6 +464,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     @objc private func calendarEnabledChanged() {
         QiyuSettingsStore.calendarEnabled = calendarCheck.state == .on
         onDailySettings()
+    }
+
+    @objc private func productivityReminderChanged() {
+        QiyuSettingsStore.waterRemindersEnabled = waterReminderCheck.state == .on
+        QiyuSettingsStore.standRemindersEnabled = standReminderCheck.state == .on
+        onProductivitySettings()
     }
 
     @objc private func notificationEnabledChanged() {

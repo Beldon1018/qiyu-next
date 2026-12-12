@@ -59,6 +59,11 @@ internal sealed class TrayController : IDisposable
         _visibilityItem.Text = L10n.T(visible ? "Hide Island" : "Show Island");
     }
 
+    public void ShowNotification(string title, string body)
+    {
+        _notifyIcon.ShowBalloonTip(6000, title, body, Forms.ToolTipIcon.Info);
+    }
+
     public void Dispose()
     {
         _notifyIcon.Visible = false;

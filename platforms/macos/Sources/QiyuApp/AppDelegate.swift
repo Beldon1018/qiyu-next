@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var bluetoothManager: BluetoothDeviceManager?
     private var telemetryManager: SystemTelemetryManager?
     private var dailyManager: DailyBriefingManager?
+    private var productivityManager: ProductivityManager?
+    private let productivityReminderNotifier = ProductivityReminderNotifier()
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -24,6 +26,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sessionSuspended = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if ProcessInfo.processInfo.environment["QIYU_PRODUCTIVITY_SMOKE"] == "1" {
+            let ok = ProductivityManager.smokeTest()
+            print(ok ? "QIYU_PRODUCTIVITY_SMOKE_OK" : "QIYU_PRODUCTIVITY_SMOKE_FAIL")
+            NSApplication.shared.terminate(nil)
+            return
+        }
         if ProcessInfo.processInfo.environment["QIYU_LYRICS_SMOKE"] == "1" {
             runLyricsSmoke()
             return
@@ -91,6 +99,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             daily.start()
         }
         dailyManager = daily
+        let productivity = ProductivityManager()
+        productivity.onChange = { [weak panel] snapshot in
+            panel?.applyProductivitySnapshot(snapshot)
+        }
+        productivity.onReminder = { [weak self] title, body in
+            self?.productivityReminderNotifier.notify(title: title, body: body)
+        }
+        panel.onAddTask = { [weak self] in self?.promptForNewTask() }
+        panel.onToggleTask = { [weak self] id in self?.productivityManager?.toggleTask(id: id) }
+        panel.onDeleteTask = { [weak self] id in self?.productivityManager?.deleteTask(id: id) }
+        panel.onFocusToggle = { [weak self] in self?.productivityManager?.toggleFocus() }
+        panel.onFocusReset = { [weak self] in self?.productivityManager?.resetFocus() }
+        if !headless {
+            productivity.start()
+        }
+        productivityManager = productivity
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
@@ -133,6 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                from: data
            ) {
             panel.applyDailySnapshot(snapshot)
+        }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_PRODUCTIVITY_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(
+               QiyuProductivitySnapshot.self,
+               from: data
+           ) {
+            panel.applyProductivitySnapshot(snapshot)
         }
         reconcileIslandVisibility()
         if !headless {
@@ -266,6 +298,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         telemetryManager = nil
         dailyManager?.stop()
         dailyManager = nil
+        productivityManager?.stop()
+        productivityManager = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil
@@ -306,6 +340,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func promptForNewTask() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = L10n.text("New task")
+        alert.informativeText = L10n.text("Add a task and choose when Qiyu should remind you.")
+        alert.addButton(withTitle: L10n.text("Add"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
+
+        let titleField = NSTextField()
+        titleField.placeholderString = L10n.text("What needs to be done?")
+        titleField.widthAnchor.constraint(equalToConstant: 320).isActive = true
+
+        let duePopup = NSPopUpButton()
+        duePopup.addItems(withTitles: [
+            L10n.text("No reminder"),
+            L10n.text("In one hour"),
+            L10n.text("Today at 18:00"),
+            L10n.text("Tomorrow at 09:00"),
+        ])
+        duePopup.widthAnchor.constraint(equalToConstant: 180).isActive = true
+
+        let stack = NSStackView(views: [titleField, duePopup])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.frame = NSRect(x: 0, y: 0, width: 330, height: 72)
+        alert.accessoryView = stack
+        alert.window.initialFirstResponder = titleField
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let title = titleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        productivityManager?.addTask(title: title, dueAt: taskReminderDate(for: duePopup.indexOfSelectedItem))
+    }
+
+    private func taskReminderDate(for index: Int) -> Date? {
+        let now = Date()
+        let calendar = Calendar.current
+        switch index {
+        case 1:
+            return now.addingTimeInterval(60 * 60)
+        case 2:
+            let today = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now)
+            if let today, today > now.addingTimeInterval(5 * 60) { return today }
+            return calendar.date(byAdding: .day, value: 1, to: today ?? now)
+        case 3:
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+            return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow)
+        default:
+            return nil
+        }
+    }
+
     private func openThemeEditor() {
         guard let panel else { return }
         if let themeEditor {
@@ -339,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notificationSettings: QiyuSettingsStore.notificationSettings,
             weatherCity: QiyuSettingsStore.weatherCity,
             calendarEnabled: QiyuSettingsStore.calendarEnabled,
+            waterReminders: QiyuSettingsStore.waterRemindersEnabled,
+            standReminders: QiyuSettingsStore.standRemindersEnabled,
             visible: userVisibleIsland,
             onTheme: { [weak panel] theme in panel?.applyTheme(theme) },
             onDock: { [weak panel] dock in
@@ -354,6 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onLanguage: { _ in },
             onNotificationSettings: { [weak self] _ in self?.notificationManager?.settingsDidChange() },
             onDailySettings: { [weak self] in self?.dailyManager?.settingsDidChange() },
+            onProductivitySettings: { [weak self] in self?.productivityManager?.settingsDidChange() },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() },
             onAbout: { [weak self] in self?.openAbout() }

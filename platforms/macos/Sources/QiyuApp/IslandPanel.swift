@@ -218,6 +218,35 @@ final class IslandPanel: NSPanel {
         islandView.applyDailySnapshot(snapshot)
     }
 
+    func applyProductivitySnapshot(_ snapshot: QiyuProductivitySnapshot?) {
+        islandView.applyProductivitySnapshot(snapshot)
+    }
+
+    var onAddTask: (() -> Void)? {
+        get { islandView.onAddTask }
+        set { islandView.onAddTask = newValue }
+    }
+
+    var onToggleTask: ((String) -> Void)? {
+        get { islandView.onToggleTask }
+        set { islandView.onToggleTask = newValue }
+    }
+
+    var onDeleteTask: ((String) -> Void)? {
+        get { islandView.onDeleteTask }
+        set { islandView.onDeleteTask = newValue }
+    }
+
+    var onFocusToggle: (() -> Void)? {
+        get { islandView.onFocusToggle }
+        set { islandView.onFocusToggle = newValue }
+    }
+
+    var onFocusReset: (() -> Void)? {
+        get { islandView.onFocusReset }
+        set { islandView.onFocusReset = newValue }
+    }
+
     var onNotificationOpen: (() -> Void)? {
         get { islandView.onNotificationOpen }
         set { islandView.onNotificationOpen = newValue }
@@ -503,6 +532,9 @@ final class IslandPanel: NSPanel {
         guard islandView.runNotificationSmokeTest() else {
             return fail("notification banner hit-testing failed")
         }
+        guard islandView.runProductivityHitSmokeTest() else {
+            return fail("productivity controls hit-testing failed")
+        }
 
         suspend()
         guard !isVisible else { return fail("suspend left panel visible") }
@@ -594,6 +626,7 @@ final class IslandView: NSView {
     private var collapsedScene: QiyuScene
     private var expandedScene: QiyuScene
     private var outgoingModuleScene: QiyuScene?
+    private var outgoingDetailScene: QiyuScene?
     private var module: QiyuModule
     private var primaryState: [QiyuModule: Bool]
     private var moduleProgress: CGFloat = 1
@@ -631,6 +664,9 @@ final class IslandView: NSView {
     private var temporalScene: QiyuScene?
     private var dailySnapshot: QiyuDailySnapshot?
     private var todayScene: QiyuScene?
+    private var productivitySnapshot: QiyuProductivitySnapshot?
+    private var tasksScene: QiyuScene?
+    private var focusScene: QiyuScene?
     private var hasConnectedWirelessDevice: Bool {
         wirelessSnapshot?.devices.contains(where: \.connected) == true
     }
@@ -658,6 +694,11 @@ final class IslandView: NSView {
     var onNotificationOpen: (() -> Void)?
     var onNotificationDismiss: (() -> Void)?
     var onNotificationClearAll: (() -> Void)?
+    var onAddTask: (() -> Void)?
+    var onToggleTask: ((String) -> Void)?
+    var onDeleteTask: ((String) -> Void)?
+    var onFocusToggle: (() -> Void)?
+    var onFocusReset: (() -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
@@ -764,8 +805,9 @@ final class IslandView: NSView {
         forSceneID id: String,
         minimumHeight: CGFloat = 0
     ) -> NSRect? {
-        guard let window,
-              let element = expandedScene.elements.first(where: { $0.id == id }) else {
+        guard let window else { return nil }
+        let candidates = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
+        guard let element = candidates.first(where: { $0.id == id }) else {
             return nil
         }
         let local = NSRect(
@@ -925,19 +967,34 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyProductivitySnapshot(_ snapshot: QiyuProductivitySnapshot?) {
+        productivitySnapshot = snapshot
+        if let json = snapshot?.jsonString {
+            tasksScene = SceneBridge.tasksScene(dock: dock, snapshotJSON: json)
+            focusScene = SceneBridge.focusScene(dock: dock, snapshotJSON: json)
+        } else {
+            tasksScene = nil
+            focusScene = nil
+        }
+        needsDisplay = true
+    }
+
     func selectModule(_ newModule: QiyuModule, animated: Bool = true) {
         guard newModule != module else { return }
         let outgoing = expandedScene
+        let outgoingDetail = detailScene(for: module)
         module = newModule
         let incoming = sceneForModule(module)
         if animated, !reduceMotion, progress > 0.9 {
             outgoingModuleScene = outgoing
+            outgoingDetailScene = outgoingDetail
             expandedScene = incoming
             moduleProgress = 0
             startModuleAnimation()
         } else {
             stopModuleAnimation()
             outgoingModuleScene = nil
+            outgoingDetailScene = nil
             moduleProgress = 1
             expandedScene = incoming
         }
@@ -951,6 +1008,14 @@ final class IslandView: NSView {
     func togglePrimaryAction() {
         if module == .music, mediaSession != nil {
             onMediaToggle?()
+            return
+        }
+        if module == .focus, productivitySnapshot != nil {
+            onFocusToggle?()
+            return
+        }
+        if module == .tasks, productivitySnapshot != nil {
+            onAddTask?()
             return
         }
         let updated = !(primaryState[module] ?? false)
@@ -1114,6 +1179,7 @@ final class IslandView: NSView {
             animation = nil
             stopModuleAnimation()
             outgoingModuleScene = nil
+            outgoingDetailScene = nil
             moduleProgress = 1
             progress = targetProgress
             stopMascotAnimation()
@@ -1145,6 +1211,10 @@ final class IslandView: NSView {
     func primaryActive(for module: QiyuModule) -> Bool {
         if module == .music, let mediaSession {
             return mediaSession.state == "playing"
+        }
+        if module == .focus, let productivitySnapshot {
+            return productivitySnapshot.focus.phase == "focus" ||
+                productivitySnapshot.focus.phase == "break"
         }
         return primaryState[module] ?? false
     }
@@ -1264,6 +1334,100 @@ final class IslandView: NSView {
         return opened && dismissed
     }
 
+    func runProductivityHitSmokeTest() -> Bool {
+        let snapshot = QiyuProductivitySnapshot(
+            tasks: [
+                QiyuProductivityTask(
+                    id: "smoke-one",
+                    title: "Smoke one",
+                    dueAtMs: nil,
+                    dueLabel: "Today 16:00",
+                    completed: false,
+                    reminded: false
+                ),
+                QiyuProductivityTask(
+                    id: "smoke-two",
+                    title: "Smoke two",
+                    dueAtMs: nil,
+                    dueLabel: "",
+                    completed: true,
+                    reminded: true
+                ),
+            ],
+            focus: QiyuProductivityFocus(
+                phase: "focus",
+                remainingSeconds: 900,
+                totalSeconds: 1500
+            )
+        )
+        let previousAdd = onAddTask
+        let previousToggle = onToggleTask
+        let previousDelete = onDeleteTask
+        let previousFocus = onFocusToggle
+        let previousReset = onFocusReset
+        let previousSnapshot = productivitySnapshot
+        let previousModule = module
+        var added = false
+        var toggled = ""
+        var deleted = ""
+        var focusToggled = false
+        var focusReset = false
+        onAddTask = { added = true }
+        onToggleTask = { toggled = $0 }
+        onDeleteTask = { deleted = $0 }
+        onFocusToggle = { focusToggled = true }
+        onFocusReset = { focusReset = true }
+        defer {
+            onAddTask = previousAdd
+            onToggleTask = previousToggle
+            onDeleteTask = previousDelete
+            onFocusToggle = previousFocus
+            onFocusReset = previousReset
+            if let previousSnapshot {
+                applyProductivitySnapshot(previousSnapshot)
+            } else {
+                applyProductivitySnapshot(nil)
+            }
+            selectModule(previousModule, animated: false)
+            setProgressForVisual(0)
+        }
+
+        applyProductivitySnapshot(snapshot)
+        selectModule(.tasks, animated: false)
+        setProgressForVisual(1)
+        guard clickSceneElement(id: "task-add-hit", scene: tasksScene),
+              clickSceneElement(id: "task-toggle-0", scene: tasksScene),
+              clickSceneElement(id: "task-delete-1", scene: tasksScene) else {
+            return false
+        }
+        selectModule(.focus, animated: false)
+        guard clickSceneElement(id: "focus-toggle-hit", scene: focusScene),
+              clickSceneElement(id: "focus-reset-hit", scene: focusScene) else {
+            return false
+        }
+        return added && toggled == "smoke-one" && deleted == "smoke-two" &&
+            focusToggled && focusReset
+    }
+
+    private func clickSceneElement(id: String, scene: QiyuScene?) -> Bool {
+        guard let element = scene?.elements.first(where: { $0.id == id }) else { return false }
+        let point = NSPoint(
+            x: (CGFloat(element.x) + CGFloat(element.width) / 2) * scale +
+                oledOffset.x * scale,
+            y: (CGFloat(element.y) + CGFloat(element.height) / 2) * scale +
+                oledOffset.y * scale
+        )
+        let sceneX = point.x / scale - oledOffset.x
+        let sceneY = point.y / scale - oledOffset.y
+        guard elementContains(id: id, point: point, minimumSize: 1),
+              sceneX >= element.x,
+              sceneY >= element.y else {
+            return false
+        }
+        handleNonDragClick(at: point)
+        return true
+    }
+
     private func sceneForModule(_ module: QiyuModule) -> QiyuScene {
         if module == .music, let mediaSession,
            let json = displayedMediaSession(mediaSession).jsonString,
@@ -1276,6 +1440,17 @@ final class IslandView: NSView {
             module: module,
             primaryActive: primaryState[module] ?? false
         )
+    }
+
+    private func detailScene(for module: QiyuModule) -> QiyuScene? {
+        switch module {
+        case .tasks:
+            return tasksScene
+        case .focus:
+            return focusScene
+        default:
+            return nil
+        }
     }
 
     private func displayedMediaSession(_ session: QiyuMediaSession) -> QiyuMediaSession {
@@ -1336,6 +1511,41 @@ final class IslandView: NSView {
                 return
             }
         }
+        if module == .tasks, let snapshot = productivitySnapshot {
+            if elementContains(id: "task-add-hit", point: point, minimumSize: 30) {
+                onAddTask?()
+                return
+            }
+            for (index, task) in snapshot.tasks.prefix(5).enumerated() {
+                if elementContains(
+                    id: "task-delete-\(index)",
+                    point: point,
+                    minimumSize: 28
+                ) {
+                    onDeleteTask?(task.id)
+                    return
+                }
+                if elementContains(
+                    id: "task-toggle-\(index)",
+                    point: point,
+                    minimumSize: 32
+                ) {
+                    onToggleTask?(task.id)
+                    return
+                }
+            }
+        }
+        if module == .focus, productivitySnapshot != nil {
+            if elementContains(id: "focus-toggle-hit", point: point, minimumSize: 38) ||
+                elementContains(id: "focus-toggle", point: point, minimumSize: 38) {
+                onFocusToggle?()
+                return
+            }
+            if elementContains(id: "focus-reset-hit", point: point, minimumSize: 32) {
+                onFocusReset?()
+                return
+            }
+        }
         guard module == .music, mediaSession != nil else { return }
         if elementContains(id: "media-toggle", point: point, minimumSize: 34) ||
             elementContains(id: "media-toggle-right", point: point, minimumSize: 34) {
@@ -1393,7 +1603,8 @@ final class IslandView: NSView {
         point: NSPoint,
         minimumSize: CGFloat
     ) -> Bool {
-        guard let element = expandedScene.elements.first(where: { element in
+        let candidates = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
+        guard let element = candidates.first(where: { element in
             element.id == id || (id == "media-toggle" && element.id == "media-toggle")
         }) else { return false }
         let sceneX = point.x / scale - oledOffset.x
@@ -1433,6 +1644,7 @@ final class IslandView: NSView {
         animation = nil
         stopModuleAnimation()
         outgoingModuleScene = nil
+        outgoingDetailScene = nil
         moduleProgress = 1
         stopMascotAnimation()
         refreshMascot(seconds: 0)
@@ -1474,6 +1686,7 @@ final class IslandView: NSView {
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
         stopModuleAnimation()
         outgoingModuleScene = nil
+        outgoingDetailScene = nil
         moduleProgress = 1
         expandedScene = sceneForModule(module)
         refreshMascot(seconds: 0)
@@ -1492,6 +1705,10 @@ final class IslandView: NSView {
         }
         if let snapshot = dailySnapshot, let json = snapshot.jsonString {
             todayScene = SceneBridge.todayScene(dock: dock, snapshotJSON: json)
+        }
+        if let snapshot = productivitySnapshot, let json = snapshot.jsonString {
+            tasksScene = SceneBridge.tasksScene(dock: dock, snapshotJSON: json)
+            focusScene = SceneBridge.focusScene(dock: dock, snapshotJSON: json)
         }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
@@ -1593,6 +1810,7 @@ final class IslandView: NSView {
             if elapsed >= duration {
                 self.moduleProgress = 1
                 self.outgoingModuleScene = nil
+                self.outgoingDetailScene = nil
                 timer.invalidate()
                 self.moduleAnimation = nil
             }
@@ -1716,9 +1934,21 @@ final class IslandView: NSView {
                     scene: outgoingModuleScene,
                     alpha: progress * (1 - moduleProgress)
                 )
+                if let outgoingDetailScene {
+                    draw(
+                        scene: outgoingDetailScene,
+                        alpha: progress * (1 - moduleProgress)
+                    )
+                }
                 draw(scene: expandedScene, alpha: progress * moduleProgress)
+                if let detailScene = detailScene(for: module) {
+                    draw(scene: detailScene, alpha: progress * moduleProgress)
+                }
             } else {
                 draw(scene: expandedScene, alpha: progress)
+                if let detailScene = detailScene(for: module) {
+                    draw(scene: detailScene, alpha: progress)
+                }
             }
             if module == .today, let todayScene {
                 draw(scene: todayScene, alpha: progress)

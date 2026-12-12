@@ -386,6 +386,72 @@ pub unsafe extern "C" fn qiyu_today_scene_for_dock_json(
         .into_raw()
 }
 
+/// Returns the dynamic Tasks module overlay.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_tasks_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(snapshot) = serde_json::from_str::<qiyu_core::ProductivitySnapshot>(snapshot_json)
+    else {
+        return std::ptr::null_mut();
+    };
+    CString::new(
+        serde_json::to_string(&qiyu_core::tasks_scene_for_dock(
+            dock(dock_value),
+            Locale::from_code(locale_value),
+            &snapshot,
+        ))
+        .expect("tasks scene serialization cannot fail"),
+    )
+    .expect("tasks scene JSON cannot contain NUL")
+    .into_raw()
+}
+
+/// Returns the dynamic Focus module overlay.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_focus_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(snapshot) = serde_json::from_str::<qiyu_core::ProductivitySnapshot>(snapshot_json)
+    else {
+        return std::ptr::null_mut();
+    };
+    CString::new(
+        serde_json::to_string(&qiyu_core::focus_scene_for_dock(
+            dock(dock_value),
+            Locale::from_code(locale_value),
+            &snapshot,
+        ))
+        .expect("focus scene serialization cannot fail"),
+    )
+    .expect("focus scene JSON cannot contain NUL")
+    .into_raw()
+}
+
 fn dock_number(dock: Dock) -> u32 {
     match dock {
         Dock::Top => 0,
@@ -801,6 +867,32 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["text"] == "Review"));
+    }
+
+    #[test]
+    fn productivity_json_contains_task_and_focus_controls() {
+        let snapshot = CString::new(
+            "{\"tasks\":[{\"id\":\"t1\",\"title\":\"Review\",\"dueLabel\":\"16:00\",\"completed\":false}],\"focus\":{\"phase\":\"focus\",\"remainingSeconds\":900,\"totalSeconds\":1500}}",
+        )
+        .unwrap();
+        let tasks = unsafe { qiyu_tasks_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        let focus = unsafe { qiyu_focus_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        assert!(!tasks.is_null());
+        assert!(!focus.is_null());
+        let tasks = unsafe { CString::from_raw(tasks) };
+        let focus = unsafe { CString::from_raw(focus) };
+        let tasks: serde_json::Value = serde_json::from_str(tasks.to_str().unwrap()).unwrap();
+        let focus: serde_json::Value = serde_json::from_str(focus.to_str().unwrap()).unwrap();
+        assert!(tasks["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "task-toggle-0"));
+        assert!(focus["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "focus-toggle-hit"));
     }
 
     #[test]
