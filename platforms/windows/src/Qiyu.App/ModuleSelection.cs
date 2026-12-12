@@ -1,0 +1,33 @@
+namespace Qiyu.Next;
+
+internal enum QiyuModule : uint
+{
+    Music = 0,
+    Focus = 1,
+    Tasks = 2
+}
+
+internal static class ModuleSelection
+{
+    public static QiyuModule Value
+    {
+        get
+        {
+            var raw = Environment.GetEnvironmentVariable("QIYU_MODULE")?.Trim().ToLowerInvariant();
+            return raw switch
+            {
+                "focus" => QiyuModule.Focus,
+                "tasks" => QiyuModule.Tasks,
+                _ => QiyuModule.Music
+            };
+        }
+    }
+
+    public static QiyuModule Next(this QiyuModule module, bool forward = true)
+    {
+        var all = Enum.GetValues<QiyuModule>();
+        var index = Array.IndexOf(all, module);
+        var offset = forward ? 1 : all.Length - 1;
+        return all[(index + offset) % all.Length];
+    }
+}

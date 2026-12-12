@@ -34,6 +34,36 @@ pub enum IslandMode {
     Expanded,
 }
 
+/// Product modules available from the shared left navigation rail.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum IslandModule {
+    #[default]
+    Music,
+    Focus,
+    Tasks,
+}
+
+impl IslandModule {
+    pub const ALL: [Self; 3] = [Self::Music, Self::Focus, Self::Tasks];
+
+    pub const fn from_code(code: u32) -> Self {
+        match code {
+            1 => Self::Focus,
+            2 => Self::Tasks,
+            _ => Self::Music,
+        }
+    }
+
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::Music => 0,
+            Self::Focus => 1,
+            Self::Tasks => 2,
+        }
+    }
+}
+
 /// A primitive scene consumed by the macOS and Windows renderers.
 ///
 /// The native shells decide how to draw these primitives, but they never decide

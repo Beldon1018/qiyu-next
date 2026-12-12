@@ -8,3 +8,8 @@ for mode in collapsed expanded; do
     cargo run -q -p qiyu-core --example export_scene -- "$mode" "$dock" > "tests/visual/scenes/${mode}-${dock}.json"
   done
 done
+
+cargo run -q -p qiyu-core --example export_scene -- expanded top focus > \
+  "tests/visual/scenes/expanded-module-focus.json"
+cargo run -q -p qiyu-core --example export_scene -- expanded top tasks > \
+  "tests/visual/scenes/expanded-module-tasks.json"

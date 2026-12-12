@@ -13,6 +13,10 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuScene _collapsed = null!;
     private QiyuScene _expanded = null!;
     private QiyuScene _mascot = null!;
+    private QiyuScene? _outgoingModule;
+    private QiyuModule _module = ModuleSelection.Value;
+    private readonly Dictionary<QiyuModule, bool> _primaryState =
+        Enum.GetValues<QiyuModule>().ToDictionary(module => module, _ => false);
     private QiyuMascotExpression _mascotExpression = MascotSelection.Value;
     private QiyuPanelPlacement _collapsedPlacement = null!;
     private QiyuPanelPlacement _expandedPlacement = null!;
@@ -21,6 +25,9 @@ public sealed class IslandCanvas : FrameworkElement
     private DateTime _animationStarted;
     private System.Windows.Threading.DispatcherTimer? _timer;
     private System.Windows.Threading.DispatcherTimer? _mascotTimer;
+    private System.Windows.Threading.DispatcherTimer? _moduleTimer;
+    private DateTime _moduleStarted;
+    private double _moduleProgress = 1;
     private DateTime _mascotEpoch = DateTime.UtcNow;
     private bool _mascotPaused;
     private bool _reduceMotion = MotionPreferences.ReduceMotion;
@@ -31,9 +38,12 @@ public sealed class IslandCanvas : FrameworkElement
         _dock = DockSelection.Value;
         LoadDock(_dock);
         IsHitTestVisible = true;
+        Focusable = true;
     }
 
     public uint Dock => _dock;
+    internal QiyuModule CurrentModule => _module;
+    internal bool IsModuleAnimating => _moduleTimer is not null;
 
     public Rect CurrentIslandRect
     {
@@ -72,6 +82,9 @@ public sealed class IslandCanvas : FrameworkElement
     {
         if (_dock == dock) return;
         _dock = dock;
+        StopModuleTimer();
+        _outgoingModule = null;
+        _moduleProgress = 1;
         LoadDock(dock);
         InvalidateVisual();
     }
@@ -81,6 +94,9 @@ public sealed class IslandCanvas : FrameworkElement
         CancelHoverIntent();
         _timer?.Stop();
         _timer = null;
+        StopModuleTimer();
+        _outgoingModule = null;
+        _moduleProgress = 1;
         StopMascotTimer();
         _target = 0;
         _progress = 0;
@@ -190,6 +206,55 @@ public sealed class IslandCanvas : FrameworkElement
         _hoverTimer.Start();
     }
 
+    internal void SelectModule(QiyuModule module, bool animated = true)
+    {
+        if (_module == module) return;
+        var outgoing = _expanded;
+        _module = module;
+        var incoming = SceneBridge.Load(
+            true,
+            _dock,
+            _module,
+            _primaryState.GetValueOrDefault(_module));
+        if (animated && !_reduceMotion && _progress > 0.9)
+        {
+            _outgoingModule = outgoing;
+            _expanded = incoming;
+            _moduleProgress = 0;
+            StartModuleTimer();
+        }
+        else
+        {
+            StopModuleTimer();
+            _outgoingModule = null;
+            _moduleProgress = 1;
+            _expanded = incoming;
+        }
+        InvalidateVisual();
+    }
+
+    internal void CycleModule(bool forward = true)
+    {
+        SelectModule(_module.Next(forward));
+    }
+
+    internal void TogglePrimaryAction()
+    {
+        var updated = !_primaryState.GetValueOrDefault(_module);
+        _primaryState[_module] = updated;
+        var outgoing = _expanded;
+        _expanded = SceneBridge.Load(true, _dock, _module, updated);
+        if (!_reduceMotion && _progress > 0.9)
+        {
+            _outgoingModule = outgoing;
+            _moduleProgress = 0;
+            StartModuleTimer();
+        }
+        InvalidateVisual();
+    }
+
+    internal bool PrimaryActive(QiyuModule module) => _primaryState.GetValueOrDefault(module);
+
     internal void RefreshMotionPreference()
     {
         var updated = MotionPreferences.ReduceMotion;
@@ -201,6 +266,9 @@ public sealed class IslandCanvas : FrameworkElement
             _timer?.Stop();
             _timer = null;
             _progress = _target;
+            StopModuleTimer();
+            _outgoingModule = null;
+            _moduleProgress = 1;
             StopMascotTimer();
             RefreshMascot(0);
         }
@@ -222,7 +290,19 @@ public sealed class IslandCanvas : FrameworkElement
         }
         if (_progress > 0.001)
         {
-            DrawScene(drawingContext, _expanded, _progress, _palette);
+            if (_outgoingModule is not null && _moduleProgress < 0.999)
+            {
+                DrawScene(
+                    drawingContext,
+                    _outgoingModule,
+                    _progress * (1 - _moduleProgress),
+                    _palette);
+                DrawScene(drawingContext, _expanded, _progress * _moduleProgress, _palette);
+            }
+            else
+            {
+                DrawScene(drawingContext, _expanded, _progress, _palette);
+            }
             DrawScene(drawingContext, _mascot, _progress, _palette);
         }
         drawingContext.Pop();
@@ -232,7 +312,11 @@ public sealed class IslandCanvas : FrameworkElement
     private void LoadDock(uint dock)
     {
         _collapsed = SceneBridge.Load(false, dock);
-        _expanded = SceneBridge.Load(true, dock);
+        _expanded = SceneBridge.Load(
+            true,
+            dock,
+            _module,
+            _primaryState.GetValueOrDefault(_module));
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);
@@ -282,6 +366,36 @@ public sealed class IslandCanvas : FrameworkElement
             InvalidateVisual();
         };
         _mascotTimer.Start();
+    }
+
+    private void StartModuleTimer()
+    {
+        StopModuleTimer();
+        _moduleStarted = DateTime.UtcNow;
+        var duration = QiyuTokens.ModuleSwitchMs;
+        var easing = QiyuTokens.ModuleEasing;
+        _moduleTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(QiyuTokens.FrameIntervalMs)
+        };
+        _moduleTimer.Tick += (_, _) =>
+        {
+            _moduleProgress = MotionBridge.Value(0, 1, _moduleStarted, duration, easing, false);
+            InvalidateVisual();
+            if ((DateTime.UtcNow - _moduleStarted).TotalMilliseconds >= duration)
+            {
+                _moduleProgress = 1;
+                _outgoingModule = null;
+                StopModuleTimer();
+            }
+        };
+        _moduleTimer.Start();
+    }
+
+    private void StopModuleTimer()
+    {
+        _moduleTimer?.Stop();
+        _moduleTimer = null;
     }
 
     private void StopMascotTimer()

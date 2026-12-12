@@ -16,6 +16,7 @@ final class IslandPanel: NSPanel {
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
     private var isDragging = false
+    private var keyboardFocused = false
     private var freePlacement = false
     private let pinnedScreenIndex: Int? = {
         guard let raw = ProcessInfo.processInfo.environment["QIYU_SCREEN"],
@@ -66,12 +67,14 @@ final class IslandPanel: NSPanel {
         islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
         islandView.onDragEnded = { [weak self] point in self?.endDrag(at: point) }
         islandView.onRequestThemeEditor = { [weak self] in self?.onRequestThemeEditor?() }
+        islandView.onEngageKeyboardFocus = { [weak self] in self?.engageKeyboardFocus() }
+        islandView.onExitKeyboardFocus = { [weak self] in self?.releaseKeyboardFocus() }
         let initialScreen = preferredScreen()
         activeScreen = initialScreen
         position(on: initialScreen)
     }
 
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { keyboardFocused }
     override var canBecomeMain: Bool { false }
 
     var onRequestThemeEditor: (() -> Void)?
@@ -79,6 +82,17 @@ final class IslandPanel: NSPanel {
     func applyTheme(_ theme: QiyuActiveTheme) {
         self.theme = theme
         islandView.setTheme(theme)
+    }
+
+    func handlePointerEvent(_ event: NSEvent) {
+        guard keyboardFocused,
+              event.type == .leftMouseDown || event.type == .rightMouseDown else {
+            return
+        }
+        let inside = islandView.islandRectInScreen(window: self).contains(NSEvent.mouseLocation)
+        if !inside {
+            releaseKeyboardFocus()
+        }
     }
 
     func position(on screen: NSScreen?) {
@@ -139,6 +153,31 @@ final class IslandPanel: NSPanel {
 
     func refreshMotionPreference() {
         islandView.refreshMotionPreference()
+    }
+
+    private func engageKeyboardFocus() {
+        keyboardFocused = true
+        islandView.setKeyboardFocusMode(true)
+        makeKey()
+        makeFirstResponder(islandView)
+    }
+
+    private func releaseKeyboardFocus() {
+        guard keyboardFocused else { return }
+        keyboardFocused = false
+        islandView.setKeyboardFocusMode(false)
+        islandView.setExpanded(false)
+        if firstResponder === islandView {
+            makeFirstResponder(nil)
+        }
+        resignKey()
+    }
+
+    override func resignKey() {
+        keyboardFocused = false
+        islandView.setKeyboardFocusMode(false)
+        islandView.setExpanded(false)
+        super.resignKey()
     }
 
     private func beginDrag() {
@@ -304,7 +343,61 @@ final class IslandPanel: NSPanel {
                   islandView.isAnimating else {
                 return fail("frame-time baseline regressed")
             }
+
+            islandView.selectModule(.focus)
+            guard islandView.currentModule == .focus,
+                  islandView.isModuleAnimating else {
+                return fail("module switch animation did not start")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            guard !islandView.isModuleAnimating else {
+                return fail("module switch animation did not settle")
+            }
+
+            let initialFocusState = islandView.primaryActive(for: .focus)
+            guard islandView.performKeyboardAction(keyCode: 49) else {
+                return fail("Space key action was not accepted")
+            }
+            let toggledFocusState = islandView.primaryActive(for: .focus)
+            guard toggledFocusState != initialFocusState else {
+                return fail("Space did not toggle module primary state")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+
+            islandView.selectModule(.tasks)
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.selectModule(.focus)
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            guard islandView.primaryActive(for: .focus) == toggledFocusState else {
+                return fail("module primary state was not retained")
+            }
+
+            let expectedNext = islandView.currentModule.next()
+            guard islandView.performKeyboardAction(keyCode: 48),
+                  islandView.currentModule == expectedNext else {
+                return fail("Tab did not cycle modules")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            guard islandView.performKeyboardAction(keyCode: 20),
+                  islandView.currentModule == .tasks else {
+                return fail("number key 3 did not select Tasks")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            guard islandView.performKeyboardAction(keyCode: 18),
+                  islandView.currentModule == .music else {
+                return fail("number key 1 did not select Music")
+            }
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
         }
+
+        engageKeyboardFocus()
+        guard canBecomeKey, firstResponder === islandView else {
+            return fail("keyboard focus was not transferred to the island")
+        }
+        guard islandView.performKeyboardAction(keyCode: 53), !canBecomeKey else {
+            return fail("Escape did not release keyboard focus")
+        }
+        pumpRunLoop(for: 0.25)
 
         islandView.setProgressForVisual(0)
         islandView.setOledOffset(QiyuOffset(x: 0, y: 0))
@@ -404,6 +497,13 @@ final class IslandView: NSView {
     private let scale: CGFloat
     private var collapsedScene: QiyuScene
     private var expandedScene: QiyuScene
+    private var outgoingModuleScene: QiyuScene?
+    private var module: QiyuModule
+    private var primaryState: [QiyuModule: Bool]
+    private var moduleProgress: CGFloat = 1
+    private var moduleAnimation: Timer?
+    private var moduleAnimationStartedAt = Date()
+    private var keepsExpandedForKeyboard = false
     private var collapsedPlacement: QiyuPanelPlacement
     private var expandedPlacement: QiyuPanelPlacement
     private var progress: CGFloat = 0
@@ -432,19 +532,31 @@ final class IslandView: NSView {
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
     var onRequestThemeEditor: (() -> Void)?
+    var onEngageKeyboardFocus: (() -> Void)?
+    var onExitKeyboardFocus: (() -> Void)?
     var onVisualUpdate: ((NSRect, CGFloat) -> Void)?
 
     init(frame: NSRect, dock: QiyuDock, scale: CGFloat, theme: QiyuActiveTheme) {
         let mascotOverride = QiyuMascotExpression.environmentOverride
         let mascotExpression = mascotOverride ?? .idle
+        let initialModule = QiyuModule.environmentOverride
         self.dock = dock
         self.theme = theme
         self.scale = scale
+        module = initialModule
+        primaryState = Dictionary(
+            uniqueKeysWithValues: QiyuModule.allCases.map { ($0, false) }
+        )
         self.mascotExpression = mascotExpression
         self.hasMascotOverride = mascotOverride != nil
         reduceMotion = QiyuMotionPreferences.reduceMotion
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
-        expandedScene = SceneBridge.scene(.expanded, dock: dock)
+        expandedScene = SceneBridge.scene(
+            .expanded,
+            dock: dock,
+            module: initialModule,
+            primaryActive: false
+        )
         mascotScene = SceneBridge.mascot(dock: dock, expression: mascotExpression, seconds: 0)
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
@@ -472,6 +584,7 @@ final class IslandView: NSView {
     }
 
     override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
@@ -501,6 +614,7 @@ final class IslandView: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        guard !keepsExpandedForKeyboard else { return }
         if !isDragging {
             requestExpanded(false)
             setMascotExpression(.idle)
@@ -522,6 +636,7 @@ final class IslandView: NSView {
     override func mouseDown(with event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
         guard currentIslandRect.contains(local) else { return }
+        onEngageKeyboardFocus?()
         cancelHoverIntent()
         setExpanded(true)
         dragStart = local
@@ -536,6 +651,7 @@ final class IslandView: NSView {
         if !isDragging && hypot(local.x - start.x, local.y - start.y) > 4 {
             isDragging = true
             setMascotExpression(.alert)
+            onExitKeyboardFocus?()
             onDragBegan?()
         }
         guard isDragging else { return }
@@ -555,14 +671,104 @@ final class IslandView: NSView {
         showTransientExpression(didDrag ? .curious : .happy, duration: 0.75)
     }
 
+    override func keyDown(with event: NSEvent) {
+        guard performKeyboardAction(keyCode: event.keyCode) else {
+            super.keyDown(with: event)
+            return
+        }
+    }
+
     func collapseForDrag() {
         cancelHoverIntent()
         animation?.invalidate()
         animation = nil
+        stopModuleAnimation()
         stopMascotAnimation()
         targetProgress = 0
         progress = 0
         needsDisplay = true
+    }
+
+    func selectModule(_ newModule: QiyuModule, animated: Bool = true) {
+        guard newModule != module else { return }
+        let outgoing = expandedScene
+        module = newModule
+        let incoming = SceneBridge.scene(
+            .expanded,
+            dock: dock,
+            module: module,
+            primaryActive: primaryState[module] ?? false
+        )
+        if animated, !reduceMotion, progress > 0.9 {
+            outgoingModuleScene = outgoing
+            expandedScene = incoming
+            moduleProgress = 0
+            startModuleAnimation()
+        } else {
+            stopModuleAnimation()
+            outgoingModuleScene = nil
+            moduleProgress = 1
+            expandedScene = incoming
+        }
+        needsDisplay = true
+    }
+
+    func cycleModule(forward: Bool = true) {
+        selectModule(module.next(forward: forward))
+    }
+
+    func togglePrimaryAction() {
+        let updated = !(primaryState[module] ?? false)
+        primaryState[module] = updated
+        let outgoing = expandedScene
+        expandedScene = SceneBridge.scene(
+            .expanded,
+            dock: dock,
+            module: module,
+            primaryActive: updated
+        )
+        if !reduceMotion, progress > 0.9 {
+            outgoingModuleScene = outgoing
+            moduleProgress = 0
+            startModuleAnimation()
+        }
+        needsDisplay = true
+    }
+
+    @discardableResult
+    func performKeyboardAction(
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags = []
+    ) -> Bool {
+        switch keyCode {
+        case 53:
+            onExitKeyboardFocus?()
+            return true
+        case 49:
+            togglePrimaryAction()
+            return true
+        case 48:
+            cycleModule(forward: !modifiers.contains(.shift))
+            return true
+        case 18:
+            selectModule(.music)
+            return true
+        case 19:
+            selectModule(.focus)
+            return true
+        case 20:
+            selectModule(.tasks)
+            return true
+        default:
+            return false
+        }
+    }
+
+    func setKeyboardFocusMode(_ active: Bool) {
+        keepsExpandedForKeyboard = active
+        if active {
+            setExpanded(true)
+        }
     }
 
     func setExpanded(_ expanded: Bool) {
@@ -632,6 +838,7 @@ final class IslandView: NSView {
     func requestExpanded(_ expanded: Bool) {
         guard !isDragging else { return }
         guard expanded else {
+            if keepsExpandedForKeyboard { return }
             cancelHoverIntent()
             setExpanded(false)
             return
@@ -666,6 +873,9 @@ final class IslandView: NSView {
             cancelHoverIntent()
             animation?.invalidate()
             animation = nil
+            stopModuleAnimation()
+            outgoingModuleScene = nil
+            moduleProgress = 1
             progress = targetProgress
             stopMascotAnimation()
             refreshMascot(seconds: 0)
@@ -685,9 +895,17 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
-    var isAnimating: Bool { animation != nil || mascotAnimation != nil }
+    var isAnimating: Bool {
+        animation != nil || mascotAnimation != nil || moduleAnimation != nil
+    }
     var isReducedMotion: Bool { reduceMotion }
     var currentProgress: CGFloat { progress }
+    var currentModule: QiyuModule { module }
+    var isModuleAnimating: Bool { moduleAnimation != nil }
+
+    func primaryActive(for module: QiyuModule) -> Bool {
+        primaryState[module] ?? false
+    }
 
     func beginFrameProbe() {
         frameProbeTimestamps.removeAll(keepingCapacity: true)
@@ -711,6 +929,9 @@ final class IslandView: NSView {
     func setProgressForVisual(_ value: CGFloat) {
         animation?.invalidate()
         animation = nil
+        stopModuleAnimation()
+        outgoingModuleScene = nil
+        moduleProgress = 1
         stopMascotAnimation()
         refreshMascot(seconds: 0)
         progress = value
@@ -749,7 +970,15 @@ final class IslandView: NSView {
         guard newDock != dock else { return }
         dock = newDock
         collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
-        expandedScene = SceneBridge.scene(.expanded, dock: dock)
+        stopModuleAnimation()
+        outgoingModuleScene = nil
+        moduleProgress = 1
+        expandedScene = SceneBridge.scene(
+            .expanded,
+            dock: dock,
+            module: module,
+            primaryActive: primaryState[module] ?? false
+        )
         refreshMascot(seconds: 0)
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
@@ -807,6 +1036,45 @@ final class IslandView: NSView {
         }
         expressionReset = reset
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: reset)
+    }
+
+    private func startModuleAnimation() {
+        stopModuleAnimation()
+        moduleAnimationStartedAt = Date()
+        let duration = QiyuTokens.moduleSwitchMs / 1000.0
+        let timer = Timer(
+            timeInterval: QiyuTokens.frameIntervalMs / 1000.0,
+            repeats: true
+        ) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            let elapsed = Date().timeIntervalSince(self.moduleAnimationStartedAt)
+            self.moduleProgress = MotionBridge.value(
+                start: 0,
+                target: 1,
+                elapsed: elapsed,
+                duration: duration,
+                easing: QiyuTokens.moduleEasing,
+                reduceMotion: false
+            )
+            self.needsDisplay = true
+            self.displayIfNeeded()
+            if elapsed >= duration {
+                self.moduleProgress = 1
+                self.outgoingModuleScene = nil
+                timer.invalidate()
+                self.moduleAnimation = nil
+            }
+        }
+        moduleAnimation = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopModuleAnimation() {
+        moduleAnimation?.invalidate()
+        moduleAnimation = nil
     }
 
     private func startMascotAnimation() {
@@ -897,7 +1165,15 @@ final class IslandView: NSView {
             draw(scene: collapsedScene, alpha: 1 - progress)
         }
         if progress > 0.001 {
-            draw(scene: expandedScene, alpha: progress)
+            if let outgoingModuleScene, moduleProgress < 0.999 {
+                draw(
+                    scene: outgoingModuleScene,
+                    alpha: progress * (1 - moduleProgress)
+                )
+                draw(scene: expandedScene, alpha: progress * moduleProgress)
+            } else {
+                draw(scene: expandedScene, alpha: progress)
+            }
             draw(scene: mascotScene, alpha: progress)
         }
         context.restoreGState()

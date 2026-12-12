@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private (int X, int Y) _dragCursor;
     private QiyuActiveTheme _activeTheme = ThemeStore.Current;
     private ThemeEditorWindow? _themeEditor;
+    private bool _keyboardEngaged;
+    private IntPtr _previousForeground;
 
     public MainWindow()
     {
@@ -31,6 +33,8 @@ public partial class MainWindow : Window
         Island.MouseLeftButtonDown += OnIslandMouseDown;
         Island.MouseLeftButtonUp += OnIslandMouseUp;
         Island.MouseRightButtonUp += OnIslandRightClick;
+        PreviewKeyDown += OnPreviewKeyDown;
+        Deactivated += OnDeactivated;
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -96,6 +100,7 @@ public partial class MainWindow : Window
             if (!_dragging && Math.Abs(dx) + Math.Abs(dy) > 4 * scale)
             {
                 _dragging = true;
+                if (_keyboardEngaged) ReleaseKeyboardFocus();
                 Island.CollapseNow();
                 if (MascotSelection.ExplicitValue is null)
                 {
@@ -148,12 +153,83 @@ public partial class MainWindow : Window
         _dragging = false;
         _freePlacement = false;
         _dragCursor = MonitorService.CursorPixels();
+        EngageKeyboardFocus();
         Island.SetExpanded(true);
         if (MascotSelection.ExplicitValue is null)
         {
             Island.SetMascotExpression(QiyuMascotExpression.Happy);
         }
         Island.CaptureMouse();
+    }
+
+    private void EngageKeyboardFocus()
+    {
+        if (_handle == IntPtr.Zero) return;
+        if (_keyboardEngaged)
+        {
+            Focus();
+            Keyboard.Focus(Island);
+            return;
+        }
+        _previousForeground = NativeWindow.ForegroundWindow();
+        _keyboardEngaged = true;
+        NativeWindow.ApplyKeyboardFocusStyle(_handle);
+        Activate();
+        Focus();
+        Keyboard.Focus(Island);
+    }
+
+    private void ReleaseKeyboardFocus(bool collapse = true)
+    {
+        if (!_keyboardEngaged) return;
+        _keyboardEngaged = false;
+        if (collapse) Island.SetExpanded(false);
+        if (_handle != IntPtr.Zero) NativeWindow.ApplyNonActivatingStyle(_handle);
+        Keyboard.ClearFocus();
+        if (_previousForeground != _handle)
+        {
+            NativeWindow.RestoreForegroundWindow(_previousForeground);
+        }
+        _previousForeground = IntPtr.Zero;
+    }
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!_keyboardEngaged) return;
+        var handled = true;
+        switch (e.Key)
+        {
+            case Key.Escape:
+                ReleaseKeyboardFocus();
+                break;
+            case Key.Space:
+                Island.TogglePrimaryAction();
+                break;
+            case Key.Tab:
+                Island.CycleModule((Keyboard.Modifiers & ModifierKeys.Shift) == 0);
+                break;
+            case Key.D1:
+            case Key.NumPad1:
+                Island.SelectModule(QiyuModule.Music);
+                break;
+            case Key.D2:
+            case Key.NumPad2:
+                Island.SelectModule(QiyuModule.Focus);
+                break;
+            case Key.D3:
+            case Key.NumPad3:
+                Island.SelectModule(QiyuModule.Tasks);
+                break;
+            default:
+                handled = false;
+                break;
+        }
+        if (handled) e.Handled = true;
+    }
+
+    private void OnDeactivated(object? sender, EventArgs e)
+    {
+        if (_keyboardEngaged) ReleaseKeyboardFocus();
     }
 
     private void OnIslandMouseUp(object sender, MouseButtonEventArgs e)
@@ -260,6 +336,7 @@ public partial class MainWindow : Window
         _monitorTimer = null;
         _source?.RemoveHook(WndProc);
         _source = null;
+        _keyboardEngaged = false;
         _themeEditor?.Close();
         _themeEditor = null;
     }

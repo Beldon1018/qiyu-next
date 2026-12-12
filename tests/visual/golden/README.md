@@ -30,3 +30,10 @@ compare them with:
 ./scripts/macos-mascot-matrix.sh
 ./scripts/macos-mascot-regression.sh
 ```
+
+`modules/` contains the Music, Focus, and Tasks pages:
+
+```bash
+./scripts/macos-module-matrix.sh
+./scripts/macos-module-regression.sh
+```

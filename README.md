@@ -26,6 +26,8 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
+- Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
+- Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -113,6 +115,12 @@ Reduced motion can be forced with `QIYU_REDUCE_MOTION=0|1`; otherwise the
 macOS accessibility preference and Windows animation preference are used.
 Right-click the island to open the theme editor. Built-in themes can be selected
 directly; edited palettes are saved as a reusable custom theme.
+Click the island once to engage keyboard mode:
+
+- `Tab` / `Shift+Tab` cycle modules
+- `1`, `2`, `3` select Music, Focus, or Tasks
+- `Space` toggles the active module's primary state
+- `Esc` releases keyboard focus and collapses the island
 
 The macOS static shell smoke is:
 
@@ -121,6 +129,8 @@ The macOS static shell smoke is:
 ./scripts/macos-reduced-motion-smoke.sh
 ./scripts/macos-frame-baseline.sh
 ./scripts/macos-theme-editor-capture.sh
+./scripts/macos-module-matrix.sh
+./scripts/macos-module-regression.sh
 ```
 
 The macOS visual fixture and regression commands are:
@@ -145,6 +155,8 @@ The transition and accessibility contract is documented in
 [`docs/MOTION.md`](docs/MOTION.md).
 Theme roles, validation, and persistence are documented in
 [`docs/THEMES.md`](docs/THEMES.md).
+Module and keyboard behavior is documented in
+[`docs/NAVIGATION.md`](docs/NAVIGATION.md).
 
 ## License
 

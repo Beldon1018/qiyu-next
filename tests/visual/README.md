@@ -29,3 +29,6 @@ It is generated and checked by `scripts/macos-mascot-matrix.sh` and
 The theme editor has a structural capture smoke in
 `scripts/macos-theme-editor-capture.sh`. Animation cadence and render time are
 gated by `scripts/macos-frame-baseline.sh`.
+
+Music, Focus, and Tasks pages are stored in `tests/visual/golden/modules` and
+checked by `scripts/macos-module-regression.sh`.

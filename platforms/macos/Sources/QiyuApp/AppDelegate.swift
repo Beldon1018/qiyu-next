@@ -123,9 +123,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func installPointerMonitors() {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDown, .rightMouseDown]
-        ) { [weak self] _ in
+        ) { [weak self] event in
             guard let self, let panel = self.panel else { return }
             panel.updateMousePassthrough(at: NSEvent.mouseLocation)
+            panel.handlePointerEvent(event)
         }
 
         localMonitor = NSEvent.addLocalMonitorForEvents(
@@ -134,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, let panel = self.panel else { return event }
             panel.updateMousePassthrough(at: NSEvent.mouseLocation)
             panel.updateHover(at: NSEvent.mouseLocation)
+            panel.handlePointerEvent(event)
             return event
         }
     }

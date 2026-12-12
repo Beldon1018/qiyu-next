@@ -2,9 +2,19 @@ import CQiyuFFI
 import Foundation
 
 enum SceneBridge {
-    static func scene(_ mode: QiyuMode, dock: QiyuDock = .top) -> QiyuScene {
-        guard let raw = qiyu_scene_for_dock_json(mode.rawValue, dock.rawValue) else {
-            fatalError("qiyu_scene_for_dock_json returned null")
+    static func scene(
+        _ mode: QiyuMode,
+        dock: QiyuDock = .top,
+        module: QiyuModule = .music,
+        primaryActive: Bool = false
+    ) -> QiyuScene {
+        guard let raw = qiyu_scene_for_dock_module_json(
+            mode.rawValue,
+            dock.rawValue,
+            module.rawValue,
+            primaryActive ? 1 : 0
+        ) else {
+            fatalError("qiyu_scene_for_dock_module_json returned null")
         }
         defer { qiyu_string_free(raw) }
         let json = String(cString: raw)

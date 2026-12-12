@@ -1,5 +1,5 @@
 use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::scene::{Align, Element, IslandMode, IslandModule, Rect, Scene};
 
 pub const CANVAS_WIDTH: f32 = 760.0;
 pub const CANVAS_HEIGHT: f32 = 480.0;
@@ -28,9 +28,13 @@ pub fn island_rect(mode: IslandMode) -> Rect {
 }
 
 pub fn scene(mode: IslandMode) -> Scene {
+    scene_for_module(mode, IslandModule::Music, false)
+}
+
+pub fn scene_for_module(mode: IslandMode, module: IslandModule, primary_active: bool) -> Scene {
     match mode {
         IslandMode::Collapsed => collapsed(),
-        IslandMode::Expanded => expanded(),
+        IslandMode::Expanded => expanded(module, primary_active),
     }
 }
 
@@ -39,10 +43,19 @@ pub fn scene(mode: IslandMode) -> Scene {
 /// placement changes. A future vertical side-rail layout can be introduced
 /// without changing the placement contract.
 pub fn scene_for_dock(mode: IslandMode, dock: Dock) -> Scene {
+    scene_for_dock_module(mode, dock, IslandModule::Music, false)
+}
+
+pub fn scene_for_dock_module(
+    mode: IslandMode,
+    dock: Dock,
+    module: IslandModule,
+    primary_active: bool,
+) -> Scene {
     if mode == IslandMode::Collapsed && matches!(dock, Dock::Left | Dock::Right) {
         return side_collapsed(dock);
     }
-    let mut scene = scene(mode);
+    let mut scene = scene_for_module(mode, module, primary_active);
     let base = island_rect(mode);
     let target =
         panel_placement(Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT), dock, mode).island;
@@ -192,9 +205,14 @@ fn collapsed() -> Scene {
     }
 }
 
-fn expanded() -> Scene {
+fn expanded(module: IslandModule, primary_active: bool) -> Scene {
     let r = island_rect(IslandMode::Expanded);
-    let elements = vec![
+    let nav_selection_y = match module {
+        IslandModule::Music => r.y + 151.0,
+        IslandModule::Focus => r.y + 185.0,
+        IslandModule::Tasks => r.y + 219.0,
+    };
+    let mut elements = vec![
         Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0)
             .with_shadow()
             .with_opacity(0.94),
@@ -240,6 +258,25 @@ fn expanded() -> Scene {
             18.0,
         ),
         Element::rect(
+            "nav-selection",
+            "rim",
+            r.x + 34.0,
+            nav_selection_y,
+            126.0,
+            30.0,
+            10.0,
+        )
+        .with_opacity(0.3),
+        Element::rect(
+            "nav-selection-bar",
+            "accent",
+            r.x + 34.0,
+            nav_selection_y + 8.0,
+            3.0,
+            14.0,
+            1.5,
+        ),
+        Element::rect(
             "main-card",
             "surface.raised",
             r.x + 190.0,
@@ -268,70 +305,9 @@ fn expanded() -> Scene {
             10.0,
             Align::Left,
         ),
-        Element::text(
-            "music",
-            "text.primary",
-            r.x + 44.0,
-            r.y + 156.0,
-            110.0,
-            22.0,
-            "Music",
-            15.0,
-            Align::Left,
-        ),
-        Element::text(
-            "focus",
-            "text.secondary",
-            r.x + 44.0,
-            r.y + 190.0,
-            110.0,
-            20.0,
-            "Focus",
-            13.0,
-            Align::Left,
-        ),
-        Element::text(
-            "tasks",
-            "text.secondary",
-            r.x + 44.0,
-            r.y + 220.0,
-            110.0,
-            20.0,
-            "Tasks",
-            13.0,
-            Align::Left,
-        ),
-        Element::text(
-            "main-title",
-            "text.primary",
-            r.x + 214.0,
-            r.y + 124.0,
-            260.0,
-            20.0,
-            "Nascent light",
-            16.0,
-            Align::Left,
-        ),
-        Element::path(
-            "main-play",
-            "accent",
-            r.x + 532.0,
-            r.y + 126.0,
-            vec![[0.0, 0.0], [0.0, 10.0], [8.0, 5.0]],
-            0.0,
-            true,
-        ),
-        Element::text(
-            "main-artist",
-            "text.secondary",
-            r.x + 214.0,
-            r.y + 150.0,
-            260.0,
-            18.0,
-            "Qiyu Signal",
-            11.0,
-            Align::Left,
-        ),
+        module_nav_item(r, module, IslandModule::Music, "music", "Music", 157.0),
+        module_nav_item(r, module, IslandModule::Focus, "focus", "Focus", 191.0),
+        module_nav_item(r, module, IslandModule::Tasks, "tasks", "Tasks", 225.0),
         Element::text(
             "telemetry-title",
             "text.secondary",
@@ -390,20 +366,289 @@ fn expanded() -> Scene {
             "text.secondary",
             r.x + 28.0,
             r.y + 432.0,
-            500.0,
+            560.0,
             16.0,
-            "Hover  ·  Right-click theme  ·  Space play  ·  Esc",
+            "Tab / 1–3 module  ·  Space action  ·  Esc release  ·  Right-click theme",
             9.0,
             Align::Left,
         ),
         Element::circle("accent", "accent", r.x + 684.0, r.y + 22.0, 7.0),
     ];
+
+    let (title, subtitle) = module_copy(module, primary_active);
+    elements.push(Element::text(
+        "main-title",
+        "text.primary",
+        r.x + 214.0,
+        r.y + 124.0,
+        270.0,
+        22.0,
+        title,
+        16.0,
+        Align::Left,
+    ));
+    elements.push(Element::text(
+        "main-artist",
+        "text.secondary",
+        r.x + 214.0,
+        r.y + 150.0,
+        280.0,
+        18.0,
+        subtitle,
+        11.0,
+        Align::Left,
+    ));
+    append_primary_icon(&mut elements, r, primary_active);
+
+    match module {
+        IslandModule::Music => append_music_content(&mut elements, r, primary_active),
+        IslandModule::Focus => append_focus_content(&mut elements, r, primary_active),
+        IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active),
+    }
+
     Scene {
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         mode: IslandMode::Expanded,
         elements,
     }
+}
+
+fn module_nav_item(
+    r: Rect,
+    selected: IslandModule,
+    item: IslandModule,
+    id: &str,
+    label: &str,
+    y: f32,
+) -> Element {
+    Element::text(
+        id,
+        if selected == item {
+            "accent"
+        } else {
+            "text.secondary"
+        },
+        r.x + 44.0,
+        r.y + y,
+        110.0,
+        20.0,
+        label,
+        if selected == item { 15.0 } else { 13.0 },
+        Align::Left,
+    )
+}
+
+fn module_copy(module: IslandModule, primary_active: bool) -> (&'static str, &'static str) {
+    match module {
+        IslandModule::Music => (
+            "Nascent light",
+            if primary_active {
+                "Qiyu Signal · Playing"
+            } else {
+                "Qiyu Signal · Paused"
+            },
+        ),
+        IslandModule::Focus => ("Focus session", "25 minute deep work block"),
+        IslandModule::Tasks => (
+            "Today",
+            if primary_active {
+                "3 tasks · 1 complete"
+            } else {
+                "3 tasks · 1 in progress"
+            },
+        ),
+    }
+}
+
+fn append_primary_icon(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+    if primary_active {
+        elements.push(Element::path(
+            "main-pause-left",
+            "accent",
+            r.x + 532.0,
+            r.y + 126.0,
+            vec![[0.0, 0.0], [3.5, 0.0], [3.5, 11.0], [0.0, 11.0]],
+            0.0,
+            true,
+        ));
+        elements.push(Element::path(
+            "main-pause-right",
+            "accent",
+            r.x + 538.5,
+            r.y + 126.0,
+            vec![[0.0, 0.0], [3.5, 0.0], [3.5, 11.0], [0.0, 11.0]],
+            0.0,
+            true,
+        ));
+    } else {
+        elements.push(Element::path(
+            "main-play",
+            "accent",
+            r.x + 532.0,
+            r.y + 126.0,
+            vec![[0.0, 0.0], [0.0, 11.0], [9.0, 5.5]],
+            0.0,
+            true,
+        ));
+    }
+}
+
+fn append_music_content(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+    elements.push(
+        Element::text(
+            "music-state",
+            if primary_active {
+                "accent"
+            } else {
+                "text.secondary"
+            },
+            r.x + 214.0,
+            r.y + 184.0,
+            150.0,
+            18.0,
+            if primary_active { "PLAYING" } else { "PAUSED" },
+            10.0,
+            Align::Left,
+        )
+        .with_opacity(0.9),
+    );
+    elements.push(Element::line(
+        "music-progress-track",
+        "rim",
+        r.x + 214.0,
+        r.y + 354.0,
+        300.0,
+        3.0,
+        3.0,
+    ));
+    elements.push(Element::line(
+        "music-progress",
+        "accent",
+        r.x + 214.0,
+        r.y + 354.0,
+        if primary_active { 148.0 } else { 62.0 },
+        3.0,
+        3.0,
+    ));
+    elements.push(Element::text(
+        "music-time",
+        "text.secondary",
+        r.x + 214.0,
+        r.y + 368.0,
+        300.0,
+        16.0,
+        if primary_active {
+            "1:42 / 3:18"
+        } else {
+            "0:42 / 3:18"
+        },
+        10.0,
+        Align::Left,
+    ));
+}
+
+fn append_focus_content(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+    elements.push(Element::text(
+        "focus-time",
+        "text.primary",
+        r.x + 214.0,
+        r.y + 202.0,
+        300.0,
+        72.0,
+        if primary_active { "24:59" } else { "25:00" },
+        50.0,
+        Align::Center,
+    ));
+    elements.push(Element::text(
+        "focus-state",
+        if primary_active {
+            "accent"
+        } else {
+            "text.secondary"
+        },
+        r.x + 214.0,
+        r.y + 282.0,
+        300.0,
+        18.0,
+        if primary_active {
+            "DEEP WORK · RUNNING"
+        } else {
+            "READY TO BEGIN"
+        },
+        10.0,
+        Align::Center,
+    ));
+    elements.push(Element::line(
+        "focus-progress-track",
+        "rim",
+        r.x + 244.0,
+        r.y + 330.0,
+        240.0,
+        3.0,
+        3.0,
+    ));
+    elements.push(Element::line(
+        "focus-progress",
+        "accent",
+        r.x + 244.0,
+        r.y + 330.0,
+        if primary_active { 8.0 } else { 0.0 },
+        3.0,
+        3.0,
+    ));
+}
+
+fn append_tasks_content(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+    let tasks = [
+        ("task-1", "Prepare release notes", primary_active),
+        ("task-2", "Review accessibility pass", false),
+        ("task-3", "Publish desktop beta", false),
+    ];
+    for (index, (id, label, complete)) in tasks.iter().enumerate() {
+        let y = r.y + 194.0 + index as f32 * 38.0;
+        elements.push(Element::circle(
+            &format!("{id}-dot"),
+            if *complete { "success" } else { "rim" },
+            r.x + 216.0,
+            y + 2.0,
+            10.0,
+        ));
+        elements.push(Element::text(
+            &format!("{id}-label"),
+            if *complete {
+                "text.secondary"
+            } else {
+                "text.primary"
+            },
+            r.x + 236.0,
+            y,
+            260.0,
+            20.0,
+            label,
+            12.0,
+            Align::Left,
+        ));
+    }
+    elements.push(Element::text(
+        "tasks-state",
+        if primary_active {
+            "accent"
+        } else {
+            "text.secondary"
+        },
+        r.x + 214.0,
+        r.y + 318.0,
+        300.0,
+        18.0,
+        if primary_active {
+            "1 COMPLETE · KEEP GOING"
+        } else {
+            "1 IN PROGRESS"
+        },
+        10.0,
+        Align::Left,
+    ));
 }
 
 impl Element {
@@ -481,6 +726,38 @@ mod tests {
     }
 
     #[test]
+    fn modules_have_distinct_content_and_primary_state() {
+        let music = scene_for_module(IslandMode::Expanded, IslandModule::Music, false);
+        let focus = scene_for_module(IslandMode::Expanded, IslandModule::Focus, false);
+        let active_focus = scene_for_module(IslandMode::Expanded, IslandModule::Focus, true);
+        let tasks = scene_for_module(IslandMode::Expanded, IslandModule::Tasks, false);
+        assert!(music
+            .elements
+            .iter()
+            .any(|element| element.id == "music-progress"));
+        assert!(focus
+            .elements
+            .iter()
+            .any(|element| element.id == "focus-time"));
+        assert!(tasks
+            .elements
+            .iter()
+            .any(|element| element.id == "task-1-label"));
+        let idle = focus
+            .elements
+            .iter()
+            .find(|element| element.id == "focus-time")
+            .and_then(|element| element.text.as_deref());
+        let active = active_focus
+            .elements
+            .iter()
+            .find(|element| element.id == "focus-time")
+            .and_then(|element| element.text.as_deref());
+        assert_eq!(idle, Some("25:00"));
+        assert_eq!(active, Some("24:59"));
+    }
+
+    #[test]
     fn surface_has_no_outer_shoulder_flare() {
         for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
             let scene = scene(mode);
@@ -513,13 +790,33 @@ mod tests {
             (IslandMode::Expanded, Dock::Bottom, "expanded-bottom.json"),
             (IslandMode::Expanded, Dock::Left, "expanded-left.json"),
             (IslandMode::Expanded, Dock::Right, "expanded-right.json"),
+            (
+                IslandMode::Expanded,
+                Dock::Top,
+                "expanded-module-focus.json",
+            ),
+            (
+                IslandMode::Expanded,
+                Dock::Top,
+                "expanded-module-tasks.json",
+            ),
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../tests/visual/scenes")
                 .join(file);
             let expected = std::fs::read_to_string(&path)
                 .unwrap_or_else(|_| panic!("missing visual snapshot {}", path.display()));
-            let actual = serde_json::to_string_pretty(&scene_for_dock(mode, dock)).unwrap() + "\n";
+            let module = if file.contains("module-focus") {
+                IslandModule::Focus
+            } else if file.contains("module-tasks") {
+                IslandModule::Tasks
+            } else {
+                IslandModule::Music
+            };
+            let actual =
+                serde_json::to_string_pretty(&scene_for_dock_module(mode, dock, module, false))
+                    .unwrap()
+                    + "\n";
             assert_eq!(
                 actual, expected,
                 "scene snapshot drifted for {mode:?} {dock:?}"

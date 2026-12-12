@@ -95,6 +95,36 @@
       "align": "left"
     },
     {
+      "id": "nav-selection",
+      "kind": "rect",
+      "role": "rim",
+      "x": 42.0,
+      "y": 171.0,
+      "width": 126.0,
+      "height": 30.0,
+      "radius": 10.0,
+      "opacity": 0.3,
+      "strokeWidth": 0.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left"
+    },
+    {
+      "id": "nav-selection-bar",
+      "kind": "rect",
+      "role": "accent",
+      "x": 42.0,
+      "y": 179.0,
+      "width": 3.0,
+      "height": 14.0,
+      "radius": 1.5,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left"
+    },
+    {
       "id": "main-card",
       "kind": "rect",
       "role": "surface.raised",
@@ -142,11 +172,11 @@
     {
       "id": "music",
       "kind": "text",
-      "role": "text.primary",
+      "role": "accent",
       "x": 52.0,
-      "y": 176.0,
+      "y": 177.0,
       "width": 110.0,
-      "height": 22.0,
+      "height": 20.0,
       "radius": 0.0,
       "opacity": 1.0,
       "strokeWidth": 0.0,
@@ -159,7 +189,7 @@
       "kind": "text",
       "role": "text.secondary",
       "x": 52.0,
-      "y": 210.0,
+      "y": 211.0,
       "width": 110.0,
       "height": 20.0,
       "radius": 0.0,
@@ -174,7 +204,7 @@
       "kind": "text",
       "role": "text.secondary",
       "x": 52.0,
-      "y": 240.0,
+      "y": 245.0,
       "width": 110.0,
       "height": 20.0,
       "radius": 0.0,
@@ -182,66 +212,6 @@
       "strokeWidth": 0.0,
       "text": "Tasks",
       "fontSize": 13.0,
-      "align": "left"
-    },
-    {
-      "id": "main-title",
-      "kind": "text",
-      "role": "text.primary",
-      "x": 222.0,
-      "y": 144.0,
-      "width": 260.0,
-      "height": 20.0,
-      "radius": 0.0,
-      "opacity": 1.0,
-      "strokeWidth": 0.0,
-      "text": "Nascent light",
-      "fontSize": 16.0,
-      "align": "left"
-    },
-    {
-      "id": "main-play",
-      "kind": "path",
-      "role": "accent",
-      "x": 540.0,
-      "y": 146.0,
-      "width": 0.0,
-      "height": 0.0,
-      "radius": 0.0,
-      "opacity": 1.0,
-      "strokeWidth": 0.0,
-      "text": null,
-      "fontSize": 0.0,
-      "align": "left",
-      "points": [
-        [
-          0.0,
-          0.0
-        ],
-        [
-          0.0,
-          10.0
-        ],
-        [
-          8.0,
-          5.0
-        ]
-      ],
-      "closed": true
-    },
-    {
-      "id": "main-artist",
-      "kind": "text",
-      "role": "text.secondary",
-      "x": 222.0,
-      "y": 170.0,
-      "width": 260.0,
-      "height": 18.0,
-      "radius": 0.0,
-      "opacity": 1.0,
-      "strokeWidth": 0.0,
-      "text": "Qiyu Signal",
-      "fontSize": 11.0,
       "align": "left"
     },
     {
@@ -325,12 +295,12 @@
       "role": "text.secondary",
       "x": 36.0,
       "y": 452.0,
-      "width": 500.0,
+      "width": 560.0,
       "height": 16.0,
       "radius": 0.0,
       "opacity": 1.0,
       "strokeWidth": 0.0,
-      "text": "Hover  ·  Right-click theme  ·  Space play  ·  Esc",
+      "text": "Tab / 1–3 module  ·  Space action  ·  Esc release  ·  Right-click theme",
       "fontSize": 9.0,
       "align": "left"
     },
@@ -347,6 +317,126 @@
       "strokeWidth": 0.0,
       "text": null,
       "fontSize": 0.0,
+      "align": "left"
+    },
+    {
+      "id": "main-title",
+      "kind": "text",
+      "role": "text.primary",
+      "x": 222.0,
+      "y": 144.0,
+      "width": 270.0,
+      "height": 22.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": "Nascent light",
+      "fontSize": 16.0,
+      "align": "left"
+    },
+    {
+      "id": "main-artist",
+      "kind": "text",
+      "role": "text.secondary",
+      "x": 222.0,
+      "y": 170.0,
+      "width": 280.0,
+      "height": 18.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": "Qiyu Signal · Paused",
+      "fontSize": 11.0,
+      "align": "left"
+    },
+    {
+      "id": "main-play",
+      "kind": "path",
+      "role": "accent",
+      "x": 540.0,
+      "y": 146.0,
+      "width": 0.0,
+      "height": 0.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left",
+      "points": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          11.0
+        ],
+        [
+          9.0,
+          5.5
+        ]
+      ],
+      "closed": true
+    },
+    {
+      "id": "music-state",
+      "kind": "text",
+      "role": "text.secondary",
+      "x": 222.0,
+      "y": 204.0,
+      "width": 150.0,
+      "height": 18.0,
+      "radius": 0.0,
+      "opacity": 0.9,
+      "strokeWidth": 0.0,
+      "text": "PAUSED",
+      "fontSize": 10.0,
+      "align": "left"
+    },
+    {
+      "id": "music-progress-track",
+      "kind": "line",
+      "role": "rim",
+      "x": 222.0,
+      "y": 374.0,
+      "width": 300.0,
+      "height": 3.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 3.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left"
+    },
+    {
+      "id": "music-progress",
+      "kind": "line",
+      "role": "accent",
+      "x": 222.0,
+      "y": 374.0,
+      "width": 62.0,
+      "height": 3.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 3.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left"
+    },
+    {
+      "id": "music-time",
+      "kind": "text",
+      "role": "text.secondary",
+      "x": 222.0,
+      "y": 388.0,
+      "width": 300.0,
+      "height": 16.0,
+      "radius": 0.0,
+      "opacity": 1.0,
+      "strokeWidth": 0.0,
+      "text": "0:42 / 3:18",
+      "fontSize": 10.0,
       "align": "left"
     }
   ]

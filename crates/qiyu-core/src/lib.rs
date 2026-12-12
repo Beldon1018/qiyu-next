@@ -11,7 +11,10 @@ pub mod placement;
 pub mod scene;
 pub mod theme;
 
-pub use layout::{island_rect, scene, scene_for_dock, CANVAS_HEIGHT, CANVAS_WIDTH};
+pub use layout::{
+    island_rect, scene, scene_for_dock, scene_for_dock_module, scene_for_module, CANVAS_HEIGHT,
+    CANVAS_WIDTH,
+};
 pub use mascot::{mascot_pose_at, mascot_scene, MascotExpression, MascotPose};
 pub use motion::{retarget_duration, sample as sample_easing, value as motion_value, Easing};
 pub use oled::{offset as oled_offset, OledOffset};
@@ -19,7 +22,7 @@ pub use placement::{
     clamp_window, nearest_dock, nearest_dock_optional, panel_placement, panel_placement_scaled,
     Dock, PanelPlacement, SNAP_THRESHOLD,
 };
-pub use scene::{Align, Element, ElementKind, IslandMode, Rect, Scene};
+pub use scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
 pub use theme::{
     validate_theme, validate_theme_json, ThemeDefinition, ThemeValidation, THEME_ROLES,
 };

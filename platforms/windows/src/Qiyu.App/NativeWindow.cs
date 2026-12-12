@@ -31,6 +31,12 @@ internal static class NativeWindow
         int cy,
         uint flags);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
     private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoSize = 0x0001;
@@ -41,6 +47,21 @@ internal static class NativeWindow
         style |= WsExToolWindow | WsExNoActivate;
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
         SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoActivate | SwpNoSize);
+    }
+
+    public static void ApplyKeyboardFocusStyle(IntPtr hwnd)
+    {
+        var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        style = (style | WsExToolWindow) & ~WsExNoActivate;
+        SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
+        SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoSize);
+    }
+
+    public static IntPtr ForegroundWindow() => GetForegroundWindow();
+
+    public static void RestoreForegroundWindow(IntPtr hwnd)
+    {
+        if (hwnd != IntPtr.Zero) SetForegroundWindow(hwnd);
     }
 
     public static int HitTestScreenPoint(IntPtr lParam, Func<int, int, bool> contains)
