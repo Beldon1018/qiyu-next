@@ -1,7 +1,9 @@
 import AppKit
+import UniformTypeIdentifiers
 
 final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let storageWarning = NSTextField(labelWithString: L10n.text("Some changes may not be saved"))
+    private let backupStatus = NSTextField(wrappingLabelWithString: "")
     private let themePopup = NSPopUpButton()
     private let dockPopup = NSPopUpButton()
     private let scalePopup = NSPopUpButton()
@@ -165,6 +167,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             page.layoutSubtreeIfNeeded()
             guard !page.arrangedSubviews.isEmpty else { return false }
         }
+        guard Self.containsIdentifier("backup.export", in: window.pages[1]),
+              Self.containsIdentifier("backup.import", in: window.pages[1]) else {
+            return false
+        }
         if let directory = ProcessInfo.processInfo.environment["QIYU_SETTINGS_DIR"] {
             if let tab = Int(ProcessInfo.processInfo.environment["QIYU_SETTINGS_PAGE"] ?? ""),
                window.pages.indices.contains(tab),
@@ -295,6 +301,25 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let edit = NSButton(title: L10n.text("Edit…"), target: self, action: #selector(editTheme))
         let modules = NSButton(title: L10n.text("Manage Modules…"), target: self, action: #selector(openModules))
         let mail = NSButton(title: L10n.text("Mail account…"), target: self, action: #selector(openMailAccount))
+        let exportBackup = NSButton(
+            title: L10n.text("Export Backup…"),
+            target: self,
+            action: #selector(exportBackup)
+        )
+        exportBackup.identifier = NSUserInterfaceItemIdentifier("backup.export")
+        exportBackup.widthAnchor.constraint(equalToConstant: 128).isActive = true
+        let importBackup = NSButton(
+            title: L10n.text("Import Backup…"),
+            target: self,
+            action: #selector(importBackup)
+        )
+        importBackup.identifier = NSUserInterfaceItemIdentifier("backup.import")
+        importBackup.widthAnchor.constraint(equalToConstant: 128).isActive = true
+        backupStatus.font = QiyuFonts.font(size: 12)
+        backupStatus.textColor = .secondaryLabelColor
+        backupStatus.isHidden = true
+        backupStatus.widthAnchor.constraint(equalToConstant: 496).isActive = true
+        backupStatus.setAccessibilityLabel(L10n.text("Backup status"))
 
         updatePreview(currentTheme)
         preview.widthAnchor.constraint(equalToConstant: 504).isActive = true
@@ -308,6 +333,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         note(1, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.")
         group(1, [row("Weather city", weatherCityField), row("Enable calendar", calendarCheck)])
         note(1, "Today uses your city for weather. Calendar access is optional.")
+        group(1, [row("Backup", exportBackup, importBackup)])
+        note(1, "Backups include settings, themes, tasks, focus state, Shelf text, and mail account metadata. Passwords, verification codes, message bodies, and system credentials are never included.")
+        pages[1].addArrangedSubview(backupStatus)
         group(2, [row("Enable notifications", notificationEnabledCheck), row("Notification preview", notificationPreviewPopup),
                   row("Do not disturb", notificationDndCheck)])
         note(2, "These options control chat messages shown on the island.")
@@ -492,6 +520,81 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func openMailAccount() {
         onMailAccount()
+    }
+
+    @objc private func exportBackup() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = "QiyuNext-backup-\(Self.backupDateStamp()).json"
+        panel.title = L10n.text("Export Backup…")
+        panel.prompt = L10n.text("Export")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try LocalStorage.exportBackupData()
+            try data.write(to: url, options: .atomic)
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o600],
+                ofItemAtPath: url.path
+            )
+            showBackupStatus(L10n.text("Backup exported."), error: false)
+        } catch {
+            showBackupStatus(backupErrorMessage(error, fallback: "Unable to export backup."), error: true)
+        }
+    }
+
+    @objc private func importBackup() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.title = L10n.text("Import Backup…")
+        panel.prompt = L10n.text("Import")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            try LocalStorage.importBackupData(data)
+            showBackupStatus(
+                L10n.text("Backup imported. Restart Qiyu to apply."),
+                error: false
+            )
+        } catch {
+            showBackupStatus(backupErrorMessage(error, fallback: "Unable to import backup."), error: true)
+        }
+    }
+
+    private func showBackupStatus(_ message: String, error: Bool) {
+        backupStatus.stringValue = message
+        backupStatus.textColor = error ? .systemRed : .systemGreen
+        backupStatus.isHidden = false
+        backupStatus.setAccessibilityValue(message)
+    }
+
+    private func backupErrorMessage(_ error: Error, fallback: String) -> String {
+        guard let failure = error as? LocalStorage.Failure else { return L10n.text(fallback) }
+        switch failure {
+        case .incompatible:
+            return L10n.text("This backup was created by a newer version of Qiyu.")
+        case .tooLarge:
+            return L10n.text("The selected backup is too large.")
+        case .busy, .unavailable:
+            return L10n.text("Qiyu storage is unavailable. Close other copies of Qiyu and try again.")
+        case .invalid, .conflict:
+            return L10n.text("This backup is invalid or damaged.")
+        }
+    }
+
+    private static func backupDateStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: Date())
+    }
+
+    private static func containsIdentifier(_ identifier: String, in view: NSView) -> Bool {
+        if view.identifier?.rawValue == identifier { return true }
+        return view.subviews.contains { containsIdentifier(identifier, in: $0) }
     }
 
     @objc private func visibilityChanged() {

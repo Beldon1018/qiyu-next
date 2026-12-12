@@ -1,4 +1,5 @@
 //! Storage for Qiyu Next. Neither SQL nor arbitrary file names cross the ABI.
+mod backup;
 mod cache;
 mod model;
 
@@ -30,6 +31,10 @@ enum Request {
         digest: String,
         value: Value,
     },
+    ExportBackup,
+    ImportBackup {
+        backup: Value,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -39,6 +44,7 @@ enum Error {
     Busy,
     Incompatible,
     Conflict,
+    TooLarge,
 }
 
 impl From<rusqlite::Error> for Error {
@@ -176,6 +182,8 @@ fn execute(root: &Path, request: Request) -> Result<Value, Error> {
         }
         Request::ReadLyrics { digest } => cache::read(&db, digest),
         Request::PutLyrics { digest, value } => cache::put(&mut db, digest, value),
+        Request::ExportBackup => backup::export(&db),
+        Request::ImportBackup { backup: value } => backup::import(&mut db, root, value),
     }
 }
 
@@ -189,6 +197,7 @@ pub fn request_json(root: &Path, input: &str) -> String {
         Err(error) => json!({"error":match error {
             Error::Invalid => "invalid", Error::Unavailable => "unavailable", Error::Busy => "busy",
             Error::Incompatible => "incompatible", Error::Conflict => "conflict",
+            Error::TooLarge => "tooLarge",
         }}),
     }
     .to_string()

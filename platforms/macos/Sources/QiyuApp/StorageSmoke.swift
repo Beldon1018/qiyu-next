@@ -56,6 +56,36 @@ enum StorageSmoke {
         shelf.deleteItem(id: "1")
         guard ClipboardHistoryManager().currentSnapshot().items.isEmpty,
               try Data(contentsOf: file) == oldShelf else { return false }
+
+        let backup = try LocalStorage.exportBackupData()
+        guard var object = try JSONSerialization.jsonObject(with: backup) as? [String: Any],
+              object["format"] as? String == "qiyu-next-backup",
+              object["schemaVersion"] as? Int == 1,
+              let documents = object["documents"] as? [String: Any],
+              Set(documents.keys) == ["settings", "theme", "productivity", "clipboard"],
+              let encoded = String(data: backup, encoding: .utf8),
+              !encoded.contains("mailPassword"),
+              !encoded.contains("verificationCode"),
+              !encoded.contains("credential") else { return false }
+        try LocalStorage.importBackupData(backup)
+        let recoveryDirectory = root.appendingPathComponent("backups")
+        let recoveryFiles = try FileManager.default.contentsOfDirectory(
+            at: recoveryDirectory,
+            includingPropertiesForKeys: nil
+        ).filter { $0.pathExtension == "json" }
+        let validRecoveryFiles = try recoveryFiles.allSatisfy { url in
+            let value = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+            return value is [String: Any]
+        }
+        guard !recoveryFiles.isEmpty, validRecoveryFiles else { return false }
+        object["schemaVersion"] = 2
+        let future = try JSONSerialization.data(withJSONObject: object)
+        do {
+            try LocalStorage.importBackupData(future)
+            return false
+        } catch LocalStorage.Failure.incompatible {
+            // Newer backup versions must be rejected without a write.
+        }
         return try LyricsService.storageSmokeTest()
     }
 }

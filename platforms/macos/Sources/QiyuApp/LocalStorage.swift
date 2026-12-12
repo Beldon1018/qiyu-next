@@ -39,9 +39,11 @@ enum LocalStorage {
         let value: Value?
         let error: String?
     }
-    enum Failure: Error { case invalid, conflict }
+    enum Failure: Error {
+        case invalid, conflict, busy, unavailable, incompatible, tooLarge
+    }
 
-    static func request<Value: Decodable>(_ body: [String: Any], root: URL = root) throws -> Reply<Value> {
+    private static func invoke(_ body: [String: Any], root: URL) throws -> Data {
         guard JSONSerialization.isValidJSONObject(body) else { throw Failure.invalid }
         let data = try JSONSerialization.data(withJSONObject: body)
         let pointer = root.path.withCString { path in
@@ -49,10 +51,47 @@ enum LocalStorage {
         }
         guard let pointer else { throw Failure.invalid }
         defer { qiyu_string_free(pointer) }
-        let response = try JSONDecoder().decode(Reply<Value>.self, from: Data(bytes: pointer, count: strlen(pointer)))
-        if response.error == "conflict" { throw Failure.conflict }
-        guard response.error == nil else { throw Failure.invalid }
+        return Data(bytes: pointer, count: strlen(pointer))
+    }
+
+    private static func failure(_ code: String) -> Failure {
+        switch code {
+        case "conflict": return .conflict
+        case "busy": return .busy
+        case "unavailable": return .unavailable
+        case "incompatible": return .incompatible
+        case "tooLarge": return .tooLarge
+        default: return .invalid
+        }
+    }
+
+    static func request<Value: Decodable>(_ body: [String: Any], root: URL = root) throws -> Reply<Value> {
+        let response = try JSONDecoder().decode(Reply<Value>.self, from: invoke(body, root: root))
+        if let error = response.error { throw failure(error) }
         return response
+    }
+
+    private static func rawRequest(_ body: [String: Any], root: URL = root) throws -> Any {
+        let value = try JSONSerialization.jsonObject(with: invoke(body, root: root))
+        if let response = value as? [String: Any], let error = response["error"] as? String {
+            throw failure(error)
+        }
+        return value
+    }
+
+    static func exportBackupData() throws -> Data {
+        let backup = try rawRequest(["op": "exportBackup"])
+        return try JSONSerialization.data(
+            withJSONObject: backup,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
+    }
+
+    static func importBackupData(_ data: Data) throws {
+        guard data.count <= 16 * 1024 * 1024 else { throw Failure.tooLarge }
+        let backup = try JSONSerialization.jsonObject(with: data)
+        guard backup is [String: Any] else { throw Failure.invalid }
+        _ = try rawRequest(["op": "importBackup", "backup": backup])
     }
 
     static func legacyFile(_ url: URL) throws -> Any? {

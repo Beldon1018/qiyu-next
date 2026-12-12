@@ -1,9 +1,15 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Qiyu.Next;
+
+internal sealed class StorageException(string code) : Exception(code)
+{
+    internal string Code { get; } = code;
+}
 
 internal static class LocalStorage
 {
@@ -24,6 +30,11 @@ internal static class LocalStorage
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true
+    };
+    private static readonly JsonSerializerOptions BackupOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
@@ -53,6 +64,44 @@ internal static class LocalStorage
         try { return JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(path)); }
         catch (FileNotFoundException) { return fallback; }
         catch (DirectoryNotFoundException) { return fallback; }
+    }
+
+    private static JsonElement RequestRaw(string root, object body)
+    {
+        var pointer = qiyu_storage_json(root, JsonSerializer.Serialize(body, Options));
+        if (pointer == IntPtr.Zero) throw new StorageException("invalid");
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer) ?? throw new StorageException("invalid");
+            using var document = JsonDocument.Parse(json);
+            var response = document.RootElement.Clone();
+            if (response.ValueKind == JsonValueKind.Object &&
+                response.TryGetProperty("error", out var error))
+            {
+                throw new StorageException(error.GetString() ?? "invalid");
+            }
+            return response;
+        }
+        finally { qiyu_string_free(pointer); }
+    }
+
+    internal static byte[] ExportBackupData(string? root = null)
+    {
+        var backup = RequestRaw(root ?? Root, new { op = "exportBackup" });
+        return JsonSerializer.SerializeToUtf8Bytes(backup, BackupOptions);
+    }
+
+    internal static void ImportBackupData(byte[] data, string? root = null)
+    {
+        if (data.Length > 16 * 1024 * 1024) throw new StorageException("tooLarge");
+        using var document = JsonDocument.Parse(data);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+            throw new StorageException("invalid");
+        _ = RequestRaw(root ?? Root, new
+        {
+            op = "importBackup",
+            backup = document.RootElement.Clone()
+        });
     }
 }
 

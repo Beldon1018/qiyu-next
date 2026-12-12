@@ -62,12 +62,64 @@ per busy handler. Native settings getters read a cached value between changes.
 | `save` | `kind`, `revision`, `value` | New revision and, on initial insert, the canonical value |
 | `readLyrics` | `digest` | `value` or `null` |
 | `putLyrics` | `digest`, `value` | Empty object |
+| `exportBackup` | none | Versioned backup object |
+| `importBackup` | `backup` | Import status and restart requirement |
 
 All requests include `op`. Revision 0 authorizes an insert only. Updates match
 both kind and revision to protect against stale writers. Concurrent initial
 imports reload the winning row. A later conflicting edit stays local to the
 session. Errors carry one code in `error` from `invalid`, `unavailable`, `busy`,
-`incompatible` or `conflict`. Release returned strings with `qiyu_string_free`.
+`incompatible`, `conflict` or `tooLarge`. Release returned strings with
+`qiyu_string_free`.
+
+## Backup and restore
+
+Settings → Modules & Services provides **Export Backup…** and **Import Backup…**
+on both native shells. A backup is a UTF-8 JSON file of at most 16 MiB with a
+stable envelope:
+
+```json
+{
+  "format": "qiyu-next-backup",
+  "schemaVersion": 1,
+  "applicationVersion": "0.1.0",
+  "exportedAt": 1790000000.0,
+  "documents": {
+    "settings": { "revision": 3, "value": {} },
+    "theme": null,
+    "productivity": null,
+    "clipboard": null
+  },
+  "cache": { "lyricsEntries": 12, "lyricsBytes": 42000 }
+}
+```
+
+`documents` always contains the four allowlisted Qiyu documents. A `null`
+document restores that document to its empty state. Lyrics payloads are not
+exported; only aggregate cache metadata is included. Passwords, verification
+codes, message bodies, notification data, diagnostics and operating-system
+credentials are never included. The backup can still contain private mail
+account metadata, tasks, focus state and Shelf text, so users must protect the
+file.
+
+Import first parses the complete JSON envelope, checks the format and schema,
+validates every document with the same allowlist as normal writes, and rejects
+newer schema versions as `incompatible`. It then opens an immediate SQLite
+transaction, writes an automatic pre-import recovery snapshot, replaces the
+four documents, and commits atomically. A failed write rolls every document
+back. The imported source file is never deleted.
+
+Recovery snapshots are stored as `backups/pre-import-<timestamp>-<sequence>.json`
+inside the application data directory. Unix directories use mode `0700` and
+snapshot files use mode `0600`; Windows inherits the local profile ACL. They use
+the same validated backup envelope and can be imported later. The lyrics cache
+is independent of document restore and remains intact.
+
+Importing while Qiyu is running cannot hot-reload every native settings store.
+The Settings window reports that a restart is required; stale in-memory writers
+are rejected by the existing revision check rather than overwriting imported
+data. The format uses the existing `serde_json` and `rusqlite` dependencies, so
+this feature does not add another third-party package.
 
 ## Lyrics cache
 
@@ -84,7 +136,7 @@ legacy files consume separate disk space.
 ## Verification
 
 Run `cargo test --locked -p qiyu-storage` for schema, contention, rollback,
-validation and cache tests. After the native Rust build, run the shell tests
+validation, backup round-trip, privacy and recovery tests. After the native Rust build, run the shell tests
 with isolated fixture data.
 
 ```sh

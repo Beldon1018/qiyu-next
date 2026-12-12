@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Qiyu.Next;
 
 static void Check(bool success, string operation)
@@ -31,6 +34,27 @@ try
     var shelf = OpenShelf();
     Check(!LocalStorage.HasFailures && shelf.Value.Items.Single().Text == "你好" && shelf.Save(new Shelf([])), "clear");
     Check(OpenShelf().Value.Items.Length == 0, "empty stays empty");
+
+    var backup = LocalStorage.ExportBackupData(root);
+    var backupText = Encoding.UTF8.GetString(backup);
+    var backupNode = JsonNode.Parse(backup)!.AsObject();
+    Check(backupNode["format"]?.GetValue<string>() == "qiyu-next-backup", "backup format");
+    Check(backupNode["schemaVersion"]?.GetValue<int>() == 1, "backup schema");
+    Check(backupNode["documents"]?.AsObject().Select(pair => pair.Key).ToHashSet()
+        .SetEquals(["settings", "theme", "productivity", "clipboard"]) ?? false, "backup documents");
+    Check(!backupText.Contains("mailPassword", StringComparison.Ordinal)
+        && !backupText.Contains("verificationCode", StringComparison.Ordinal)
+        && !backupText.Contains("credential", StringComparison.Ordinal), "backup privacy");
+    LocalStorage.ImportBackupData(backup, root);
+    Check(Directory.GetFiles(Path.Combine(root, "backups"), "*.json").Length > 0, "recovery backup");
+    backupNode["schemaVersion"] = 2;
+    var future = JsonSerializer.SerializeToUtf8Bytes(backupNode);
+    try
+    {
+        LocalStorage.ImportBackupData(future, root);
+        throw new InvalidOperationException("future backup");
+    }
+    catch (StorageException ex) when (ex.Code == "incompatible") { }
     Console.WriteLine("QIYU_DOTNET_STORAGE_OK");
 }
 finally { directory.Delete(true); }

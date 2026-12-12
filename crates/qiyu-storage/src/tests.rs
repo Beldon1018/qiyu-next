@@ -1,4 +1,6 @@
 use super::*;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tempfile::tempdir;
 
 fn run(root: &Path, value: Value) -> Value {
@@ -220,4 +222,245 @@ fn hash_case_and_stale_legacy_lyrics_cannot_replace_newer_cache() {
         run(root, json!({"op":"readLyrics","digest":"invalid"})),
         json!({"error":"invalid"})
     );
+}
+
+fn populated_backup(root: &Path) -> Value {
+    assert_eq!(
+        save(
+            root,
+            "settings",
+            0,
+            json!({"dock":"left","language":"simplifiedChinese","mailHost":"imap.example.test","mailUsername":"小黑","mailPort":993,"mailMailbox":"INBOX"})
+        )["revision"],
+        1
+    );
+    assert_eq!(
+        save(
+            root,
+            "theme",
+            0,
+            json!({"selected":"custom","custom":{"name":"海盐蓝","colors":{"accent":"#55CCFF"}}})
+        )["revision"],
+        1
+    );
+    assert_eq!(
+        save(
+            root,
+            "productivity",
+            0,
+            json!({
+                "tasks":[{"id":"任务-1","title":"完成备份 🧪","dueAt":null,"completed":false,"reminded":false}],
+                "focusPhase":"paused","focusPausedFrom":"focus","focusRemainingSeconds":120,
+                "focusTotalSeconds":1500,"focusEndsAt":null,"waterEnabled":true,"standEnabled":false,
+                "lastWaterAt":10,"lastStandAt":20
+            })
+        )["revision"],
+        1
+    );
+    assert_eq!(
+        save(
+            root,
+            "clipboard",
+            0,
+            json!({"items":[{"id":"架-1","text":"你好！'\n🧪","pinned":true,"createdAt":1.5}]})
+        )["revision"],
+        1
+    );
+    let digest = "cd".repeat(32);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as f64;
+    assert_eq!(
+        run(
+            root,
+            json!({"op":"putLyrics","digest":digest,"value":{"source":"fixture","fetchedAt":now,"syncedLyrics":"[00:00]你好"}})
+        ),
+        json!({})
+    );
+    run(root, json!({"op":"exportBackup"}))
+}
+
+fn import(root: &Path, backup: Value) -> Value {
+    run(root, json!({"op":"importBackup","backup":backup}))
+}
+
+fn pre_import_files(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<_> = fs::read_dir(root.join("backups"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn backup_round_trip_preserves_unicode_documents_and_cache_metadata() {
+    let source = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let backup = populated_backup(source.path());
+    assert_eq!(backup["format"], "qiyu-next-backup");
+    assert_eq!(backup["schemaVersion"], 1);
+    assert_eq!(backup["documents"]["settings"]["value"]["dock"], "left");
+    assert_eq!(
+        backup["documents"]["productivity"]["value"]["tasks"][0]["title"],
+        "完成备份 🧪"
+    );
+    assert_eq!(
+        backup["documents"]["clipboard"]["value"]["items"][0]["text"],
+        "你好！'\n🧪"
+    );
+    assert_eq!(backup["cache"]["lyricsEntries"], 1);
+    assert!(backup["cache"]["lyricsBytes"].as_u64().unwrap() > 0);
+    let encoded = serde_json::to_string(&backup).unwrap();
+    for forbidden in [
+        "\"password\"",
+        "\"mailPassword\"",
+        "\"verificationCode\"",
+        "\"body\"",
+        "\"credential\"",
+    ] {
+        assert!(!encoded.contains(forbidden), "{forbidden}");
+    }
+
+    assert_eq!(
+        import(target.path(), backup),
+        json!({
+            "imported":true,
+            "restartRequired":true,
+            "preImportBackupCreated":true
+        })
+    );
+    for kind in ["settings", "theme", "productivity", "clipboard"] {
+        assert_eq!(
+            load(target.path(), kind)["value"],
+            load(source.path(), kind)["value"]
+        );
+    }
+}
+
+#[test]
+fn backup_rejects_corrupt_future_unknown_and_sensitive_payloads_without_changes() {
+    let source = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let original = save(target.path(), "settings", 0, json!({"dock":"bottom"}));
+    let valid = populated_backup(source.path());
+    let mut cases = Vec::new();
+
+    let mut future = valid.clone();
+    future["schemaVersion"] = json!(2);
+    future["futureOnlyField"] = json!({"added":"later"});
+    cases.push((future, "incompatible"));
+
+    let mut wrong_format = valid.clone();
+    wrong_format["format"] = json!("another-app");
+    cases.push((wrong_format, "invalid"));
+
+    let mut unknown_document = valid.clone();
+    unknown_document["documents"]["mail"] = Value::Null;
+    cases.push((unknown_document, "invalid"));
+
+    let mut credential = valid.clone();
+    credential["documents"]["settings"]["value"]["mailPassword"] = json!("secret");
+    cases.push((credential, "invalid"));
+
+    let mut bad_date = valid.clone();
+    bad_date["exportedAt"] = json!(-1);
+    cases.push((bad_date, "invalid"));
+
+    let mut bad_revision = valid;
+    bad_revision["documents"]["clipboard"]["revision"] = json!(0);
+    cases.push((bad_revision, "invalid"));
+
+    for (backup, code) in cases {
+        assert_eq!(import(target.path(), backup), json!({"error":code}));
+        assert_eq!(load(target.path(), "settings"), original);
+    }
+    assert!(!target.path().join("backups").exists());
+}
+
+#[test]
+fn failed_backup_import_rolls_back_and_keeps_a_readable_pre_import_snapshot() {
+    let source = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let backup = populated_backup(source.path());
+    let original = save(target.path(), "settings", 0, json!({"dock":"bottom"})).clone();
+    let db = prepare(target.path()).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER fail_import AFTER UPDATE ON documents BEGIN
+             SELECT RAISE(ABORT, 'synthetic import failure');
+         END;",
+    )
+    .unwrap();
+
+    assert_eq!(
+        import(target.path(), backup),
+        json!({"error":"unavailable"})
+    );
+    assert_eq!(load(target.path(), "settings"), original);
+    let files = pre_import_files(target.path());
+    assert_eq!(files.len(), 1);
+    let snapshot: Value = serde_json::from_slice(&fs::read(&files[0]).unwrap()).unwrap();
+    assert_eq!(snapshot["documents"]["settings"]["value"]["dock"], "bottom");
+}
+
+#[test]
+fn repeated_import_is_idempotent_and_retains_older_pre_import_files() {
+    let source = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let backup = populated_backup(source.path());
+    assert_eq!(import(target.path(), backup.clone())["imported"], true);
+    let first_files = pre_import_files(target.path());
+    let first_value = load(target.path(), "settings")["value"].clone();
+    let first_revision = load(target.path(), "settings")["revision"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(import(target.path(), backup)["imported"], true);
+    let second_files = pre_import_files(target.path());
+    assert_eq!(second_files.len(), first_files.len() + 1);
+    for path in first_files {
+        assert!(path.exists());
+    }
+    assert_eq!(load(target.path(), "settings")["value"], first_value);
+    assert!(
+        load(target.path(), "settings")["revision"]
+            .as_i64()
+            .unwrap()
+            > first_revision
+    );
+}
+
+#[test]
+fn empty_backup_clears_documents_without_deleting_the_lyrics_cache() {
+    let empty = tempdir().unwrap();
+    let backup = run(empty.path(), json!({"op":"exportBackup"}));
+    let target = tempdir().unwrap();
+    populated_backup(target.path());
+    let digest = "cd".repeat(32);
+    let before_lyrics = run(target.path(), json!({"op":"readLyrics","digest":digest}));
+    assert!(before_lyrics["value"].is_object());
+    assert_eq!(import(target.path(), backup)["imported"], true);
+    for kind in ["settings", "theme", "productivity", "clipboard"] {
+        assert_eq!(load(target.path(), kind), json!({"revision":0}));
+    }
+    assert_eq!(
+        run(target.path(), json!({"op":"readLyrics","digest":digest}),),
+        before_lyrics
+    );
+}
+
+#[test]
+fn oversized_backup_is_rejected_without_writing() {
+    let source = tempdir().unwrap();
+    let target = tempdir().unwrap();
+    let original = save(target.path(), "settings", 0, json!({"dock":"left"}));
+    let mut backup = populated_backup(source.path());
+    backup["documents"]["settings"]["value"]["weatherCity"] = json!("超".repeat(6 * 1024 * 1024));
+    assert_eq!(import(target.path(), backup), json!({"error":"tooLarge"}));
+    assert_eq!(load(target.path(), "settings"), original);
+    assert!(!target.path().join("backups").exists());
 }

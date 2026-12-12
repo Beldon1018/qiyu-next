@@ -1,3 +1,6 @@
+using Microsoft.Win32;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -229,6 +232,29 @@ internal sealed class SettingsWindow : Window
         };
         mailAccount.Click += (_, _) => _onMailAccount();
 
+        var backupStatus = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Margin = new Thickness(4, 0, 4, 14),
+            Visibility = Visibility.Collapsed
+        };
+        System.Windows.Automation.AutomationProperties.SetName(
+            backupStatus, L10n.T("Backup status"));
+        var exportBackup = new Button
+        {
+            Content = L10n.T("Export Backup…"),
+            Width = 128
+        };
+        exportBackup.Click += (_, _) => ExportBackup(backupStatus);
+        var importBackup = new Button
+        {
+            Content = L10n.T("Import Backup…"),
+            Width = 128,
+            Margin = new Thickness(10, 0, 0, 0)
+        };
+        importBackup.Click += (_, _) => ImportBackup(backupStatus);
+
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
         _visibility.Unchecked += (_, _) => VisibilityChanged();
@@ -245,6 +271,9 @@ internal sealed class SettingsWindow : Window
         Note(services, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.");
         Group(services, Row("Weather city", _weatherCity), Row("Enable calendar", _calendarEnabled));
         Note(services, "Today uses your city for weather. Calendar access is optional.");
+        Group(services, Row("Backup", exportBackup, importBackup));
+        Note(services, "Backups include settings, themes, tasks, focus state, Shelf text, and mail account metadata. Passwords, verification codes, message bodies, and system credentials are never included.");
+        services.Children.Add(backupStatus);
         var alerts = new StackPanel();
         Group(alerts, Row("Enable notifications", _notificationEnabled),
             Row("Notification preview", _notificationPreviewBox), Row("Do not disturb", _notificationDnd));
@@ -464,6 +493,72 @@ internal sealed class SettingsWindow : Window
     {
         if (_loading) return;
         _onVisibility(_visibility.IsChecked == true);
+    }
+
+    private void ExportBackup(TextBlock status)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = L10n.T("Export Backup…"),
+            Filter = $"{L10n.T("Qiyu Backup")} (*.json)|*.json",
+            DefaultExt = ".json",
+            AddExtension = true,
+            OverwritePrompt = true,
+            FileName = $"QiyuNext-backup-{DateTime.Now:yyyy-MM-dd}.json"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllBytes(dialog.FileName, LocalStorage.ExportBackupData());
+            ShowBackupStatus(status, L10n.T("Backup exported."), false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or StorageException)
+        {
+            ShowBackupStatus(status, BackupError(ex, "Unable to export backup."), true);
+        }
+    }
+
+    private void ImportBackup(TextBlock status)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = L10n.T("Import Backup…"),
+            Filter = $"{L10n.T("Qiyu Backup")} (*.json)|*.json",
+            DefaultExt = ".json",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            LocalStorage.ImportBackupData(File.ReadAllBytes(dialog.FileName));
+            ShowBackupStatus(status, L10n.T("Backup imported. Restart Qiyu to apply."), false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or StorageException)
+        {
+            ShowBackupStatus(status, BackupError(ex, "Unable to import backup."), true);
+        }
+    }
+
+    private static void ShowBackupStatus(TextBlock status, string message, bool error)
+    {
+        status.Text = message;
+        status.Foreground = error ? Brushes.Firebrick : Brushes.SeaGreen;
+        status.Visibility = Visibility.Visible;
+        System.Windows.Automation.AutomationProperties.SetHelpText(status, message);
+    }
+
+    private static string BackupError(Exception error, string fallback)
+    {
+        if (error is JsonException) return L10n.T("This backup is invalid or damaged.");
+        if (error is not StorageException storage) return L10n.T(fallback);
+        return storage.Code switch
+        {
+            "incompatible" => L10n.T("This backup was created by a newer version of Qiyu."),
+            "tooLarge" => L10n.T("The selected backup is too large."),
+            "busy" or "unavailable" => L10n.T("Qiyu storage is unavailable. Close other copies of Qiyu and try again."),
+            _ => L10n.T("This backup is invalid or damaged.")
+        };
     }
 
     private static string Display(QiyuMascotPreference preference)

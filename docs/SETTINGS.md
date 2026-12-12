@@ -34,6 +34,7 @@ The available settings include
 - independent water and standing wellness reminders
 - module visibility and ordering through **Manage Modules…**
 - IMAP mail account setup, connection testing, and password removal
+- versioned backup export and import with restart feedback
 - island visibility
 
 The Shelf and Mail modules are disabled by default. Enabling Shelf starts local
@@ -42,7 +43,10 @@ existing history. Mail secrets are stored in macOS Keychain or Windows Credentia
 Manager, never in the regular settings file.
 
 Theme, dock, motion, mascot, notification, productivity, and visibility changes
-apply immediately. Scale and language are stored and applied on the next launch.
+apply immediately. Scale, language, and imported backups are applied on the next
+launch. A backup import creates an automatic pre-import recovery snapshot and
+never exports passwords or operating-system credentials; see
+[local storage](STORAGE.md#backup-and-restore).
 
 ## Persistence
 
