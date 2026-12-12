@@ -48,14 +48,16 @@ internal static class QiyuTokens {
     public const QiyuTheme DefaultTheme = QiyuTheme.Graphite;
     public const double CanvasWidth = 760;
     public const double CanvasHeight = 480;
-    public const double CollapsedWidth = 360;
-    public const double CollapsedHeight = 42;
-    public const double ExpandedWidth = 720;
-    public const double ExpandedHeight = 440;
+    public const double CollapsedWidth = 288;
+    public const double CollapsedHeight = 44;
+    public const double ExpandedWidth = 600;
+    public const double ExpandedHeight = 370;
     public const double IslandTop = 8;
-    public const double CollapsedRadius = 21;
-    public const double ExpandedRadius = 30;
+    public const double CollapsedRadius = 22;
+    public const double ExpandedRadius = 36;
     public const string FontFamilyName = "Inter";
+    public const double ContentFadeStart = 0.36;
+    public const double CompactFadeEnd = 0.3;
     public const double SpacingXs = 4;
     public const double SpacingSm = 8;
     public const double SpacingMd = 12;
@@ -73,10 +75,10 @@ internal static class QiyuTokens {
     public const uint ModuleEasing = 1;
 
     public static QiyuPalette Palette(QiyuTheme theme) => theme switch {
-        QiyuTheme.Graphite => new QiyuPalette(Color.FromRgb(15, 20, 24), Color.FromRgb(23, 30, 36), Color.FromRgb(44, 55, 64), Color.FromRgb(244, 247, 249), Color.FromRgb(156, 170, 181), Color.FromRgb(240, 179, 91), Color.FromRgb(104, 211, 145), Color.FromRgb(246, 200, 107), Color.FromRgb(240, 125, 125)),
-        QiyuTheme.Paper => new QiyuPalette(Color.FromRgb(243, 239, 231), Color.FromRgb(255, 253, 248), Color.FromRgb(216, 208, 194), Color.FromRgb(41, 39, 36), Color.FromRgb(114, 108, 99), Color.FromRgb(181, 106, 50), Color.FromRgb(60, 138, 99), Color.FromRgb(169, 120, 22), Color.FromRgb(185, 75, 69)),
-        QiyuTheme.Nord => new QiyuPalette(Color.FromRgb(32, 40, 50), Color.FromRgb(43, 53, 65), Color.FromRgb(64, 80, 98), Color.FromRgb(236, 243, 248), Color.FromRgb(166, 183, 200), Color.FromRgb(136, 192, 208), Color.FromRgb(163, 190, 140), Color.FromRgb(235, 203, 139), Color.FromRgb(191, 97, 106)),
-        QiyuTheme.Solar => new QiyuPalette(Color.FromRgb(36, 26, 19), Color.FromRgb(52, 37, 26), Color.FromRgb(90, 66, 48), Color.FromRgb(255, 244, 228), Color.FromRgb(203, 181, 155), Color.FromRgb(255, 180, 84), Color.FromRgb(168, 214, 114), Color.FromRgb(255, 209, 102), Color.FromRgb(239, 111, 108)),
+        QiyuTheme.Graphite => new QiyuPalette(Color.FromRgb(11, 12, 15), Color.FromRgb(26, 28, 33), Color.FromRgb(53, 56, 63), Color.FromRgb(247, 248, 250), Color.FromRgb(174, 178, 189), Color.FromRgb(143, 240, 208), Color.FromRgb(156, 233, 169), Color.FromRgb(255, 203, 124), Color.FromRgb(255, 147, 147)),
+        QiyuTheme.Paper => new QiyuPalette(Color.FromRgb(235, 235, 229), Color.FromRgb(255, 255, 250), Color.FromRgb(217, 219, 211), Color.FromRgb(26, 34, 32), Color.FromRgb(85, 95, 92), Color.FromRgb(17, 99, 78), Color.FromRgb(37, 103, 72), Color.FromRgb(150, 84, 21), Color.FromRgb(181, 57, 64)),
+        QiyuTheme.Nord => new QiyuPalette(Color.FromRgb(17, 27, 43), Color.FromRgb(32, 45, 67), Color.FromRgb(61, 76, 101), Color.FromRgb(242, 246, 255), Color.FromRgb(179, 195, 219), Color.FromRgb(153, 200, 255), Color.FromRgb(155, 218, 188), Color.FromRgb(242, 204, 131), Color.FromRgb(253, 152, 154)),
+        QiyuTheme.Solar => new QiyuPalette(Color.FromRgb(28, 18, 20), Color.FromRgb(48, 32, 34), Color.FromRgb(80, 55, 56), Color.FromRgb(255, 244, 237), Color.FromRgb(223, 192, 182), Color.FromRgb(255, 163, 127), Color.FromRgb(182, 218, 143), Color.FromRgb(255, 211, 118), Color.FromRgb(255, 147, 150)),
         _ => throw new ArgumentOutOfRangeException(nameof(theme))
     };
 

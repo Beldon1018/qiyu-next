@@ -9,6 +9,9 @@ internal static class QiyuFonts
         new Uri("pack://application:,,,/"),
         "./Assets/Fonts/#Inter");
 
+    public static Typeface Semibold { get; } = new(
+        Family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+
     public static Typeface Typeface { get; } = new(
         Family,
         FontStyles.Normal,

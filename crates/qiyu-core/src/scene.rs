@@ -34,7 +34,7 @@ pub enum IslandMode {
     Expanded,
 }
 
-/// Product modules available from the shared left navigation rail.
+/// Product modules available from the shared navigation strip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum IslandModule {
@@ -135,6 +135,10 @@ pub struct Element {
     pub text: Option<String>,
     #[serde(default)]
     pub font_size: f32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub semibold: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_bar: Option<u32>,
     #[serde(default)]
     pub align: Align,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -174,6 +178,8 @@ impl Element {
             stroke_width: 0.0,
             text: None,
             font_size: 0.0,
+            semibold: false,
+            music_bar: None,
             align: Align::Left,
             points: Vec::new(),
             closed: false,
@@ -207,6 +213,8 @@ impl Element {
             stroke_width: 0.0,
             text: Some(value.into()),
             font_size: size,
+            semibold: false,
+            music_bar: None,
             align,
             points: Vec::new(),
             closed: false,
@@ -237,6 +245,8 @@ impl Element {
             stroke_width,
             text: None,
             font_size: 0.0,
+            semibold: false,
+            music_bar: None,
             align: Align::Left,
             points: Vec::new(),
             closed: false,
@@ -259,6 +269,8 @@ impl Element {
             stroke_width: 0.0,
             text: None,
             font_size: 0.0,
+            semibold: false,
+            music_bar: None,
             align: Align::Left,
             points: Vec::new(),
             closed: false,
@@ -289,6 +301,8 @@ impl Element {
             stroke_width,
             text: None,
             font_size: 0.0,
+            semibold: false,
+            music_bar: None,
             align: Align::Left,
             points,
             closed,
@@ -310,6 +324,16 @@ impl Element {
         element.kind = ElementKind::Image;
         element.image_ref = Some(image_ref.into());
         element
+    }
+
+    pub fn semibold(mut self) -> Self {
+        self.semibold = true;
+        self
+    }
+
+    pub fn with_stroke(mut self, width: f32) -> Self {
+        self.stroke_width = width;
+        self
     }
 
     pub fn with_shadow(mut self) -> Self {

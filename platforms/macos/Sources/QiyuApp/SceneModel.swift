@@ -19,6 +19,8 @@ struct QiyuElement: Decodable {
     let opacity: Double
     let strokeWidth: Double
     let text: String?
+    let semibold: Bool?
+    let musicBar: UInt32?
     let fontSize: Double
     let align: String
     let points: [[Double]]?
@@ -30,4 +32,14 @@ struct QiyuElement: Decodable {
 enum QiyuMode: UInt32 {
     case collapsed = 0
     case expanded = 1
+}
+
+struct QiyuGlance: Encodable, Equatable {
+    let time: String
+    let date: String
+    let title: String
+    let playing: Bool
+    let artwork: Bool
+    let focus: String
+    let temperature: String
 }

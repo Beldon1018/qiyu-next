@@ -3,7 +3,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 platforms/macos/scripts/build-app.sh >/tmp/qiyu-reduced-motion-build.log 2>&1
-pkill -x QiyuNext 2>/dev/null || true
 python3 - "$ROOT/platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext" <<'PY'
 import os
 import subprocess

@@ -38,6 +38,15 @@ reduced-motion flag.
 - Interrupted duration is proportional to the remaining distance and never
   shorter than the shared minimum.
 
+## Compact activity and transitions
+
+The compact and expanded content use separate opacity ranges inside a single
+animated outline. The clock changes at minute boundaries. While a song is
+playing, both shells sample `qiyu_music_bar_height` using monotonic time. The
+rounded bars indicate playback and do not sample the audio signal.
+A paused or inactive compact island has no decorative frame timer. Reduced
+motion and visual fixtures keep bars at their static heights.
+
 ## Reduced motion
 
 The macOS shell reads `NSWorkspace.accessibilityDisplayShouldReduceMotion` and

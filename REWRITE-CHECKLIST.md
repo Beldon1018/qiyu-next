@@ -9,11 +9,11 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：29
-- 待验证：72
+- 已完成：31
+- 待验证：70
 - 未开始：40
 - 总项目：141
-- 加权进度：46.1%（待验证按 0.5 计）
+- 加权进度：46.8%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
@@ -21,7 +21,7 @@
 | B. 核心领域与协议 | 5 | 1 | 8 |
 | C. 原生窗口与多屏 | 8 | 15 | 0 |
 | D. 视觉系统 | 4 | 11 | 0 |
-| E. 壳层与导航 | 2 | 11 | 0 |
+| E. 壳层与导航 | 4 | 9 | 0 |
 | F. 媒体与通知 | 0 | 16 | 0 |
 | G. 日常模块与无线设备 | 0 | 14 | 0 |
 | H. 数据、安全与隐私 | 0 | 1 | 9 |
@@ -38,7 +38,7 @@
 - [x] A05 `qiyu-core` 不依赖 AppKit、WPF、Win32 或网络
 - [x] A06 建立稳定的 C ABI
 - [x] A07 建立版本化 Scene JSON 契约
-- [x] A08 建立共享 Design Token 与 Swift/C# 生成器
+- [x] A08 建立共享 Design Token 与 Rust/Swift/C# 生成器
 - [~] A09 建立 Rust、Swift、.NET GitHub Actions CI（尚未在远端首次运行）
 - [ ] A10 建立最终 GitHub 仓库、版本标签和发布通道
 
@@ -96,7 +96,7 @@
 - [x] D07 左右肩角对称与 0.5px 几何约束（统一圆角矩形，无外翻肩角）
 - [x] D08 macOS Scene 渲染器覆盖 rect/text/circle/line
 - [~] D09 Windows Scene 渲染器覆盖 rect/text/circle/line
-- [~] D10 基础展开/收起动画
+- [~] D10 基础展开/收起动画（两端使用单一圆角轮廓裁切，macOS 帧时间、反向与减少动效测试通过，Windows 实机待验）
 - [~] D11 统一 easing、spring、时长和中断规则（共享 token/C ABI、hover intent、反向重定向和 macOS smoke 已通过，Windows 实机待验证）
 - [~] D12 减少动态效果与系统无障碍偏好（macOS 系统偏好监听和双平台适配已接入，macOS reduced-motion smoke 通过，Windows 实机待验证）
 - [x] D13 1x/1.25x/1.5x/2x 截图回归（macOS 四主题、四停靠、80–140% 与 1x/1.25x/1.5x/2x pixel 矩阵通过）
@@ -105,15 +105,15 @@
 
 ## E. 壳层与导航
 
-- [x] E01 macOS 收起态小岛
+- [x] E01 macOS 收起态小岛（横向 288 × 44，侧边竖向，按状态显示时钟、日期、气温、歌曲和专注倒计时）
 - [x] E02 macOS 悬浮展开和移出收起
-- [~] E03 展开 Deck 页面骨架
-- [~] E04 左侧模块导航骨架
+- [x] E03 展开 Deck 页面骨架（600 × 370 双栏布局，六模块、四停靠共享几何与 macOS 截图回归通过）
+- [x] E04 顶部模块导航骨架（图标、选中态、排序和设置入口，Rust 几何与 macOS 命中测试通过，双端交互验收见 E05、E06）
 - [~] E05 模块切换动画和状态保持（六模块 Scene、动态顺序、共享切换动画、逐模块主状态保留和 macOS smoke 已通过，Windows 实机待验证）
 - [~] E06 Space、Tab、数字键等键盘操作（点击进入键盘模式，Tab/Shift+Tab、动态 1–6、Space 已接入并通过 macOS smoke，Windows 实机待验证）
 - [~] E07 Esc 收起和焦点释放（点击外部、窗口失活、拖拽和 Esc 释放路径已接入并通过 macOS smoke，Windows 实机待验证）
 - [~] E08 托盘菜单、显示/隐藏和退出（macOS 状态栏菜单与 Windows 托盘菜单已接入，macOS 菜单结构 smoke 通过，Windows 实机待验证）
-- [~] E09 独立设置窗口（主题、停靠、缩放、动效、吉祥物和可见性设置已接入并持久化，macOS 结构与存储 smoke 通过，Windows 实机待验证）
+- [~] E09 独立设置窗口（外观与布局、模块与服务、通知与提醒三页，支持主题预览，macOS 结构、截图与存储 smoke 通过，Windows 实机待验证）
 - [~] E10 首次启动和权限引导（首次欢迎窗口、权限延迟请求策略和完成状态持久化已接入，macOS 结构 smoke 通过，Windows 实机待验证）
 - [~] E11 简体中文/英文完整本地化（共享 Scene 文案、原生窗口、托盘、设置和主题编辑器双语已接入，中文视觉矩阵通过，Windows 实机待验证）
 - [~] E12 VoiceOver/Narrator 无障碍语义（macOS 可访问子元素与 Windows UI Automation peer 已接入，macOS 结构 smoke 通过，Windows Narrator 待验证）

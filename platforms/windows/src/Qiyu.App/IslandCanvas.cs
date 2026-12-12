@@ -11,6 +11,11 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuPalette _palette = ThemeStore.Current.Palette;
     private QiyuOffset _oledOffset = new(0, 0);
     private uint _dock;
+    private string? _hoveredControl;
+    private QiyuGlance? _glance;
+    private bool _compactPlaying;
+    private double? _barSeconds;
+    private string _clockText = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
     private QiyuScene _collapsed = null!;
     private QiyuScene _expanded = null!;
     private QiyuScene _mascot = null!;
@@ -37,7 +42,7 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuModulePreferences _modulePreferences = QiyuModulePreferences.Standard;
     private QiyuScene? _outgoingModule;
     private QiyuScene? _outgoingDetail;
-    private QiyuModule _module = ModuleSelection.Value;
+    private QiyuModule _module;
     private readonly Dictionary<QiyuModule, bool> _primaryState =
         Enum.GetValues<QiyuModule>().ToDictionary(module => module, _ => false);
     private QiyuMascotExpression _mascotExpression = MascotSelection.Value;
@@ -57,6 +62,7 @@ public sealed class IslandCanvas : FrameworkElement
     private bool _reduceMotion = MotionPreferences.ReduceMotion;
     private System.Windows.Threading.DispatcherTimer? _hoverTimer;
     internal event Action<QiyuMediaCommand>? MediaCommandRequested;
+    internal event Action? SettingsRequested;
     internal event Action? MediaMuteRequested;
     internal event Action? NotificationOpenRequested;
     internal event Action? NotificationDismissRequested;
@@ -76,7 +82,7 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _dock = DockSelection.Value;
         _modulePreferences = QiyuSettingsStore.ModulePreferences;
-        _module = _modulePreferences.SelectedModule(ModuleSelection.Value);
+        _module = _modulePreferences.SelectedModule(ModuleSelection.Override ?? VisibleModules[0]);
         LoadDock(_dock);
         IsHitTestVisible = true;
         Focusable = true;
@@ -106,7 +112,44 @@ public sealed class IslandCanvas : FrameworkElement
         MainIslandContainsPoint(point) ||
         (_progress < 0.2 && NotificationRect.Contains(point));
 
-    internal bool MainIslandContainsPoint(Point point) => CurrentIslandRect.Contains(point);
+    private double CornerRadius => Lerp(QiyuTokens.CollapsedRadius, QiyuTokens.ExpandedRadius, _progress) * _scale;
+
+    internal bool MainIslandContainsPoint(Point point)
+    {
+        var rect = CurrentIslandRect;
+        if (!rect.Contains(point)) return false;
+        var radius = Math.Min(CornerRadius, Math.Min(rect.Width, rect.Height) / 2);
+        var offsetX = Math.Max(0, Math.Abs(point.X - rect.X - rect.Width / 2) - (rect.Width / 2 - radius));
+        var offsetY = Math.Max(0, Math.Abs(point.Y - rect.Y - rect.Height / 2) - (rect.Height / 2 - radius));
+        return offsetX * offsetX + offsetY * offsetY <= radius * radius;
+    }
+
+    internal void RefreshClock()
+    {
+        var time = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (time == _clockText) return;
+        _clockText = time;
+        RefreshGlance();
+    }
+
+    private void RefreshGlance()
+    {
+        var media = _modulePreferences.IsEnabled(QiyuModule.Music) ? _mediaSession : null;
+        var focus = _productivitySnapshot?.Focus;
+        var remaining = _modulePreferences.IsEnabled(QiyuModule.Focus) && focus?.Phase is "focus" or "break" or "paused"
+            ? $"{focus.RemainingSeconds / 60:00}:{focus.RemainingSeconds % 60:00}" : "";
+        var weather = _modulePreferences.IsEnabled(QiyuModule.Today) ? _dailySnapshot?.Weather : null;
+        var value = new QiyuGlance(_clockText, _telemetrySnapshot?.DateLabel ?? "", media?.Title ?? "",
+            media?.State == "playing", media?.ArtworkRef is not null, remaining,
+            weather is null ? "" : $"{weather.TemperatureC:0}°");
+        if (_glance == value) return;
+        _glance = value;
+        _collapsed = SceneBridge.LoadGlance(_dock, value);
+        _compactPlaying = _collapsed.Elements.Any(element => element.MusicBar.HasValue);
+        if (_compactPlaying) StartMascotTimer();
+        else if (_target == 0 && _progress == 0) StopMascotTimer();
+        InvalidateVisual();
+    }
 
     internal void SetPalette(QiyuPalette palette)
     {
@@ -147,6 +190,7 @@ public sealed class IslandCanvas : FrameworkElement
     internal void ApplyTelemetrySnapshot(QiyuTelemetrySnapshot? snapshot)
     {
         _telemetrySnapshot = snapshot;
+        RefreshGlance();
         _telemetryScene = snapshot is null
             ? null
             : SceneBridge.LoadTelemetry(_dock, snapshot);
@@ -159,6 +203,7 @@ public sealed class IslandCanvas : FrameworkElement
     internal void ApplyDailySnapshot(QiyuDailySnapshot? snapshot)
     {
         _dailySnapshot = snapshot;
+        RefreshGlance();
         _todayScene = snapshot is null
             ? null
             : SceneBridge.LoadToday(_dock, snapshot);
@@ -168,6 +213,7 @@ public sealed class IslandCanvas : FrameworkElement
     internal void ApplyProductivitySnapshot(QiyuProductivitySnapshot? snapshot)
     {
         _productivitySnapshot = snapshot;
+        RefreshGlance();
         _tasksScene = snapshot is null ? null : SceneBridge.LoadTasks(_dock, snapshot);
         _focusScene = snapshot is null ? null : SceneBridge.LoadFocus(_dock, snapshot);
         InvalidateVisual();
@@ -190,6 +236,7 @@ public sealed class IslandCanvas : FrameworkElement
     internal void ApplyModulePreferences(QiyuModulePreferences preferences)
     {
         _modulePreferences = preferences.Normalized();
+        RefreshGlance();
         StopModuleTimer();
         _outgoingModule = null;
         _outgoingDetail = null;
@@ -299,7 +346,7 @@ public sealed class IslandCanvas : FrameworkElement
                 _progress = target;
                 _timer?.Stop();
                 _timer = null;
-                if (_target == 0)
+                if (_target == 0 && !_compactPlaying)
                 {
                     StopMascotTimer();
                 }
@@ -342,7 +389,8 @@ public sealed class IslandCanvas : FrameworkElement
 
     internal void SelectModule(QiyuModule module, bool animated = true)
     {
-        if (_module == module) return;
+        if (_module == module || !_modulePreferences.IsEnabled(module)) return;
+        UpdateHover(null);
         var outgoing = _expanded;
         var outgoingDetail = DetailScene(_module);
         _module = module;
@@ -406,6 +454,7 @@ public sealed class IslandCanvas : FrameworkElement
             }
             return;
         }
+        if (_module != QiyuModule.Focus) return;
         var updated = !_primaryState.GetValueOrDefault(_module);
         _primaryState[_module] = updated;
         var outgoing = _expanded;
@@ -430,6 +479,7 @@ public sealed class IslandCanvas : FrameworkElement
     {
         var previous = _mediaSession;
         _mediaSession = session;
+        RefreshGlance();
         if (_module != QiyuModule.Music) return;
         if (_mediaSeekPreviewMs is not null) return;
         var outgoing = _expanded;
@@ -440,6 +490,7 @@ public sealed class IslandCanvas : FrameworkElement
         if (metadataChanged && !_reduceMotion && _progress > 0.9)
         {
             _outgoingModule = outgoing;
+            _outgoingDetail = null;
             _expanded = incoming;
             _moduleProgress = 0;
             StartModuleTimer();
@@ -481,11 +532,32 @@ public sealed class IslandCanvas : FrameworkElement
         return position;
     }
 
+    internal void UpdateHover(Point? point)
+    {
+        string? hovered = null;
+        if (_progress > 0.9 && point is { } position)
+        {
+            var controls = (DetailScene(_module)?.Elements ?? Enumerable.Empty<QiyuElement>()).Concat(_expanded.Elements);
+            hovered = controls.FirstOrDefault(item =>
+                (item.Opacity == 0 || item.Id.EndsWith("-hit", StringComparison.Ordinal) || item.Id == "media-toggle") &&
+                ElementScreenRect(item).Contains(position))?.Id;
+        }
+        if (hovered == _hoveredControl) return;
+        _hoveredControl = hovered;
+        InvalidateVisual();
+    }
+
     internal void HandleNonDragClick(Point point)
     {
+        if (_progress <= 0.8) return;
+        if (ElementContains("settings-hit", point, 32))
+        {
+            SettingsRequested?.Invoke();
+            return;
+        }
         foreach (var module in _modulePreferences.VisibleModules)
         {
-            if (ElementContains(module.Key(), point, 24))
+            if (ElementContains("nav-hit-" + module.Key(), point, 24))
             {
                 SelectModule(module);
                 return;
@@ -568,8 +640,7 @@ public sealed class IslandCanvas : FrameworkElement
             }
         }
         if (_module != QiyuModule.Music || _mediaSession is null) return;
-        if (ElementContains("media-toggle", point, 34) ||
-            ElementContains("media-toggle-right", point, 34))
+        if (ElementContains("media-toggle", point, 34))
         {
             MediaCommandRequested?.Invoke(QiyuMediaCommand.Toggle);
         }
@@ -612,14 +683,20 @@ public sealed class IslandCanvas : FrameworkElement
         if (_progress < 0.35) return actions;
         foreach (var module in _modulePreferences.VisibleModules)
         {
-            if (AccessibilityRect(module.Key(), 0) is not { } bounds) continue;
+            if (AccessibilityRect("nav-hit-" + module.Key(), 0) is not { } bounds) continue;
             actions.Add(new IslandAccessibilityActionInfo(
                 module.Title(),
                 _module == module ? L10n.T("Selected") : null,
                 bounds,
                 () => SelectModule(module)));
         }
-        if (AccessibilityRect("main-title", 34) is { } primaryBounds)
+        if (AccessibilityRect("settings-hit", 0) is { } settingsBounds)
+        {
+            actions.Add(new IslandAccessibilityActionInfo(L10n.T("Qiyu Settings"), null,
+                settingsBounds, () => SettingsRequested?.Invoke()));
+        }
+        string[] primary = ["media-toggle", "focus-toggle-hit", "task-add-hit", "shelf-copy-0", "mail-copy-code-hit", "mail-refresh-hit"];
+        if (primary.Select(id => AccessibilityRect(id, 0)).FirstOrDefault(rect => rect.HasValue) is { } primaryBounds)
         {
             actions.Add(new IslandAccessibilityActionInfo(
                 L10n.T("Primary action"),
@@ -667,145 +744,62 @@ public sealed class IslandCanvas : FrameworkElement
             StopMascotTimer();
             RefreshMascot(0);
         }
-        else if (_progress > 0.001)
+        else if (_progress > 0.001 || _compactPlaying)
         {
             StartMascotTimer();
         }
         InvalidateVisual();
     }
 
-    protected override void OnRender(DrawingContext drawingContext)
+    protected override void OnRender(DrawingContext dc)
     {
-        base.OnRender(drawingContext);
-        drawingContext.PushTransform(new ScaleTransform(_scale, _scale));
-        drawingContext.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
-        if (_progress < 0.999)
+        base.OnRender(dc);
+        var outline = new RectangleGeometry(CurrentIslandRect, CornerRadius, CornerRadius);
+        var surface = _palette.Surface;
+        surface.A = 247;
+        dc.DrawGeometry(new SolidColorBrush(surface), null, outline);
+        dc.PushClip(outline);
+        dc.PushTransform(new ScaleTransform(_scale, _scale));
+        dc.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
+        var compact = Math.Max(0, 1 - _progress / QiyuTokens.CompactFadeEnd);
+        var expanded = Math.Max(0, (_progress - QiyuTokens.ContentFadeStart) / (1 - QiyuTokens.ContentFadeStart));
+        if (compact > 0) DrawScene(dc, _collapsed, compact);
+        if (expanded > 0)
         {
-            DrawScene(
-                drawingContext,
-                _collapsed,
-                1 - _progress,
-                _palette,
-                _mediaArtwork,
-                _notificationArtwork);
-            if (_notificationScene is not null && _progress < 0.2)
+            if (_outgoingModule is not null && _moduleProgress < 1)
             {
-                DrawScene(
-                    drawingContext,
-                    _notificationScene,
-                    1 - _progress / 0.2,
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
+                DrawModule(dc, _outgoingModule, _outgoingDetail, expanded * (1 - _moduleProgress));
             }
+            DrawModule(dc, _expanded, DetailScene(_module), expanded * _moduleProgress);
+            var rail = _wirelessSnapshot?.Devices.Any(device => device.Connected) == true
+                ? _wirelessScene : _telemetryScene;
+            if (rail is not null) DrawScene(dc, rail, expanded);
+            if (_temporalScene is not null) DrawScene(dc, _temporalScene, expanded);
+            DrawScene(dc, _mascot, expanded);
         }
-        if (_progress > 0.001)
+        dc.Pop();
+        dc.Pop();
+        dc.Pop();
+        if (_notificationScene is not null && _progress < 0.2)
         {
-            if (_outgoingModule is not null && _moduleProgress < 0.999)
-            {
-                DrawScene(
-                    drawingContext,
-                    _outgoingModule,
-                    _progress * (1 - _moduleProgress),
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
-                if (_outgoingDetail is not null)
-                {
-                    DrawScene(
-                        drawingContext,
-                        _outgoingDetail,
-                        _progress * (1 - _moduleProgress),
-                        _palette,
-                        _mediaArtwork,
-                        _notificationArtwork);
-                }
-                DrawScene(
-                    drawingContext,
-                    _expanded,
-                    _progress * _moduleProgress,
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
-                if (DetailScene(_module) is { } detail)
-                {
-                    DrawScene(
-                        drawingContext,
-                        detail,
-                        _progress * _moduleProgress,
-                        _palette,
-                        _mediaArtwork,
-                        _notificationArtwork);
-                }
-            }
-            else
-            {
-                DrawScene(
-                    drawingContext,
-                    _expanded,
-                    _progress,
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
-                if (DetailScene(_module) is { } detail)
-                {
-                    DrawScene(
-                        drawingContext,
-                        detail,
-                        _progress,
-                        _palette,
-                        _mediaArtwork,
-                        _notificationArtwork);
-                }
-            }
-            var railScene = _wirelessSnapshot?.Devices.Any(device => device.Connected) == true
-                ? _wirelessScene
-                : _telemetryScene;
-            if (railScene is not null)
-            {
-                DrawScene(
-                    drawingContext,
-                    railScene,
-                    _progress,
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
-            }
-            if (_module == QiyuModule.Today && _todayScene is not null)
-            {
-                DrawScene(
-                    drawingContext,
-                    _todayScene,
-                    _progress,
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
-            }
-            if (_temporalScene is not null)
-            {
-                DrawScene(
-                    drawingContext,
-                    _temporalScene,
-                    _progress,
-                    _palette,
-                    _mediaArtwork,
-                    _notificationArtwork);
-            }
-            DrawScene(
-                drawingContext,
-                _mascot,
-                _progress,
-                _palette,
-                _mediaArtwork,
-                _notificationArtwork);
+            dc.PushTransform(new ScaleTransform(_scale, _scale));
+            dc.PushTransform(new TranslateTransform(_oledOffset.X, _oledOffset.Y));
+            DrawScene(dc, _notificationScene, 1 - _progress / 0.2);
+            dc.Pop();
+            dc.Pop();
         }
-        drawingContext.Pop();
-        drawingContext.Pop();
+    }
+
+    private void DrawModule(DrawingContext dc, QiyuScene scene, QiyuScene? detail, double alpha)
+    {
+        DrawScene(dc, scene, alpha, detail is not null);
+        if (detail is not null) DrawScene(dc, detail, alpha);
     }
 
     private void LoadDock(uint dock)
     {
-        _collapsed = SceneBridge.Load(false, dock);
+        _glance = null;
+        RefreshGlance();
         _expanded = SceneForModule(_module);
         _notificationScene = _notificationSnapshot is null
             ? null
@@ -814,7 +808,7 @@ public sealed class IslandCanvas : FrameworkElement
             ? null
             : SceneBridge.LoadWireless(dock, _wirelessSnapshot);
         _telemetryScene = _telemetrySnapshot is null
-            ? null
+            ? SceneBridge.LoadTelemetry(dock, new QiyuTelemetrySnapshot(null, null, 0, 0, 0, 0, null, "", "", ""))
             : SceneBridge.LoadTelemetry(dock, _telemetrySnapshot);
         _temporalScene = _telemetrySnapshot is null
             ? null
@@ -868,7 +862,7 @@ public sealed class IslandCanvas : FrameworkElement
     public void ResumeMascotAnimation()
     {
         _mascotPaused = false;
-        if (_progress > 0.001)
+        if (_progress > 0.001 || _compactPlaying)
         {
             StartMascotTimer();
         }
@@ -884,12 +878,16 @@ public sealed class IslandCanvas : FrameworkElement
         };
         _mascotTimer.Tick += (_, _) =>
         {
-            if (_progress <= 0.001 && _target <= 0.001)
+            if (_progress > 0.001 || _target > 0.001)
+            {
+                RefreshMascot((DateTime.UtcNow - _mascotEpoch).TotalSeconds);
+            }
+            else if (!_compactPlaying)
             {
                 StopMascotTimer();
                 return;
             }
-            RefreshMascot((DateTime.UtcNow - _mascotEpoch).TotalSeconds);
+            _barSeconds = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
             InvalidateVisual();
         };
         _mascotTimer.Start();
@@ -930,6 +928,7 @@ public sealed class IslandCanvas : FrameworkElement
     {
         _mascotTimer?.Stop();
         _mascotTimer = null;
+        _barSeconds = null;
     }
 
     private void CancelHoverIntent()
@@ -945,6 +944,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     private QiyuScene? DetailScene(QiyuModule module) => module switch
     {
+        QiyuModule.Today => _todayScene,
         QiyuModule.Tasks => _tasksScene,
         QiyuModule.Focus => _focusScene,
         QiyuModule.Shelf => _shelfScene,
@@ -974,7 +974,7 @@ public sealed class IslandCanvas : FrameworkElement
 
     private double? MediaSeekPosition(Point point, bool requiresHit)
     {
-        if (_module != QiyuModule.Music ||
+        if (_progress <= 0.8 || _module != QiyuModule.Music ||
             _mediaSession is not { DurationMs: > 0 } session)
         {
             return null;
@@ -985,8 +985,8 @@ public sealed class IslandCanvas : FrameworkElement
         var x = track.X * _scale + _oledOffset.X * _scale;
         var y = track.Y * _scale + _oledOffset.Y * _scale;
         var width = Math.Max(1, track.Width * _scale);
-        var height = Math.Max(24, track.Height) * _scale;
-        if (requiresHit && !new Rect(x - 8, y - 10, width + 16, height + 20).Contains(point))
+        var height = Math.Max(24, track.Height + 20) * _scale;
+        if (requiresHit && !new Rect(x - 8 * _scale, y - 10 * _scale, width + 16 * _scale, height).Contains(point))
         {
             return null;
         }
@@ -1025,24 +1025,36 @@ public sealed class IslandCanvas : FrameworkElement
         element.Width * _scale,
         element.Height * _scale);
 
-    private static void DrawScene(
-        DrawingContext dc,
-        QiyuScene scene,
-        double alpha,
-        QiyuPalette palette,
-        ImageSource? artwork,
-        ImageSource? notificationArtwork)
+    private void DrawScene(DrawingContext dc, QiyuScene scene, double alpha, bool chromeOnly = false)
     {
+        if (alpha <= 0) return;
         foreach (var element in scene.Elements)
         {
-            var color = RoleColor(element.Role, palette);
-            color.A = (byte)Math.Clamp(element.Opacity * alpha * 255, 0, 255);
+            if (chromeOnly && element.Id == "main-card") break;
+            if (element.Id == "surface") continue;
+            if (element.Id == _hoveredControl && _progress > 0.9)
+            {
+                var hover = _palette.TextPrimary;
+                hover.A = (byte)(alpha * (element.Opacity == 0 ? 26 : 41));
+                dc.DrawRoundedRectangle(new SolidColorBrush(hover), null,
+                    new Rect(element.X, element.Y, element.Width, element.Height), element.Radius, element.Radius);
+            }
+            if (element.Opacity == 0) continue;
+            var color = RoleColor(element.Role, _palette);
+            var opacity = element.Id == _hoveredControl && _progress > 0.9 ? element.Opacity * 0.84 : element.Opacity;
+            color.A = (byte)Math.Clamp(opacity * alpha * 255, 0, 255);
             var brush = new SolidColorBrush(color);
             switch (element.Kind)
             {
                 case "rect":
                 {
                     var rect = new Rect(element.X, element.Y, element.Width, element.Height);
+                    if (element.MusicBar is { } index && _barSeconds is { } seconds)
+                    {
+                        var height = MotionBridge.BarHeight(index, seconds);
+                        rect.Y += (rect.Height - height) / 2;
+                        rect.Height = height;
+                    }
                     if (element.Shadow)
                     {
                         var shadow = color;
@@ -1056,7 +1068,7 @@ public sealed class IslandCanvas : FrameworkElement
                             element.Radius + 5,
                             element.Radius + 5);
                     }
-                    dc.DrawRoundedRectangle(brush, element.StrokeWidth > 0
+                    dc.DrawRoundedRectangle(element.StrokeWidth > 0 ? null : brush, element.StrokeWidth > 0
                         ? new Pen(brush, element.StrokeWidth)
                         : null, rect, element.Radius, element.Radius);
                     break;
@@ -1101,8 +1113,8 @@ public sealed class IslandCanvas : FrameworkElement
                     break;
                 case "image":
                     var image = element.ImageRef == "notification-icon"
-                        ? notificationArtwork
-                        : artwork;
+                        ? _notificationArtwork
+                        : _mediaArtwork;
                     if (image is null) break;
                     var imageRect = new Rect(
                         element.X,
@@ -1125,19 +1137,21 @@ public sealed class IslandCanvas : FrameworkElement
         }
     }
 
-    private static void DrawText(DrawingContext dc, QiyuElement element, Brush brush)
+    private void DrawText(DrawingContext dc, QiyuElement element, Brush brush)
     {
         if (string.IsNullOrEmpty(element.Text)) return;
 
         var formatted = new FormattedText(
-            element.Text,
+            element.Id == "clock" ? _clockText : element.Text.Replace('\n', ' '),
             CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
-            QiyuFonts.Typeface,
+            element.Semibold ? QiyuFonts.Semibold : QiyuFonts.Typeface,
             element.FontSize,
             brush,
-            VisualTreeHelper.GetDpi(new DrawingVisual()).PixelsPerDip)
+            VisualTreeHelper.GetDpi(this).PixelsPerDip)
         {
+            MaxLineCount = 1,
+            Trimming = TextTrimming.CharacterEllipsis,
             MaxTextWidth = Math.Max(1, element.Width),
             MaxTextHeight = Math.Max(1, element.Height),
             TextAlignment = element.Align == "center"

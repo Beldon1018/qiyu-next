@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::localization::Locale;
-use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::placement::Dock;
+use crate::scene::{Align, Element, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,185 +53,127 @@ pub struct WirelessSnapshot {
 }
 
 pub fn wireless_scene_for_dock(dock: Dock, locale: Locale, snapshot: &WirelessSnapshot) -> Scene {
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    let panel = Rect::new(island.x + 566.0, island.y + 104.0, 130.0, 304.0);
-    let mut elements = vec![
-        Element::rect(
-            "wireless-panel",
-            "surface.raised",
-            panel.x,
-            panel.y,
-            panel.width,
-            panel.height,
-            18.0,
-        )
-        .with_shadow(),
-        Element::text(
-            "wireless-title",
-            "text.secondary",
-            panel.x + 16.0,
-            panel.y + 20.0,
-            panel.width - 32.0,
-            18.0,
-            localized(locale, "Wireless"),
-            10.0,
-            Align::Left,
-        ),
-    ];
-
-    let device = snapshot
-        .devices
-        .iter()
-        .filter(|device| device.connected)
-        .max_by(|left, right| battery_part_count(right).cmp(&battery_part_count(left)));
-
-    let Some(device) = device else {
-        elements.push(Element::text(
+    let r = ui::status_card(dock);
+    let (x, y, w) = (r.x + 17., r.y + 15., r.width - 34.);
+    let mut e = vec![ui::panel("wireless-panel", r)];
+    let connected = snapshot.devices.iter().filter(|d| d.connected);
+    let count = connected.clone().count();
+    let Some(device) = connected.max_by_key(|d| battery_part_count(d)) else {
+        e.push(ui::label(
             "wireless-empty",
             "text.secondary",
-            panel.x + 16.0,
-            panel.y + 70.0,
-            panel.width - 32.0,
-            64.0,
-            if snapshot.bluetooth_available {
-                localized(locale, "No connected Bluetooth device")
-            } else {
-                localized(locale, "Bluetooth unavailable")
-            },
-            10.0,
-            Align::Left,
+            x,
+            y,
+            w,
+            localized(
+                locale,
+                if snapshot.bluetooth_available {
+                    "No connected Bluetooth device"
+                } else {
+                    "Bluetooth unavailable"
+                },
+            ),
+            CAPTION_SIZE,
         ));
-        return Scene {
-            width: CANVAS_WIDTH,
-            height: CANVAS_HEIGHT,
-            mode: IslandMode::Expanded,
-            elements,
-        };
+        return ui::layer(e);
     };
-
-    elements.push(Element::text(
-        "wireless-device-name",
-        "text.primary",
-        panel.x + 16.0,
-        panel.y + 48.0,
-        panel.width - 32.0,
-        20.0,
-        &device.name,
-        11.0,
-        Align::Left,
-    ));
-    elements.push(Element::text(
+    e.push(
+        ui::label(
+            "wireless-device-name",
+            "text.primary",
+            x,
+            y,
+            w,
+            &device.name,
+            15.,
+        )
+        .semibold(),
+    );
+    e.push(Element::circle("wireless-light", "success", x, y + 29., 6.));
+    e.push(ui::label(
         "wireless-device-state",
         "success",
-        panel.x + 16.0,
-        panel.y + 68.0,
-        panel.width - 32.0,
-        16.0,
+        x + 12.,
+        y + 24.,
+        w - 48.,
         localized(locale, "Connected"),
-        9.0,
-        Align::Left,
+        CAPTION_SIZE,
     ));
-
-    let connected_count = snapshot
-        .devices
-        .iter()
-        .filter(|candidate| candidate.connected)
-        .count();
-    if connected_count > 1 {
-        elements.push(Element::text(
+    if count > 1 {
+        e.push(Element::text(
             "wireless-device-count",
             "text.secondary",
-            panel.x + 70.0,
-            panel.y + 68.0,
-            40.0,
-            16.0,
-            &format!("+{}", connected_count - 1),
-            9.0,
+            x + w - 42.,
+            y + 24.,
+            42.,
+            16.,
+            &format!("+{}", count - 1),
+            CAPTION_SIZE,
             Align::Right,
         ));
     }
-
     if device.battery_parts.is_empty() {
-        elements.push(Element::text(
+        e.push(ui::label(
             "wireless-no-battery",
             "text.secondary",
-            panel.x + 16.0,
-            panel.y + 108.0,
-            panel.width - 32.0,
-            50.0,
+            x,
+            y + 82.,
+            w,
             localized(locale, "Battery unavailable"),
-            10.0,
-            Align::Left,
+            CAPTION_SIZE,
         ));
-        return Scene {
-            width: CANVAS_WIDTH,
-            height: CANVAS_HEIGHT,
-            mode: IslandMode::Expanded,
-            elements,
-        };
     }
-
-    for (index, part) in device.battery_parts.iter().take(3).enumerate() {
-        let row_y = panel.y + 100.0 + index as f32 * 58.0;
-        let label = battery_label(locale, part);
-        elements.push(Element::text(
-            &format!("wireless-battery-label-{index}"),
-            "text.secondary",
-            panel.x + 16.0,
-            row_y,
-            panel.width - 52.0,
-            15.0,
-            &label,
-            9.0,
-            Align::Left,
-        ));
-        let percent = part
+    for (i, part) in device.battery_parts.iter().take(3).enumerate() {
+        let top = y + 53. + i as f32 * 37.;
+        let value = part
             .level
-            .map(|level| format!("{}%", level.min(100)))
+            .map(|v| format!("{}%", v.min(100)))
             .unwrap_or_else(|| "--".into());
-        elements.push(Element::text(
-            &format!("wireless-battery-value-{index}"),
-            battery_role(part.level),
-            panel.x + 78.0,
-            row_y,
-            36.0,
-            15.0,
-            &percent,
-            9.0,
-            Align::Right,
+        e.push(ui::label(
+            &format!("wireless-battery-label-{i}"),
+            "text.secondary",
+            x,
+            top,
+            w - 46.,
+            &battery_label(locale, part),
+            CAPTION_SIZE,
         ));
-        let fill = part.level.unwrap_or(0).min(100) as f32 / 100.0;
-        elements.push(Element::line(
-            &format!("wireless-battery-track-{index}"),
+        e.push(
+            Element::text(
+                &format!("wireless-battery-value-{i}"),
+                "text.primary",
+                x + w - 45.,
+                top,
+                45.,
+                18.,
+                &value,
+                CAPTION_SIZE,
+                Align::Right,
+            )
+            .semibold(),
+        );
+        e.push(Element::rect(
+            &format!("wireless-battery-track-{i}"),
             "rim",
-            panel.x + 16.0,
-            row_y + 20.0,
-            panel.width - 32.0,
-            4.0,
-            4.0,
+            x,
+            top + 21.,
+            w,
+            4.,
+            2.,
         ));
-        elements.push(Element::line(
-            &format!("wireless-battery-fill-{index}"),
-            battery_role(part.level),
-            panel.x + 16.0,
-            row_y + 20.0,
-            (panel.width - 32.0) * fill,
-            4.0,
-            4.0,
-        ));
+        if let Some(level) = part.level {
+            e.push(Element::rect(
+                &format!("wireless-battery-fill-{i}"),
+                battery_role(part.level),
+                x,
+                top + 21.,
+                w * level.min(100) as f32 / 100.,
+                4.,
+                2.,
+            ));
+        }
     }
-
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
-    }
+    ui::layer(e)
 }
 
 pub fn wireless_scene_for_dock_json(

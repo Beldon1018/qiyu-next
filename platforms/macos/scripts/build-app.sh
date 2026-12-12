@@ -7,7 +7,8 @@ if [[ ! -x .build/debug/QiyuNext || Vendor/QiyuCore/libqiyu_ffi.a -nt .build/deb
   swift package clean >/dev/null
 fi
 swift build -c debug
-mkdir -p .build/QiyuNext.app/Contents/MacOS
+mkdir -p .build/QiyuNext.app/Contents/{MacOS,Resources}
+cp .build/debug/QiyuNext_QiyuApp.bundle/{InterVariable.ttf,Inter-OFL.txt} .build/QiyuNext.app/Contents/Resources/
 cp .build/debug/QiyuNext .build/QiyuNext.app/Contents/MacOS/QiyuNext
 cat > .build/QiyuNext.app/Contents/Info.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

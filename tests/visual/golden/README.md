@@ -31,7 +31,7 @@ compare them with:
 ./scripts/macos-mascot-regression.sh
 ```
 
-`modules/` contains the Music, Focus, Tasks, and Today pages:
+`modules/` contains the Music, Focus, Tasks, Today, Shelf and Mail pages:
 
 ```bash
 ./scripts/macos-module-matrix.sh
@@ -60,8 +60,8 @@ album art, lyrics, and system-volume state:
 ./scripts/macos-wireless-regression.sh
 ```
 
-`telemetry/` contains the live system telemetry rail and date/lunar/solar-term
-header:
+`telemetry/` contains the live system telemetry rail and clock and calendar
+card:
 
 ```bash
 ./scripts/macos-telemetry-fixture.sh

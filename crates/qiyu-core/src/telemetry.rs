@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::localization::Locale;
-use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::placement::Dock;
+use crate::scene::{Align, Element, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,162 +31,163 @@ pub struct TelemetrySnapshot {
 }
 
 pub fn telemetry_scene_for_dock(dock: Dock, locale: Locale, snapshot: &TelemetrySnapshot) -> Scene {
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    let panel = Rect::new(island.x + 566.0, island.y + 104.0, 130.0, 304.0);
-    let mut elements = vec![
-        Element::rect(
-            "telemetry-panel",
-            "surface.raised",
-            panel.x,
-            panel.y,
-            panel.width,
-            panel.height,
-            18.0,
-        )
-        .with_shadow(),
-        Element::text(
-            "telemetry-title",
-            "text.secondary",
-            panel.x + 16.0,
-            panel.y + 20.0,
-            98.0,
-            18.0,
-            localized(locale, "Live"),
-            10.0,
-            Align::Left,
-        ),
-    ];
-    let rows = [
+    let r = ui::status_card(dock);
+    let (x, y, w) = (r.x + 18., r.y + 15., r.width - 36.);
+    let mut e = vec![ui::panel("telemetry-panel", r)];
+    for (i, (key, value, ratio)) in [
         (
             "CPU",
             percent(snapshot.cpu_percent),
-            snapshot.cpu_percent.map(|value| value / 100.0),
+            snapshot.cpu_percent.map(|v| v / 100.),
         ),
         (
             "GPU",
             percent(snapshot.gpu_percent),
-            snapshot.gpu_percent.map(|value| value / 100.0),
+            snapshot.gpu_percent.map(|v| v / 100.),
         ),
         (
-            "MEM",
-            memory(snapshot.memory_used_bytes, snapshot.memory_total_bytes),
-            if snapshot.memory_total_bytes > 0 {
-                Some(snapshot.memory_used_bytes as f64 / snapshot.memory_total_bytes as f64)
+            if locale == Locale::ZhCn {
+                "内存"
             } else {
-                None
+                "RAM"
             },
+            memory(snapshot.memory_used_bytes, snapshot.memory_total_bytes),
+            (snapshot.memory_total_bytes > 0)
+                .then(|| snapshot.memory_used_bytes as f64 / snapshot.memory_total_bytes as f64),
         ),
-        (
-            "NET",
-            network(snapshot.network_rx_bps, snapshot.network_tx_bps),
-            None,
-        ),
-        ("TEMP", temperature(snapshot.temperature_c), None),
-    ];
-    for (index, (label, value, progress)) in rows.iter().enumerate() {
-        let row_y = panel.y + 48.0 + index as f32 * 47.0;
-        elements.push(Element::text(
-            &format!("telemetry-label-{index}"),
-            "text.secondary",
-            panel.x + 16.0,
-            row_y,
-            42.0,
-            15.0,
-            label,
-            9.0,
-            Align::Left,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let top = y + i as f32 * 37.;
+        e.push(
+            ui::label(
+                &format!("telemetry-label-{i}"),
+                "text.secondary",
+                x,
+                top,
+                54.,
+                key,
+                CAPTION_SIZE,
+            )
+            .semibold(),
+        );
+        e.push(
+            Element::text(
+                &format!("telemetry-value-{i}"),
+                "text.primary",
+                x + 43.,
+                top,
+                w - 43.,
+                18.,
+                &value,
+                CAPTION_SIZE,
+                Align::Right,
+            )
+            .semibold(),
+        );
+        e.push(Element::rect(
+            &format!("telemetry-track-{i}"),
+            "rim",
+            x,
+            top + 21.,
+            w,
+            4.,
+            2.,
         ));
-        elements.push(Element::text(
-            &format!("telemetry-value-{index}"),
-            "text.primary",
-            panel.x + 50.0,
-            row_y,
-            64.0,
-            15.0,
-            value,
-            9.0,
-            Align::Right,
-        ));
-        if let Some(progress) = progress {
-            let fill = progress.clamp(0.0, 1.0) as f32;
-            elements.push(Element::line(
-                &format!("telemetry-track-{index}"),
-                "rim",
-                panel.x + 16.0,
-                row_y + 19.0,
-                98.0,
-                3.0,
-                3.0,
-            ));
-            elements.push(Element::line(
-                &format!("telemetry-fill-{index}"),
-                progress_role(*progress),
-                panel.x + 16.0,
-                row_y + 19.0,
-                98.0 * fill,
-                3.0,
-                3.0,
+        if let Some(progress) = ratio {
+            e.push(Element::rect(
+                &format!("telemetry-fill-{i}"),
+                progress_role(progress),
+                x,
+                top + 21.,
+                w * progress.clamp(0., 1.) as f32,
+                4.,
+                2.,
             ));
         }
     }
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
+    for (i, (key, value)) in [
+        (
+            if locale == Locale::ZhCn {
+                "网络"
+            } else {
+                "Net"
+            },
+            network(snapshot.network_rx_bps, snapshot.network_tx_bps),
+        ),
+        (
+            if locale == Locale::ZhCn {
+                "温度"
+            } else {
+                "Temp"
+            },
+            temperature(snapshot.temperature_c),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let top = y + 111. + i as f32 * 23.;
+        e.push(ui::label(
+            &format!("telemetry-label-{}", i + 3),
+            "text.secondary",
+            x,
+            top,
+            38.,
+            key,
+            CAPTION_SIZE,
+        ));
+        e.push(Element::text(
+            &format!("telemetry-value-{}", i + 3),
+            "text.primary",
+            x + 39.,
+            top,
+            w - 39.,
+            18.,
+            &value,
+            CAPTION_SIZE,
+            Align::Right,
+        ));
     }
+    ui::layer(e)
 }
 
 pub fn temporal_scene_for_dock(dock: Dock, _locale: Locale, snapshot: &TelemetrySnapshot) -> Scene {
-    if snapshot.date_label.trim().is_empty()
-        && snapshot.lunar_label.trim().is_empty()
-        && snapshot.solar_term.trim().is_empty()
-    {
-        return Scene {
-            width: CANVAS_WIDTH,
-            height: CANVAS_HEIGHT,
-            mode: IslandMode::Expanded,
-            elements: Vec::new(),
-        };
+    let r = ui::clock_card(dock);
+    let mut e = vec![];
+    let lunar = [&snapshot.lunar_label, &snapshot.solar_term]
+        .into_iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if !snapshot.date_label.is_empty() {
+        e.push(
+            ui::label(
+                "temporal-line",
+                "text.primary",
+                r.x + 18.,
+                r.y + if lunar.is_empty() { 58. } else { 51. },
+                r.width - 36.,
+                &snapshot.date_label,
+                13.,
+            )
+            .semibold(),
+        );
     }
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    let mut parts = Vec::new();
-    if !snapshot.date_label.trim().is_empty() {
-        parts.push(snapshot.date_label.clone());
-    }
-    if !snapshot.lunar_label.trim().is_empty() {
-        parts.push(snapshot.lunar_label.clone());
-    }
-    if !snapshot.solar_term.trim().is_empty() {
-        parts.push(snapshot.solar_term.clone());
-    }
-    let text = parts.join(" · ");
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements: vec![Element::text(
-            "temporal-line",
+    if !lunar.is_empty() {
+        e.push(ui::label(
+            "temporal-lunar",
             "text.secondary",
-            island.x + 300.0,
-            island.y + 52.0,
-            390.0,
-            18.0,
-            &text,
-            10.0,
-            Align::Right,
-        )],
+            r.x + 18.,
+            r.y + 71.,
+            r.width - 36.,
+            &lunar,
+            CAPTION_SIZE,
+        ));
     }
+    ui::layer(e)
 }
 
 pub fn telemetry_scene_for_dock_json(
@@ -253,14 +254,6 @@ fn progress_role(progress: f64) -> &'static str {
     }
 }
 
-fn localized(locale: Locale, key: &'static str) -> &'static str {
-    match (locale, key) {
-        (Locale::ZhCn, "Live") => "实时",
-        (_, "Live") => "Live",
-        _ => key,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -307,10 +300,11 @@ mod tests {
             .iter()
             .find(|element| element.id == "temporal-line")
             .unwrap();
-        assert_eq!(
-            line.text.as_deref(),
-            Some("12月12日 周六 · 冬月初三 · 冬至")
-        );
+        assert_eq!(line.text.as_deref(), Some("12月12日 周六"));
+        assert!(scene
+            .elements
+            .iter()
+            .any(|e| e.text.as_deref() == Some("冬月初三 · 冬至")));
     }
 
     #[test]

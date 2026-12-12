@@ -8,37 +8,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let mascotPopup = NSPopUpButton()
     private let languagePopup = NSPopUpButton()
     private let notificationPreviewPopup = NSPopUpButton()
-    private let notificationEnabledCheck = NSButton(
-        checkboxWithTitle: L10n.text("Enable notifications"),
-        target: nil,
-        action: nil
-    )
-    private let notificationDndCheck = NSButton(
-        checkboxWithTitle: L10n.text("Do not disturb"),
-        target: nil,
-        action: nil
-    )
+    private let pages = [NSStackView(), NSStackView(), NSStackView()]
+    private let preview = NSView()
+    private let notificationEnabledCheck = NSSwitch()
+    private let notificationDndCheck = NSSwitch()
+    private let calendarCheck = NSSwitch()
+    private let waterReminderCheck = NSSwitch()
+    private let standReminderCheck = NSSwitch()
+    private let visibilityCheck = NSSwitch()
     private let weatherCityField = NSTextField()
-    private let calendarCheck = NSButton(
-        checkboxWithTitle: L10n.text("Enable calendar"),
-        target: nil,
-        action: nil
-    )
-    private let waterReminderCheck = NSButton(
-        checkboxWithTitle: L10n.text("Water reminders"),
-        target: nil,
-        action: nil
-    )
-    private let standReminderCheck = NSButton(
-        checkboxWithTitle: L10n.text("Stand reminders"),
-        target: nil,
-        action: nil
-    )
-    private let visibilityCheck = NSButton(
-        checkboxWithTitle: L10n.text("Show Island"),
-        target: nil,
-        action: nil
-    )
     private let onTheme: (QiyuActiveTheme) -> Void
     private let onDock: (QiyuDock) -> Void
     private let onScale: (CGFloat) -> Void
@@ -104,7 +82,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 890),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 610),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -178,7 +156,17 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             onAbout: {}
         )
         guard let content = window.window?.contentView else { return false }
+        for page in window.pages {
+            page.layoutSubtreeIfNeeded()
+            guard !page.arrangedSubviews.isEmpty else { return false }
+        }
         if let directory = ProcessInfo.processInfo.environment["QIYU_SETTINGS_DIR"] {
+            if let tab = Int(ProcessInfo.processInfo.environment["QIYU_SETTINGS_PAGE"] ?? ""),
+               window.pages.indices.contains(tab),
+               let selector = content.subviews.compactMap({ $0 as? NSSegmentedControl }).first {
+                selector.selectedSegment = tab
+                window.selectPage(selector)
+            }
             content.layoutSubtreeIfNeeded()
             content.displayIfNeeded()
             guard let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else {
@@ -218,196 +206,172 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         visible: Bool
     ) {
         guard let content = window?.contentView else { return }
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 30),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -30),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-        ])
-
+        content.wantsLayer = true
+        content.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let title = NSTextField(labelWithString: L10n.text("Qiyu Settings"))
-        title.font = QiyuFonts.font(size: 24, weight: .semibold)
-        stack.addArrangedSubview(title)
-
-        themePopup.addItems(withTitles: themes.map(\.name))
-        if let index = themes.firstIndex(where: { $0.id == currentTheme.id }) {
-            themePopup.selectItem(at: index)
+        title.font = QiyuFonts.font(size: 23, weight: .semibold)
+        let tabs = NSSegmentedControl(labels: ["Appearance", "Modules & Services", "Alerts"].map(L10n.text),
+                                      trackingMode: .selectOne, target: self, action: #selector(selectPage(_:)))
+        tabs.selectedSegment = 0
+        tabs.segmentStyle = .rounded
+        tabs.segmentDistribution = .fillEqually
+        let about = NSButton(title: L10n.text("About & Diagnostics…"), target: self, action: #selector(openAbout))
+        let close = NSButton(title: L10n.text("Close"), target: self, action: #selector(closeSettings))
+        close.keyEquivalent = "\u{1b}"
+        for view in [title, tabs, about, close] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
         }
-        themePopup.target = self
-        themePopup.action = #selector(themeChanged)
-        themePopup.widthAnchor.constraint(equalToConstant: 230).isActive = true
-        let editTheme = NSButton(title: L10n.text("Edit…"), target: self, action: #selector(editTheme))
-        let themeRow = row(label: L10n.text("Theme"), controls: [themePopup, editTheme])
-        stack.addArrangedSubview(themeRow)
+        NSLayoutConstraint.activate([
+            title.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
+            title.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
+            tabs.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 17),
+            tabs.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            tabs.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
+            close.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
+            close.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
+            about.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+            about.centerYAnchor.constraint(equalTo: close.centerYAnchor),
+        ])
+        for (index, page) in pages.enumerated() {
+            page.orientation = .vertical
+            page.alignment = .leading
+            page.spacing = 14
+            page.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(page)
+            NSLayoutConstraint.activate([
+                page.topAnchor.constraint(equalTo: tabs.bottomAnchor, constant: 20),
+                page.leadingAnchor.constraint(equalTo: tabs.leadingAnchor),
+                page.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
+            ])
+            page.isHidden = index != 0
+        }
 
-        dockPopup.addItems(withTitles: QiyuDock.allCases.map(\.title))
-        dockPopup.selectItem(at: QiyuDock.allCases.firstIndex(of: currentDock) ?? 0)
-        dockPopup.target = self
-        dockPopup.action = #selector(dockChanged)
-        dockPopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        stack.addArrangedSubview(row(label: L10n.text("Dock"), controls: [dockPopup]))
-
-        scalePopup.addItems(withTitles: scales.map { "\(Int($0 * 100))%" })
-        let scaleIndex = scales.enumerated().min {
-            abs($0.element - scale) < abs($1.element - scale)
-        }?.offset ?? 1
-        scalePopup.selectItem(at: scaleIndex)
-        scalePopup.target = self
-        scalePopup.action = #selector(scaleChanged)
-        scalePopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        let restart = NSTextField(labelWithString: L10n.text("Applies after restart"))
-        restart.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(row(label: L10n.text("Scale"), controls: [scalePopup, restart]))
-
-        motionPopup.addItems(withTitles: QiyuReduceMotionMode.allCases.map(\.title))
-        motionPopup.selectItem(
-            at: QiyuReduceMotionMode.allCases.firstIndex(of: reduceMotionMode) ?? 0
-        )
-        motionPopup.target = self
-        motionPopup.action = #selector(motionChanged)
-        motionPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(row(label: L10n.text("Motion"), controls: [motionPopup]))
-
-        mascotPopup.addItems(withTitles: QiyuMascotPreference.allCases.map(\.title))
-        mascotPopup.selectItem(at: QiyuMascotPreference.allCases.firstIndex(of: mascot) ?? 0)
-        mascotPopup.target = self
-        mascotPopup.action = #selector(mascotChanged)
-        mascotPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(row(label: L10n.text("Mascot"), controls: [mascotPopup]))
-
-        languagePopup.addItems(withTitles: QiyuLanguageMode.allCases.map(\.title))
-        languagePopup.selectItem(at: QiyuLanguageMode.allCases.firstIndex(of: language) ?? 0)
-        languagePopup.target = self
-        languagePopup.action = #selector(languageChanged)
-        languagePopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(row(label: L10n.text("Language"), controls: [languagePopup]))
-
-        notificationPreviewPopup.addItems(
-            withTitles: QiyuNotificationPreviewMode.allCases.map(\.title)
-        )
-        notificationPreviewPopup.selectItem(
-            at: QiyuNotificationPreviewMode.allCases.firstIndex(
-                of: notificationSettings.previewMode
-            ) ?? 0
-        )
-        notificationPreviewPopup.target = self
-        notificationPreviewPopup.action = #selector(notificationPreviewChanged)
-        notificationPreviewPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(
-            row(label: L10n.text("Notification preview"), controls: [notificationPreviewPopup])
-        )
-
-        notificationDndCheck.state = notificationSettings.doNotDisturb ? .on : .off
-        notificationDndCheck.target = self
-        notificationDndCheck.action = #selector(notificationDndChanged)
-        stack.addArrangedSubview(
-            row(label: L10n.text("Do not disturb"), controls: [notificationDndCheck])
-        )
-
-        notificationEnabledCheck.state = notificationSettings.enabled ? .on : .off
-        notificationEnabledCheck.target = self
-        notificationEnabledCheck.action = #selector(notificationEnabledChanged)
-        stack.addArrangedSubview(
-            row(label: L10n.text("Notifications"), controls: [notificationEnabledCheck])
-        )
-
+        func menu(_ popup: NSPopUpButton, _ choices: [String], _ index: Int, _ action: Selector) {
+            popup.addItems(withTitles: choices)
+            popup.selectItem(at: index)
+            popup.target = self
+            popup.action = action
+            popup.widthAnchor.constraint(equalToConstant: 186).isActive = true
+        }
+        func toggle(_ control: NSSwitch, _ enabled: Bool, _ action: Selector) {
+            control.state = enabled ? .on : .off
+            control.target = self
+            control.action = action
+        }
+        menu(themePopup, themes.map(\.name), themes.firstIndex { $0.id == currentTheme.id } ?? 0, #selector(themeChanged))
+        menu(dockPopup, QiyuDock.allCases.map(\.title), QiyuDock.allCases.firstIndex(of: currentDock) ?? 0, #selector(dockChanged))
+        let scaleIndex = scales.indices.min { abs(scales[$0] - scale) < abs(scales[$1] - scale) } ?? 1
+        menu(scalePopup, scales.map { "\(Int($0 * 100))%" }, scaleIndex, #selector(scaleChanged))
+        menu(motionPopup, QiyuReduceMotionMode.allCases.map(\.title), QiyuReduceMotionMode.allCases.firstIndex(of: reduceMotionMode) ?? 0, #selector(motionChanged))
+        menu(mascotPopup, QiyuMascotPreference.allCases.map(\.title), QiyuMascotPreference.allCases.firstIndex(of: mascot) ?? 0, #selector(mascotChanged))
+        menu(languagePopup, QiyuLanguageMode.allCases.map(\.title), QiyuLanguageMode.allCases.firstIndex(of: language) ?? 0, #selector(languageChanged))
+        menu(notificationPreviewPopup, QiyuNotificationPreviewMode.allCases.map(\.title), QiyuNotificationPreviewMode.allCases.firstIndex(of: notificationSettings.previewMode) ?? 0, #selector(notificationPreviewChanged))
+        toggle(notificationEnabledCheck, notificationSettings.enabled, #selector(notificationEnabledChanged))
+        toggle(notificationDndCheck, notificationSettings.doNotDisturb, #selector(notificationDndChanged))
+        toggle(calendarCheck, calendarEnabled, #selector(calendarEnabledChanged))
+        toggle(waterReminderCheck, waterReminders, #selector(productivityReminderChanged))
+        toggle(standReminderCheck, standReminders, #selector(productivityReminderChanged))
+        toggle(visibilityCheck, visible, #selector(visibilityChanged))
         weatherCityField.stringValue = weatherCity
         weatherCityField.placeholderString = L10n.text("Shanghai")
         weatherCityField.target = self
         weatherCityField.action = #selector(weatherCityChanged)
-        weatherCityField.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(
-            row(label: L10n.text("Weather city"), controls: [weatherCityField])
-        )
+        weatherCityField.cell?.sendsActionOnEndEditing = true
+        weatherCityField.widthAnchor.constraint(equalToConstant: 186).isActive = true
+        let edit = NSButton(title: L10n.text("Edit…"), target: self, action: #selector(editTheme))
+        let modules = NSButton(title: L10n.text("Manage Modules…"), target: self, action: #selector(openModules))
+        let mail = NSButton(title: L10n.text("Mail account…"), target: self, action: #selector(openMailAccount))
 
-        calendarCheck.state = calendarEnabled ? .on : .off
-        calendarCheck.target = self
-        calendarCheck.action = #selector(calendarEnabledChanged)
-        stack.addArrangedSubview(
-            row(label: L10n.text("Calendar"), controls: [calendarCheck])
-        )
-
-        waterReminderCheck.state = waterReminders ? .on : .off
-        waterReminderCheck.target = self
-        waterReminderCheck.action = #selector(productivityReminderChanged)
-        stack.addArrangedSubview(
-            row(label: L10n.text("Water"), controls: [waterReminderCheck])
-        )
-
-        standReminderCheck.state = standReminders ? .on : .off
-        standReminderCheck.target = self
-        standReminderCheck.action = #selector(productivityReminderChanged)
-        stack.addArrangedSubview(
-            row(label: L10n.text("Stand"), controls: [standReminderCheck])
-        )
-
-        let manageModules = NSButton(
-            title: L10n.text("Manage Modules…"),
-            target: self,
-            action: #selector(openModules)
-        )
-        stack.addArrangedSubview(
-            row(label: L10n.text("Modules"), controls: [manageModules])
-        )
-
-        let mailAccount = NSButton(
-            title: L10n.text("Mail account…"),
-            target: self,
-            action: #selector(openMailAccount)
-        )
-        stack.addArrangedSubview(
-            row(label: L10n.text("Mail"), controls: [mailAccount])
-        )
-
-        visibilityCheck.state = visible ? .on : .off
-        visibilityCheck.target = self
-        visibilityCheck.action = #selector(visibilityChanged)
-        stack.addArrangedSubview(row(label: L10n.text("Visibility"), controls: [visibilityCheck]))
-
-        let note = NSTextField(
-            wrappingLabelWithString: L10n.text(
-                "Theme, dock, motion, mascot, notification, and language changes are saved. Scale and language apply after restart."
-            )
-        )
-        note.textColor = .secondaryLabelColor
-        note.widthAnchor.constraint(equalToConstant: 490).isActive = true
-        stack.addArrangedSubview(note)
-
-        let about = NSButton(
-            title: L10n.text("About & Diagnostics…"),
-            target: self,
-            action: #selector(openAbout)
-        )
-        let close = NSButton(title: L10n.text("Close"), target: self, action: #selector(closeSettings))
-        close.bezelStyle = .rounded
-        close.keyEquivalent = "\r"
-        let closeRow = NSStackView(views: [about, NSView(), close])
-        closeRow.orientation = .horizontal
-        closeRow.translatesAutoresizingMaskIntoConstraints = false
-        closeRow.widthAnchor.constraint(equalToConstant: 500).isActive = true
-        stack.addArrangedSubview(closeRow)
+        updatePreview(currentTheme)
+        preview.widthAnchor.constraint(equalToConstant: 504).isActive = true
+        preview.heightAnchor.constraint(equalToConstant: 69).isActive = true
+        pages[0].addArrangedSubview(preview)
+        group(0, [row("Theme", themePopup, edit), row("Dock", dockPopup), row("Scale", scalePopup),
+                  row("Motion", motionPopup), row("Mascot", mascotPopup), row("Language", languagePopup),
+                  row("Show Island", visibilityCheck)])
+        note(0, "Scale and language apply after restart.")
+        group(1, [row("Modules", modules), row("Mail", mail)])
+        note(1, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.")
+        group(1, [row("Weather city", weatherCityField), row("Enable calendar", calendarCheck)])
+        note(1, "Today uses your city for weather. Calendar access is optional.")
+        group(2, [row("Enable notifications", notificationEnabledCheck), row("Notification preview", notificationPreviewPopup),
+                  row("Do not disturb", notificationDndCheck)])
+        note(2, "These options control chat messages shown on the island.")
+        group(2, [row("Water reminders", waterReminderCheck), row("Stand reminders", standReminderCheck)])
+        note(2, "Water every 60 minutes and standing every 45 minutes while Qiyu is running.")
     }
 
-    private func row(label: String, controls: [NSView]) -> NSStackView {
-        let caption = NSTextField(labelWithString: label)
-        caption.alignment = .right
-        caption.translatesAutoresizingMaskIntoConstraints = false
-        caption.widthAnchor.constraint(equalToConstant: 130).isActive = true
-        let row = NSStackView(views: [caption] + controls)
+    private func updatePreview(_ theme: QiyuActiveTheme) {
+        let palette = theme.palette
+        preview.wantsLayer = true
+        preview.layer?.backgroundColor = palette.surface.cgColor
+        preview.layer?.cornerRadius = 18
+        preview.subviews.forEach { $0.removeFromSuperview() }
+        let name = NSTextField(labelWithString: theme.name)
+        name.font = QiyuFonts.font(size: 18, weight: .semibold)
+        name.textColor = palette.textPrimary
+        name.frame = NSRect(x: 20, y: 23, width: 252, height: 24)
+        preview.addSubview(name)
+        for (index, color) in [palette.accent, palette.success, palette.warning, palette.danger, palette.textPrimary].enumerated() {
+            let dot = NSView(frame: NSRect(x: 312 + index * 36, y: 21, width: 27, height: 27))
+            dot.wantsLayer = true
+            dot.layer?.cornerRadius = 13.5
+            dot.layer?.backgroundColor = color.cgColor
+            preview.addSubview(dot)
+        }
+    }
+
+    @objc private func selectPage(_ sender: NSSegmentedControl) {
+        for (index, page) in pages.enumerated() { page.isHidden = index != sender.selectedSegment }
+    }
+
+    private func note(_ index: Int, _ key: String) {
+        let label = NSTextField(wrappingLabelWithString: L10n.text(key))
+        label.textColor = .secondaryLabelColor
+        label.font = QiyuFonts.font(size: 13)
+        label.widthAnchor.constraint(equalToConstant: 496).isActive = true
+        pages[index].addArrangedSubview(label)
+    }
+
+    private func group(_ index: Int, _ rows: [NSView]) {
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 0
+        stack.edgeInsets = NSEdgeInsets(top: 5, left: 18, bottom: 5, right: 18)
+        stack.wantsLayer = true
+        stack.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+        stack.layer?.cornerRadius = 15
+        for (i, row) in rows.enumerated() {
+            if i > 0 {
+                let rule = NSBox()
+                rule.boxType = .separator
+                rule.widthAnchor.constraint(equalToConstant: 468).isActive = true
+                stack.addArrangedSubview(rule)
+            }
+            stack.addArrangedSubview(row)
+        }
+        pages[index].addArrangedSubview(stack)
+    }
+
+    private func row(_ key: String, _ controls: NSControl...) -> NSStackView {
+        let caption = NSTextField(labelWithString: L10n.text(key))
+        caption.font = QiyuFonts.font(size: 14)
+        controls.first?.setAccessibilityLabel(caption.stringValue)
+        let row = NSStackView(views: [caption, NSView()] + controls)
         row.orientation = .horizontal
         row.alignment = .centerY
-        row.spacing = 10
+        row.spacing = 8
+        row.widthAnchor.constraint(equalToConstant: 468).isActive = true
+        row.heightAnchor.constraint(equalToConstant: 42).isActive = true
         return row
     }
 
     @objc private func themeChanged() {
         guard themes.indices.contains(themePopup.indexOfSelectedItem) else { return }
         let theme = themes[themePopup.indexOfSelectedItem]
+        updatePreview(theme)
         QiyuThemeStore.select(theme)
         onTheme(theme)
     }

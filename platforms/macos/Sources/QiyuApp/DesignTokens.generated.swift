@@ -24,14 +24,16 @@ enum QiyuTokens {
     static let defaultTheme: QiyuTheme = .graphite
     static let canvasWidth: CGFloat = 760
     static let canvasHeight: CGFloat = 480
-    static let collapsedWidth: CGFloat = 360
-    static let collapsedHeight: CGFloat = 42
-    static let expandedWidth: CGFloat = 720
-    static let expandedHeight: CGFloat = 440
+    static let collapsedWidth: CGFloat = 288
+    static let collapsedHeight: CGFloat = 44
+    static let expandedWidth: CGFloat = 600
+    static let expandedHeight: CGFloat = 370
     static let islandTop: CGFloat = 8
-    static let collapsedRadius: CGFloat = 21
-    static let expandedRadius: CGFloat = 30
+    static let collapsedRadius: CGFloat = 22
+    static let expandedRadius: CGFloat = 36
     static let fontFamily: String = "Inter"
+    static let contentFadeStart: CGFloat = 0.36
+    static let compactFadeEnd: CGFloat = 0.3
     static let spacingXs: CGFloat = 4
     static let spacingSm: CGFloat = 8
     static let spacingMd: CGFloat = 12
@@ -51,13 +53,13 @@ enum QiyuTokens {
     static func palette(_ theme: QiyuTheme) -> QiyuPalette {
         switch theme {
         case .graphite:
-            QiyuPalette(surface: NSColor(srgbRed: 0.058824, green: 0.078431, blue: 0.094118, alpha: 1), surfaceRaised: NSColor(srgbRed: 0.090196, green: 0.117647, blue: 0.141176, alpha: 1), rim: NSColor(srgbRed: 0.172549, green: 0.215686, blue: 0.250980, alpha: 1), textPrimary: NSColor(srgbRed: 0.956863, green: 0.968627, blue: 0.976471, alpha: 1), textSecondary: NSColor(srgbRed: 0.611765, green: 0.666667, blue: 0.709804, alpha: 1), accent: NSColor(srgbRed: 0.941176, green: 0.701961, blue: 0.356863, alpha: 1), success: NSColor(srgbRed: 0.407843, green: 0.827451, blue: 0.568627, alpha: 1), warning: NSColor(srgbRed: 0.964706, green: 0.784314, blue: 0.419608, alpha: 1), danger: NSColor(srgbRed: 0.941176, green: 0.490196, blue: 0.490196, alpha: 1))
+            QiyuPalette(surface: NSColor(srgbRed: 0.043137, green: 0.047059, blue: 0.058824, alpha: 1), surfaceRaised: NSColor(srgbRed: 0.101961, green: 0.109804, blue: 0.129412, alpha: 1), rim: NSColor(srgbRed: 0.207843, green: 0.219608, blue: 0.247059, alpha: 1), textPrimary: NSColor(srgbRed: 0.968627, green: 0.972549, blue: 0.980392, alpha: 1), textSecondary: NSColor(srgbRed: 0.682353, green: 0.698039, blue: 0.741176, alpha: 1), accent: NSColor(srgbRed: 0.560784, green: 0.941176, blue: 0.815686, alpha: 1), success: NSColor(srgbRed: 0.611765, green: 0.913725, blue: 0.662745, alpha: 1), warning: NSColor(srgbRed: 1.000000, green: 0.796078, blue: 0.486275, alpha: 1), danger: NSColor(srgbRed: 1.000000, green: 0.576471, blue: 0.576471, alpha: 1))
         case .paper:
-            QiyuPalette(surface: NSColor(srgbRed: 0.952941, green: 0.937255, blue: 0.905882, alpha: 1), surfaceRaised: NSColor(srgbRed: 1.000000, green: 0.992157, blue: 0.972549, alpha: 1), rim: NSColor(srgbRed: 0.847059, green: 0.815686, blue: 0.760784, alpha: 1), textPrimary: NSColor(srgbRed: 0.160784, green: 0.152941, blue: 0.141176, alpha: 1), textSecondary: NSColor(srgbRed: 0.447059, green: 0.423529, blue: 0.388235, alpha: 1), accent: NSColor(srgbRed: 0.709804, green: 0.415686, blue: 0.196078, alpha: 1), success: NSColor(srgbRed: 0.235294, green: 0.541176, blue: 0.388235, alpha: 1), warning: NSColor(srgbRed: 0.662745, green: 0.470588, blue: 0.086275, alpha: 1), danger: NSColor(srgbRed: 0.725490, green: 0.294118, blue: 0.270588, alpha: 1))
+            QiyuPalette(surface: NSColor(srgbRed: 0.921569, green: 0.921569, blue: 0.898039, alpha: 1), surfaceRaised: NSColor(srgbRed: 1.000000, green: 1.000000, blue: 0.980392, alpha: 1), rim: NSColor(srgbRed: 0.850980, green: 0.858824, blue: 0.827451, alpha: 1), textPrimary: NSColor(srgbRed: 0.101961, green: 0.133333, blue: 0.125490, alpha: 1), textSecondary: NSColor(srgbRed: 0.333333, green: 0.372549, blue: 0.360784, alpha: 1), accent: NSColor(srgbRed: 0.066667, green: 0.388235, blue: 0.305882, alpha: 1), success: NSColor(srgbRed: 0.145098, green: 0.403922, blue: 0.282353, alpha: 1), warning: NSColor(srgbRed: 0.588235, green: 0.329412, blue: 0.082353, alpha: 1), danger: NSColor(srgbRed: 0.709804, green: 0.223529, blue: 0.250980, alpha: 1))
         case .nord:
-            QiyuPalette(surface: NSColor(srgbRed: 0.125490, green: 0.156863, blue: 0.196078, alpha: 1), surfaceRaised: NSColor(srgbRed: 0.168627, green: 0.207843, blue: 0.254902, alpha: 1), rim: NSColor(srgbRed: 0.250980, green: 0.313725, blue: 0.384314, alpha: 1), textPrimary: NSColor(srgbRed: 0.925490, green: 0.952941, blue: 0.972549, alpha: 1), textSecondary: NSColor(srgbRed: 0.650980, green: 0.717647, blue: 0.784314, alpha: 1), accent: NSColor(srgbRed: 0.533333, green: 0.752941, blue: 0.815686, alpha: 1), success: NSColor(srgbRed: 0.639216, green: 0.745098, blue: 0.549020, alpha: 1), warning: NSColor(srgbRed: 0.921569, green: 0.796078, blue: 0.545098, alpha: 1), danger: NSColor(srgbRed: 0.749020, green: 0.380392, blue: 0.415686, alpha: 1))
+            QiyuPalette(surface: NSColor(srgbRed: 0.066667, green: 0.105882, blue: 0.168627, alpha: 1), surfaceRaised: NSColor(srgbRed: 0.125490, green: 0.176471, blue: 0.262745, alpha: 1), rim: NSColor(srgbRed: 0.239216, green: 0.298039, blue: 0.396078, alpha: 1), textPrimary: NSColor(srgbRed: 0.949020, green: 0.964706, blue: 1.000000, alpha: 1), textSecondary: NSColor(srgbRed: 0.701961, green: 0.764706, blue: 0.858824, alpha: 1), accent: NSColor(srgbRed: 0.600000, green: 0.784314, blue: 1.000000, alpha: 1), success: NSColor(srgbRed: 0.607843, green: 0.854902, blue: 0.737255, alpha: 1), warning: NSColor(srgbRed: 0.949020, green: 0.800000, blue: 0.513725, alpha: 1), danger: NSColor(srgbRed: 0.992157, green: 0.596078, blue: 0.603922, alpha: 1))
         case .solar:
-            QiyuPalette(surface: NSColor(srgbRed: 0.141176, green: 0.101961, blue: 0.074510, alpha: 1), surfaceRaised: NSColor(srgbRed: 0.203922, green: 0.145098, blue: 0.101961, alpha: 1), rim: NSColor(srgbRed: 0.352941, green: 0.258824, blue: 0.188235, alpha: 1), textPrimary: NSColor(srgbRed: 1.000000, green: 0.956863, blue: 0.894118, alpha: 1), textSecondary: NSColor(srgbRed: 0.796078, green: 0.709804, blue: 0.607843, alpha: 1), accent: NSColor(srgbRed: 1.000000, green: 0.705882, blue: 0.329412, alpha: 1), success: NSColor(srgbRed: 0.658824, green: 0.839216, blue: 0.447059, alpha: 1), warning: NSColor(srgbRed: 1.000000, green: 0.819608, blue: 0.400000, alpha: 1), danger: NSColor(srgbRed: 0.937255, green: 0.435294, blue: 0.423529, alpha: 1))
+            QiyuPalette(surface: NSColor(srgbRed: 0.109804, green: 0.070588, blue: 0.078431, alpha: 1), surfaceRaised: NSColor(srgbRed: 0.188235, green: 0.125490, blue: 0.133333, alpha: 1), rim: NSColor(srgbRed: 0.313725, green: 0.215686, blue: 0.219608, alpha: 1), textPrimary: NSColor(srgbRed: 1.000000, green: 0.956863, blue: 0.929412, alpha: 1), textSecondary: NSColor(srgbRed: 0.874510, green: 0.752941, blue: 0.713725, alpha: 1), accent: NSColor(srgbRed: 1.000000, green: 0.639216, blue: 0.498039, alpha: 1), success: NSColor(srgbRed: 0.713725, green: 0.854902, blue: 0.560784, alpha: 1), warning: NSColor(srgbRed: 1.000000, green: 0.827451, blue: 0.462745, alpha: 1), danger: NSColor(srgbRed: 1.000000, green: 0.576471, blue: 0.588235, alpha: 1))
         }
     }
 

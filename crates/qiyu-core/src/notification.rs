@@ -6,8 +6,8 @@ use crate::placement::{panel_placement, Dock};
 use crate::scene::{Align, Element, IslandMode, Rect, Scene};
 
 pub const NOTIFICATION_QUEUE_LIMIT: usize = 20;
-const CARD_WIDTH: f32 = 440.0;
-const CARD_HEIGHT: f32 = 72.0;
+const CARD_WIDTH: f32 = 376.0;
+const CARD_HEIGHT: f32 = 84.0;
 const CARD_GAP: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,164 +100,117 @@ pub fn notification_scene_for_dock(
     let (title, body) = preview_text(item, snapshot.preview_mode, locale);
     let unread = visible.len();
 
-    scene.elements.push(
+    let x = card.x;
+    let y = card.y;
+    let e = &mut scene.elements;
+    e.push(
         Element::rect(
             "notification-surface",
-            "surface.raised",
-            card.x,
-            card.y,
+            "surface",
+            x,
+            y,
             card.width,
             card.height,
-            20.0,
+            24.,
         )
-        .with_shadow()
-        .with_opacity(0.97),
+        .with_shadow(),
     );
-    let mut rim = Element::rect(
-        "notification-rim",
-        "rim",
-        card.x,
-        card.y,
-        card.width,
-        card.height,
-        20.0,
-    );
-    rim.stroke_width = 1.0;
-    scene.elements.push(rim);
-    let priority_role = if item.priority == NotificationPriority::High {
+    let role = if item.priority == NotificationPriority::High {
         "warning"
     } else {
         "accent"
     };
-    scene.elements.push(Element::line(
-        "notification-priority",
-        priority_role,
-        card.x + 10.0,
-        card.y + 18.0,
-        3.0,
-        36.0,
-        3.0,
-    ));
-
-    scene.elements.push(Element::rect(
+    e.push(Element::rect(
         "notification-badge",
-        priority_role,
-        card.x + 24.0,
-        card.y + 18.0,
-        36.0,
-        36.0,
-        10.0,
+        role,
+        x + 16.,
+        y + 21.,
+        42.,
+        42.,
+        13.,
     ));
-    scene.elements.push(Element::text(
-        "notification-badge-text",
-        "surface",
-        card.x + 24.0,
-        card.y + 27.0,
-        36.0,
-        18.0,
-        &app_initial(&item.app_name),
-        13.0,
-        Align::Center,
-    ));
+    e.push(
+        Element::text(
+            "notification-badge-text",
+            "surface",
+            x + 16.,
+            y + 30.,
+            42.,
+            24.,
+            &app_initial(&item.app_name),
+            18.,
+            Align::Center,
+        )
+        .semibold(),
+    );
     if item.has_app_icon {
-        scene.elements.push(Element::image(
+        e.push(Element::image(
             "notification-icon",
             "notification-icon",
-            card.x + 24.0,
-            card.y + 18.0,
-            36.0,
-            36.0,
-            10.0,
+            x + 16.,
+            y + 21.,
+            42.,
+            42.,
+            13.,
         ));
     }
-
-    scene.elements.push(Element::text(
-        "notification-app",
-        priority_role,
-        card.x + 72.0,
-        card.y + 10.0,
-        250.0,
-        15.0,
-        &item.app_name,
-        9.0,
-        Align::Left,
-    ));
-    scene.elements.push(Element::text(
-        "notification-title",
-        "text.primary",
-        card.x + 72.0,
-        card.y + 27.0,
-        285.0,
-        19.0,
-        &title,
-        12.0,
-        Align::Left,
-    ));
-    scene.elements.push(Element::text(
+    e.push(
+        crate::ui::label(
+            "notification-app",
+            role,
+            x + 72.,
+            y + 10.,
+            card.width - 120.,
+            &item.app_name,
+            12.,
+        )
+        .semibold(),
+    );
+    e.push(
+        crate::ui::label(
+            "notification-title",
+            "text.primary",
+            x + 72.,
+            y + 28.,
+            card.width - 120.,
+            &title,
+            16.,
+        )
+        .semibold(),
+    );
+    e.push(crate::ui::label(
         "notification-body",
         "text.secondary",
-        card.x + 72.0,
-        card.y + 47.0,
-        285.0,
-        17.0,
+        x + 72.,
+        y + 53.,
+        card.width - 120.,
         &body,
-        10.0,
-        Align::Left,
+        13.,
     ));
-
     if unread > 1 {
-        let badge_x = card.x + card.width - 73.0;
-        scene.elements.push(Element::circle(
+        e.push(Element::circle(
             "notification-count-bg",
-            priority_role,
-            badge_x,
-            card.y + 25.0,
-            22.0,
+            role,
+            x + card.width - 38.,
+            y + 45.,
+            22.,
         ));
-        scene.elements.push(Element::text(
-            "notification-count",
-            "surface",
-            badge_x,
-            card.y + 28.0,
-            22.0,
-            16.0,
-            &format!("{unread}"),
-            9.0,
-            Align::Center,
-        ));
+        e.push(
+            Element::text(
+                "notification-count",
+                "surface",
+                x + card.width - 38.,
+                y + 48.,
+                22.,
+                18.,
+                &unread.to_string(),
+                12.,
+                Align::Center,
+            )
+            .semibold(),
+        );
     }
-    scene.elements.push(
-        Element::rect(
-            "notification-dismiss-hit",
-            "rim",
-            card.x + card.width - 44.0,
-            card.y + 12.0,
-            28.0,
-            28.0,
-            8.0,
-        )
-        .with_opacity(0.0),
-    );
-    scene.elements.push(Element::text(
-        "notification-dismiss",
-        "text.secondary",
-        card.x + card.width - 44.0,
-        card.y + 14.0,
-        28.0,
-        22.0,
-        "×",
-        16.0,
-        Align::Center,
-    ));
-    scene.elements.push(Element::path(
-        "notification-chevron",
-        "text.secondary",
-        card.x + card.width - 73.0,
-        card.y + 51.0,
-        vec![[0.0, 0.0], [4.0, 4.0], [8.0, 0.0]],
-        1.4,
-        false,
-    ));
+    crate::ui::cross(e, "notification-dismiss-hit", x + card.width - 42., y + 9.);
     scene
 }
 

@@ -5,7 +5,7 @@
 The shared `TelemetrySnapshot` carries CPU, GPU, memory, receive/send rate,
 temperature, and three calendar labels. `qiyu_telemetry_scene_for_dock_json`
 renders the right-side live rail and `qiyu_temporal_scene_for_dock_json` renders
-the compact date/lunar/solar-term line in the expanded header.
+the date and lunar/solar-term labels in the clock card.
 
 Missing values are rendered as `--`; the UI does not use synthetic percentages
 or hard-coded network values.
@@ -38,7 +38,7 @@ empty rather than showing fabricated values.
 
 ## Calendar
 
-The header shows a localized date, Chinese lunar date when available, and the
+The clock card shows a localized date, Chinese lunar date when available, and the
 current solar term. The solar-term calculation uses the conventional 1900 base
 year and is intentionally offline and deterministic; it does not call a network
 calendar service.

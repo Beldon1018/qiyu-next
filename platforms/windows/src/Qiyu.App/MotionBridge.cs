@@ -21,6 +21,9 @@ internal static class MotionBridge
         float current,
         float target);
 
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl, EntryPoint = "qiyu_music_bar_height")]
+    public static extern float BarHeight(uint index, double seconds);
+
     public static double Value(
         double start,
         double target,

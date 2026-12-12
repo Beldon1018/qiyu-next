@@ -30,9 +30,22 @@ Both shells use the same logical canvas:
 
 ```text
 760 × 480 logical points
-collapsed island: top/bottom horizontal 360 × 42; left/right vertical 42 × 360
-expanded island: horizontal 720 × 440, anchored to the selected edge
+collapsed island: top/bottom horizontal 288 × 44, left/right vertical 44 × 288
+expanded island: horizontal 600 × 370, anchored to the selected edge
 ```
+
+## Layout and rendering
+
+The top strip contains one to six module tabs and a settings button. The main
+panel measures 376 × 290. The right column places the clock, date and mascot
+above system metrics or the connected device. `ui.rs` resolves all three slots
+from the dock and generated geometry.
+
+Both native renderers interpolate one surface, clip its contents to the rounded
+outline and keep the notification banner outside the clip. The first `main-card`
+element separates navigation and clock from fallback content. A live module
+replaces this content as a unit. A stroked rectangle draws an outline only.
+Text uses single-line tail truncation and the optional `semibold` flag.
 
 ## Forbidden
 

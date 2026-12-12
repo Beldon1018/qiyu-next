@@ -3,7 +3,7 @@
 ## Product behavior
 
 The shared `Shelf` module is a local text clipboard history and quick-copy
-shelf. It is disabled by default and must be enabled from **Settings → Modules**.
+shelf. It is disabled by default and must be enabled from **Settings → Modules & Services → Manage Modules…**.
 
 - Click a row to copy it back to the system clipboard.
 - Use the pin control to keep a snippet above recent items.

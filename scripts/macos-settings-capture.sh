@@ -4,7 +4,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/work/settings}"
 cd "$ROOT"
 platforms/macos/scripts/build-app.sh >/tmp/qiyu-settings-build.log 2>&1
-pkill -x QiyuNext 2>/dev/null || true
 python3 - "$ROOT/platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext" "$OUT" <<'PY'
 import os
 import subprocess

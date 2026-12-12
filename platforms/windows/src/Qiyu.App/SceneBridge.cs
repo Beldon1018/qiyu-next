@@ -13,6 +13,10 @@ internal static class SceneBridge
     };
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_glance_json(
+        uint dock, uint locale, [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_scene_for_dock_module_localized_json(
         uint mode,
         uint dock,
@@ -138,6 +142,12 @@ internal static class SceneBridge
                 preferences.ToJson());
         return Decode(pointer, "scene");
     }
+
+    private static readonly JsonSerializerOptions GlanceOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public static QiyuScene LoadGlance(uint dock, QiyuGlance snapshot) =>
+        Decode(qiyu_glance_json(dock, (uint)QiyuLocalization.Current,
+            JsonSerializer.Serialize(snapshot, GlanceOptions)), "glance");
 
     public static QiyuScene LoadMascot(
         uint dock,

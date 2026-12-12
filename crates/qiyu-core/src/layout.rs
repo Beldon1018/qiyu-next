@@ -3,13 +3,12 @@ use crate::module_preferences::{module_key, ModulePreferences};
 use crate::placement::{panel_placement, Dock};
 use crate::scene::{Align, Element, IslandMode, IslandModule, Rect, Scene};
 
-pub const CANVAS_WIDTH: f32 = 760.0;
-pub const CANVAS_HEIGHT: f32 = 480.0;
-pub const COLLAPSED_WIDTH: f32 = 360.0;
-pub const COLLAPSED_HEIGHT: f32 = 42.0;
-pub const EXPANDED_WIDTH: f32 = 720.0;
-pub const EXPANDED_HEIGHT: f32 = 440.0;
-pub const ISLAND_TOP: f32 = 8.0;
+use crate::tokens::*;
+pub use crate::tokens::{
+    CANVAS_HEIGHT, CANVAS_WIDTH, COLLAPSED_HEIGHT, COLLAPSED_WIDTH, EXPANDED_HEIGHT,
+    EXPANDED_WIDTH, ISLAND_TOP,
+};
+use crate::ui;
 
 /// The canonical island rectangle. Both shells must use this result.
 pub fn island_rect(mode: IslandMode) -> Rect {
@@ -60,15 +59,13 @@ pub fn scene_for_module_configured_localized(
     preferences: &ModulePreferences,
 ) -> Scene {
     match mode {
-        IslandMode::Collapsed => collapsed(locale),
+        IslandMode::Collapsed => glance_scene(Dock::Top, locale, &Glance::default()),
         IslandMode::Expanded => expanded(module, primary_active, locale, preferences),
     }
 }
 
 /// Translates the canonical scene so the island body sits on another dock.
-/// Side docks keep the horizontal HUD orientation in this milestone; only the
-/// placement changes. A future vertical side-rail layout can be introduced
-/// without changing the placement contract.
+/// Side docks use a vertical capsule and a horizontal expanded view.
 pub fn scene_for_dock(mode: IslandMode, dock: Dock) -> Scene {
     scene_for_dock_module(mode, dock, IslandModule::Music, false)
 }
@@ -107,8 +104,8 @@ pub fn scene_for_dock_module_configured_localized(
     locale: Locale,
     preferences: &ModulePreferences,
 ) -> Scene {
-    if mode == IslandMode::Collapsed && matches!(dock, Dock::Left | Dock::Right) {
-        return side_collapsed(dock, locale);
+    if mode == IslandMode::Collapsed {
+        return glance_scene(dock, locale, &Glance::default());
     }
     let mut scene =
         scene_for_module_configured_localized(mode, module, primary_active, locale, preferences);
@@ -124,140 +121,230 @@ pub fn scene_for_dock_module_configured_localized(
     scene
 }
 
-fn side_collapsed(dock: Dock, locale: Locale) -> Scene {
-    let r = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Collapsed,
-    )
-    .island;
-    let cx = r.x + r.width / 2.0;
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Collapsed,
-        elements: vec![
-            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0)
-                .with_shadow()
-                .with_opacity(0.94),
-            Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 21.0).with_stroke(1.0),
-            Element::text(
-                "side-brand",
-                "text.secondary",
-                r.x + 5.0,
-                r.y + 14.0,
-                r.width - 10.0,
-                16.0,
-                "Q",
-                11.0,
-                Align::Center,
-            ),
-            Element::line(
-                "side-divider",
-                "rim",
-                r.x + 10.0,
-                r.y + 40.0,
-                r.width - 20.0,
-                1.0,
-                1.0,
-            ),
-            Element::text(
-                "side-hour",
-                "text.primary",
-                r.x + 5.0,
-                r.y + 56.0,
-                r.width - 10.0,
-                18.0,
-                "09",
-                13.0,
-                Align::Center,
-            ),
-            Element::text(
-                "side-minute",
-                "text.primary",
-                r.x + 5.0,
-                r.y + 76.0,
-                r.width - 10.0,
-                18.0,
-                "41",
-                13.0,
-                Align::Center,
-            ),
-            Element::circle("side-status", "success", cx - 2.5, r.y + 112.0, 5.0),
-            Element::text(
-                "side-state",
-                "text.secondary",
-                r.x + 4.0,
-                r.y + 126.0,
-                r.width - 8.0,
-                16.0,
-                text(locale, "ready"),
-                9.0,
-                Align::Center,
-            ),
-            Element::circle(
-                "side-status-dot",
-                "accent",
-                cx - 2.5,
-                r.y + r.height - 24.0,
-                5.0,
-            ),
-        ],
-    }
+/// The native clock and current activity are sampled outside the renderer.
+#[derive(Default, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Glance {
+    pub time: String,
+    pub date: String,
+    pub title: String,
+    pub playing: bool,
+    pub artwork: bool,
+    pub focus: String,
+    pub temperature: String,
 }
 
-fn collapsed(locale: Locale) -> Scene {
-    let r = island_rect(IslandMode::Collapsed);
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Collapsed,
-        elements: vec![
-            Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 21.0)
-                .with_shadow()
-                .with_opacity(0.94),
-            Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 21.0).with_stroke(1.0),
-            Element::text(
-                "brand",
+pub fn glance_scene(dock: Dock, locale: Locale, data: &Glance) -> Scene {
+    let r = ui::island(dock, IslandMode::Collapsed);
+    let mut e = vec![Element::rect(
+        "surface",
+        "surface",
+        r.x,
+        r.y,
+        r.width,
+        r.height,
+        COLLAPSED_RADIUS,
+    )
+    .with_shadow()];
+    let track = !data.title.trim().is_empty();
+    let focused = !data.focus.is_empty();
+    let vertical = matches!(dock, Dock::Left | Dock::Right);
+    let x = r.x + if vertical { 8. } else { 9. };
+    let y = r.y + if vertical { 12. } else { 8. };
+    if track {
+        e.push(Element::circle("glance-disc", "rim", x, y, 28.));
+        e.push(Element::circle(
+            "glance-disc-label",
+            "accent",
+            x + 8.,
+            y + 8.,
+            12.,
+        ));
+        e.push(Element::circle(
+            "glance-hole",
+            "surface",
+            x + 12.,
+            y + 12.,
+            4.,
+        ));
+        if data.artwork {
+            e.push(Element::image(
+                "glance-cover",
+                "media-artwork",
+                x,
+                y,
+                28.,
+                28.,
+                9.,
+            ));
+        }
+    } else {
+        // A crescent with a small satellite is the idle mark.
+        e.push(Element::circle(
+            "glance-moon",
+            "accent",
+            x + 3.,
+            y + 3.,
+            22.,
+        ));
+        e.push(Element::circle(
+            "glance-cutout",
+            "surface",
+            x + 10.,
+            y + 0.5,
+            18.,
+        ));
+        e.push(Element::circle(
+            "glance-star",
+            "accent",
+            x + 18.,
+            y + 6.,
+            4.,
+        ));
+    }
+    let time = if data.time.is_empty() {
+        "--:--"
+    } else {
+        &data.time
+    };
+    if vertical {
+        let (hour, minute) = time.split_once(':').unwrap_or(("--", "--"));
+        for (id, value, dy) in [("side-hour", hour, 61.), ("side-minute", minute, 82.)] {
+            e.push(
+                Element::text(
+                    id,
+                    "text.primary",
+                    r.x,
+                    r.y + dy,
+                    r.width,
+                    24.,
+                    value,
+                    18.,
+                    Align::Center,
+                )
+                .semibold(),
+            );
+        }
+        if data.playing {
+            ui::bars(&mut e, "glance-wave", "accent", r.x + 12., r.y + 146.);
+        }
+        if focused {
+            e.push(Element::text(
+                "side-focus",
+                "accent",
+                r.x,
+                r.y + 181.,
+                r.width,
+                19.,
+                &data.focus,
+                11.,
+                Align::Center,
+            ));
+        }
+        if !data.temperature.is_empty() {
+            e.push(Element::text(
+                "side-temp",
                 "text.primary",
-                r.x + 22.0,
-                r.y + 12.0,
-                54.0,
-                18.0,
-                "Qiyu",
-                13.0,
-                Align::Left,
-            ),
-            Element::text(
+                r.x,
+                r.y + 230.,
+                r.width,
+                20.,
+                &data.temperature,
+                14.,
+                Align::Center,
+            ));
+        }
+        e.push(Element::rect(
+            "side-grip",
+            "rim",
+            r.x + 13.,
+            r.y + r.height - 18.,
+            18.,
+            3.,
+            1.5,
+        ));
+    } else {
+        let title = if track {
+            &data.title
+        } else if focused {
+            text(locale, "focus")
+        } else if !data.date.is_empty() {
+            &data.date
+        } else {
+            "Qiyu"
+        };
+        e.push(
+            ui::label(
                 "status",
-                "text.secondary",
-                r.x + 82.0,
-                r.y + 13.0,
-                90.0,
-                16.0,
-                text(locale, "ready"),
-                10.0,
-                Align::Left,
-            ),
+                "text.primary",
+                r.x + 46.,
+                r.y + 13.,
+                128.,
+                title,
+                14.,
+            )
+            .semibold(),
+        );
+        if focused || (!track && !data.temperature.is_empty()) {
+            e.push(
+                Element::text(
+                    "glance-value",
+                    "accent",
+                    r.x + 174.,
+                    r.y + 13.,
+                    43.,
+                    20.,
+                    if focused {
+                        &data.focus
+                    } else {
+                        &data.temperature
+                    },
+                    13.,
+                    Align::Right,
+                )
+                .semibold(),
+            );
+        } else if data.playing {
+            ui::bars(&mut e, "glance-wave", "accent", r.x + 193., r.y + 22.);
+        } else if track {
+            for i in 0..2 {
+                e.push(Element::rect(
+                    &format!("glance-paused-{i}"),
+                    "text.secondary",
+                    r.x + 201. + i as f32 * 6.,
+                    r.y + 16.,
+                    3.,
+                    12.,
+                    1.5,
+                ));
+            }
+        } else {
+            e.push(Element::circle(
+                "status-dot",
+                "accent",
+                r.x + 205.,
+                r.y + 19.,
+                6.,
+            ));
+        }
+        e.push(
             Element::text(
                 "time",
                 "text.primary",
-                r.x + r.width - 82.0,
-                r.y + 10.0,
-                62.0,
-                20.0,
-                "09:41",
-                15.0,
+                r.x + 221.,
+                r.y + 11.5,
+                51.,
+                22.,
+                time,
+                16.,
                 Align::Right,
-            ),
-            Element::circle(
-                "status-dot",
-                "success",
-                r.x + r.width - 94.0,
-                r.y + 18.0,
-                5.0,
-            ),
-        ],
+            )
+            .semibold(),
+        );
+    }
+    Scene {
+        mode: IslandMode::Collapsed,
+        ..ui::layer(e)
     }
 }
 
@@ -267,560 +354,171 @@ fn expanded(
     locale: Locale,
     preferences: &ModulePreferences,
 ) -> Scene {
-    let r = island_rect(IslandMode::Expanded);
-    let preferences = preferences.normalized();
-    let visible_modules = preferences.visible_modules();
-    let selected_module = preferences.selected_module(module);
-    let selected_index = visible_modules
-        .iter()
-        .position(|item| *item == selected_module)
-        .unwrap_or(0);
-    let nav_selection_y = r.y + 151.0 + selected_index as f32 * 34.0;
-    let footer_key = match visible_modules.len() {
-        0..=4 => "footer_4",
-        5 => "footer_5",
-        _ => "footer_6",
+    let selected = preferences.selected_module(module);
+    let mut scene = deck(Dock::Top, selected, locale, preferences);
+    let content = match selected {
+        IslandModule::Music => {
+            crate::media::player(Dock::Top, locale, &crate::MediaSession::default())
+        }
+        IslandModule::Focus => {
+            let state = crate::ProductivitySnapshot {
+                focus: crate::FocusState {
+                    phase: if primary_active {
+                        crate::FocusPhase::Focus
+                    } else {
+                        crate::FocusPhase::Idle
+                    },
+                    remaining_seconds: 1500,
+                    total_seconds: 1500,
+                },
+                ..Default::default()
+            };
+            crate::focus_scene_for_dock(Dock::Top, locale, &state)
+        }
+        IslandModule::Tasks => crate::tasks_scene_for_dock(Dock::Top, locale, &Default::default()),
+        IslandModule::Today => crate::today_scene_for_dock(Dock::Top, locale, &Default::default()),
+        IslandModule::Shelf => crate::shelf_scene_for_dock(Dock::Top, locale, &Default::default()),
+        IslandModule::Mail => crate::mail_scene_for_dock(
+            Dock::Top,
+            locale,
+            &crate::MailSnapshot {
+                state: crate::MailState::NeedsSetup,
+                ..Default::default()
+            },
+        ),
     };
-    let mut elements = vec![
-        Element::rect("surface", "surface", r.x, r.y, r.width, r.height, 30.0)
-            .with_shadow()
-            .with_opacity(0.94),
-        Element::rect("rim", "rim", r.x, r.y, r.width, r.height, 30.0).with_stroke(1.0),
-        Element::text(
-            "title",
-            "text.primary",
-            r.x + 28.0,
-            r.y + 22.0,
-            230.0,
-            28.0,
-            "Qiyu Deck",
-            22.0,
-            Align::Left,
-        ),
-        Element::text(
-            "subtitle",
-            "text.secondary",
-            r.x + 28.0,
-            r.y + 52.0,
-            260.0,
-            18.0,
-            text(locale, "subtitle"),
-            11.0,
-            Align::Left,
-        ),
-        Element::line(
-            "header-rule",
-            "rim",
-            r.x + 24.0,
-            r.y + 82.0,
-            r.width - 48.0,
-            1.0,
-            1.0,
-        ),
-        Element::rect(
-            "nav-rail",
-            "surface.raised",
-            r.x + 24.0,
-            r.y + 104.0,
-            150.0,
-            304.0,
-            18.0,
-        ),
-        Element::rect(
-            "nav-selection",
-            "rim",
-            r.x + 34.0,
-            nav_selection_y,
-            126.0,
-            30.0,
-            10.0,
-        )
-        .with_opacity(0.3),
-        Element::rect(
-            "nav-selection-bar",
-            "accent",
-            r.x + 34.0,
-            nav_selection_y + 8.0,
-            3.0,
-            14.0,
-            1.5,
-        ),
-        Element::rect(
-            "main-card",
-            "surface.raised",
-            r.x + 190.0,
-            r.y + 104.0,
-            360.0,
-            304.0,
-            18.0,
-        ),
-        Element::rect(
-            "telemetry",
-            "surface.raised",
-            r.x + 566.0,
-            r.y + 104.0,
-            130.0,
-            304.0,
-            18.0,
-        ),
-        Element::text(
-            "section",
-            "text.secondary",
-            r.x + 44.0,
-            r.y + 124.0,
-            110.0,
-            18.0,
-            text(locale, "modules"),
-            10.0,
-            Align::Left,
-        ),
-        Element::text(
-            "telemetry-title",
-            "text.secondary",
-            r.x + 582.0,
-            r.y + 124.0,
-            100.0,
-            18.0,
-            text(locale, "live"),
-            10.0,
-            Align::Left,
-        ),
-        Element::text(
-            "cpu",
-            "text.primary",
-            r.x + 582.0,
-            r.y + 154.0,
-            100.0,
-            20.0,
-            "CPU 12%",
-            12.0,
-            Align::Left,
-        ),
-        Element::text(
-            "gpu",
-            "text.primary",
-            r.x + 582.0,
-            r.y + 186.0,
-            100.0,
-            20.0,
-            "GPU 24%",
-            12.0,
-            Align::Left,
-        ),
-        Element::text(
-            "net",
-            "text.secondary",
-            r.x + 582.0,
-            r.y + 218.0,
-            100.0,
-            20.0,
-            "NET 1.2M",
-            11.0,
-            Align::Left,
-        ),
-        Element::line(
-            "footer-rule",
-            "rim",
-            r.x + 24.0,
-            r.y + 426.0,
-            r.width - 48.0,
-            1.0,
-            1.0,
-        ),
-        Element::text(
-            "footer",
-            "text.secondary",
-            r.x + 28.0,
-            r.y + 432.0,
-            560.0,
-            16.0,
-            text(locale, footer_key),
-            9.0,
-            Align::Left,
-        ),
-        Element::circle("accent", "accent", r.x + 684.0, r.y + 22.0, 7.0),
-    ];
-
-    for (index, item) in visible_modules.iter().copied().enumerate() {
-        let y = 157.0 + index as f32 * 34.0;
-        elements.push(module_nav_item(
-            r,
-            selected_module,
-            item,
-            module_key(item),
-            text(locale, module_key(item)),
-            y,
-        ));
-    }
-
-    let (title, subtitle) = module_copy(selected_module, primary_active, locale);
-    elements.push(Element::text(
-        "main-title",
-        "text.primary",
-        r.x + 214.0,
-        r.y + 124.0,
-        270.0,
-        22.0,
-        title,
-        16.0,
-        Align::Left,
-    ));
-    elements.push(Element::text(
-        "main-artist",
-        "text.secondary",
-        r.x + 214.0,
-        r.y + 150.0,
-        280.0,
-        18.0,
-        subtitle,
-        11.0,
-        Align::Left,
-    ));
-    if !matches!(
-        selected_module,
-        IslandModule::Today | IslandModule::Shelf | IslandModule::Mail
-    ) {
-        append_primary_icon(&mut elements, r, primary_active);
-    }
-
-    match selected_module {
-        IslandModule::Music => append_music_content(&mut elements, r, primary_active, locale),
-        IslandModule::Focus => append_focus_content(&mut elements, r, primary_active, locale),
-        IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active, locale),
-        IslandModule::Today => append_today_content(&mut elements, r, locale),
-        IslandModule::Shelf => append_shelf_content(&mut elements, r, locale),
-        IslandModule::Mail => append_mail_content(&mut elements, r, locale),
-    }
-
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
-    }
+    scene.elements.extend(content.elements);
+    scene
 }
 
-fn module_nav_item(
-    r: Rect,
-    selected: IslandModule,
-    item: IslandModule,
-    id: &str,
-    label: &str,
-    y: f32,
-) -> Element {
-    Element::text(
-        id,
-        if selected == item {
-            "accent"
-        } else {
-            "text.secondary"
-        },
-        r.x + 44.0,
-        r.y + y,
-        110.0,
-        20.0,
-        label,
-        if selected == item { 15.0 } else { 13.0 },
-        Align::Left,
-    )
-}
-
-fn module_copy(
+/// Base layer for every module. The first `main-card` begins the replaceable content.
+pub(crate) fn deck(
+    dock: Dock,
     module: IslandModule,
-    primary_active: bool,
     locale: Locale,
-) -> (&'static str, &'static str) {
-    match module {
-        IslandModule::Music => (
-            text(locale, "music_title"),
-            if primary_active {
-                text(locale, "qiyu_signal_playing")
-            } else {
-                text(locale, "qiyu_signal_paused")
-            },
-        ),
-        IslandModule::Focus => (text(locale, "focus_title"), text(locale, "focus_subtitle")),
-        IslandModule::Tasks => (
-            text(locale, "tasks"),
-            if primary_active {
-                text(locale, "tasks_complete")
-            } else {
-                text(locale, "tasks_in_progress")
-            },
-        ),
-        IslandModule::Today => (text(locale, "today_title"), text(locale, "today_subtitle")),
-        IslandModule::Shelf => (text(locale, "shelf_title"), text(locale, "shelf_subtitle")),
-        IslandModule::Mail => (text(locale, "mail_title"), text(locale, "mail_subtitle")),
+    preferences: &ModulePreferences,
+) -> Scene {
+    let r = ui::island(dock, IslandMode::Expanded);
+    let visible = preferences.visible_modules();
+    let available = r.width - 2. * INSET - SETTINGS_SIZE - 12.;
+    let width = ((available + TAB_GAP) / visible.len() as f32 - TAB_GAP)
+        .min(TAB_MAX_WIDTH)
+        .floor();
+    let mut e = vec![Element::rect(
+        "surface",
+        "surface",
+        r.x,
+        r.y,
+        r.width,
+        r.height,
+        EXPANDED_RADIUS,
+    )
+    .with_shadow()];
+    let y = r.y + TAB_TOP;
+    for (i, item) in visible.into_iter().enumerate() {
+        let x = r.x + INSET + i as f32 * (width + TAB_GAP);
+        let active = item == module;
+        let key = module_key(item);
+        let role = if active { "surface" } else { "text.secondary" };
+        e.push(
+            Element::rect(
+                &format!("nav-hit-{key}"),
+                "accent",
+                x,
+                y,
+                width,
+                TAB_HEIGHT,
+                TAB_HEIGHT / 2.,
+            )
+            .with_opacity(0.),
+        );
+        if active {
+            e.push(Element::rect(
+                "nav-selection",
+                "accent",
+                x,
+                y,
+                width,
+                TAB_HEIGHT,
+                TAB_HEIGHT / 2.,
+            ));
+        }
+        let text_width = match (locale, item) {
+            (Locale::ZhCn, IslandModule::Shelf) => 42.,
+            (Locale::ZhCn, _) => 29.,
+            (_, IslandModule::Mail) => 28.,
+            (_, IslandModule::Shelf) => 34.,
+            _ => 38.,
+        };
+        let start = x + ((width - text_width - 24.) / 2.).floor();
+        ui::icon(&mut e, item, role, start, y + 9.);
+        let mut label = ui::label(
+            key,
+            role,
+            start + 24.,
+            y + 9.5,
+            width - (start - x) - 26.,
+            text(locale, key),
+            13.,
+        );
+        if active {
+            label = label.semibold();
+        }
+        e.push(label);
     }
-}
-
-fn append_primary_icon(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
-    if primary_active {
-        elements.push(Element::path(
-            "main-pause-left",
-            "accent",
-            r.x + 532.0,
-            r.y + 126.0,
-            vec![[0.0, 0.0], [3.5, 0.0], [3.5, 11.0], [0.0, 11.0]],
-            0.0,
-            true,
+    let sx = r.x + r.width - INSET - SETTINGS_SIZE;
+    e.push(Element::rect(
+        "settings-hit",
+        "surface.raised",
+        sx,
+        y,
+        SETTINGS_SIZE,
+        SETTINGS_SIZE,
+        SETTINGS_SIZE / 2.,
+    ));
+    for (i, offset) in [14., 22.].into_iter().enumerate() {
+        let cy = y + 14. + i as f32 * 8.;
+        e.push(Element::rect(
+            &format!("settings-rule-{i}"),
+            "text.primary",
+            sx + 10.,
+            cy - 0.8,
+            16.,
+            1.6,
+            0.8,
         ));
-        elements.push(Element::path(
-            "main-pause-right",
-            "accent",
-            r.x + 538.5,
-            r.y + 126.0,
-            vec![[0.0, 0.0], [3.5, 0.0], [3.5, 11.0], [0.0, 11.0]],
-            0.0,
-            true,
+        e.push(Element::circle(
+            &format!("settings-knob-{i}"),
+            "text.primary",
+            sx + offset - 3.,
+            cy - 3.,
+            6.,
         ));
-    } else {
-        elements.push(Element::path(
-            "main-play",
-            "accent",
-            r.x + 532.0,
-            r.y + 126.0,
-            vec![[0.0, 0.0], [0.0, 11.0], [9.0, 5.5]],
-            0.0,
-            true,
+        e.push(Element::circle(
+            &format!("settings-hole-{i}"),
+            "surface.raised",
+            sx + offset - 1.4,
+            cy - 1.4,
+            2.8,
         ));
     }
-}
-
-fn append_music_content(
-    elements: &mut Vec<Element>,
-    r: Rect,
-    primary_active: bool,
-    locale: Locale,
-) {
-    elements.push(
-        Element::text(
-            "music-state",
-            if primary_active {
-                "accent"
-            } else {
-                "text.secondary"
-            },
-            r.x + 214.0,
-            r.y + 184.0,
-            150.0,
-            18.0,
-            if primary_active {
-                text(locale, "playing")
-            } else {
-                text(locale, "paused")
-            },
-            10.0,
-            Align::Left,
+    let clock = ui::clock_card(dock);
+    e.push(ui::panel("clock-panel", clock));
+    // Time text is bound to the compact scene's minute sample by each shell.
+    e.push(
+        ui::label(
+            "clock",
+            "text.primary",
+            clock.x + 17.,
+            clock.y + 12.,
+            111.,
+            "--:--",
+            31.,
         )
-        .with_opacity(0.9),
+        .semibold(),
     );
-    elements.push(Element::line(
-        "music-progress-track",
-        "rim",
-        r.x + 214.0,
-        r.y + 354.0,
-        300.0,
-        3.0,
-        3.0,
-    ));
-    elements.push(Element::line(
-        "music-progress",
-        "accent",
-        r.x + 214.0,
-        r.y + 354.0,
-        if primary_active { 148.0 } else { 62.0 },
-        3.0,
-        3.0,
-    ));
-    elements.push(Element::text(
-        "music-time",
-        "text.secondary",
-        r.x + 214.0,
-        r.y + 368.0,
-        300.0,
-        16.0,
-        if primary_active {
-            "1:42 / 3:18"
-        } else {
-            "0:42 / 3:18"
-        },
-        10.0,
-        Align::Left,
-    ));
-}
-
-fn append_focus_content(
-    elements: &mut Vec<Element>,
-    r: Rect,
-    primary_active: bool,
-    locale: Locale,
-) {
-    elements.push(Element::text(
-        "focus-time",
-        "text.primary",
-        r.x + 214.0,
-        r.y + 202.0,
-        300.0,
-        72.0,
-        if primary_active { "24:59" } else { "25:00" },
-        50.0,
-        Align::Center,
-    ));
-    elements.push(Element::text(
-        "focus-state",
-        if primary_active {
-            "accent"
-        } else {
-            "text.secondary"
-        },
-        r.x + 214.0,
-        r.y + 282.0,
-        300.0,
-        18.0,
-        if primary_active {
-            text(locale, "focus_running")
-        } else {
-            text(locale, "focus_ready")
-        },
-        10.0,
-        Align::Center,
-    ));
-    elements.push(Element::line(
-        "focus-progress-track",
-        "rim",
-        r.x + 244.0,
-        r.y + 330.0,
-        240.0,
-        3.0,
-        3.0,
-    ));
-    elements.push(Element::line(
-        "focus-progress",
-        "accent",
-        r.x + 244.0,
-        r.y + 330.0,
-        if primary_active { 8.0 } else { 0.0 },
-        3.0,
-        3.0,
-    ));
-}
-
-fn append_tasks_content(
-    elements: &mut Vec<Element>,
-    r: Rect,
-    primary_active: bool,
-    locale: Locale,
-) {
-    let tasks = [
-        ("task-1", text(locale, "task_release_notes"), primary_active),
-        ("task-2", text(locale, "task_accessibility"), false),
-        ("task-3", text(locale, "task_beta"), false),
-    ];
-    for (index, (id, label, complete)) in tasks.iter().enumerate() {
-        let y = r.y + 194.0 + index as f32 * 38.0;
-        elements.push(Element::circle(
-            &format!("{id}-dot"),
-            if *complete { "success" } else { "rim" },
-            r.x + 216.0,
-            y + 2.0,
-            10.0,
-        ));
-        elements.push(Element::text(
-            &format!("{id}-label"),
-            if *complete {
-                "text.secondary"
-            } else {
-                "text.primary"
-            },
-            r.x + 236.0,
-            y,
-            260.0,
-            20.0,
-            label,
-            12.0,
-            Align::Left,
-        ));
-    }
-    elements.push(Element::text(
-        "tasks-state",
-        if primary_active {
-            "accent"
-        } else {
-            "text.secondary"
-        },
-        r.x + 214.0,
-        r.y + 318.0,
-        300.0,
-        18.0,
-        if primary_active {
-            text(locale, "task_keep_going")
-        } else {
-            text(locale, "task_active")
-        },
-        10.0,
-        Align::Left,
-    ));
-}
-
-fn append_today_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
-    elements.push(Element::text(
-        "today-placeholder-weather",
-        "text.secondary",
-        r.x + 214.0,
-        r.y + 190.0,
-        280.0,
-        20.0,
-        text(locale, "today_weather_loading"),
-        11.0,
-        Align::Left,
-    ));
-    elements.push(Element::text(
-        "today-placeholder-calendar",
-        "text.secondary",
-        r.x + 214.0,
-        r.y + 222.0,
-        280.0,
-        20.0,
-        text(locale, "today_calendar_loading"),
-        10.0,
-        Align::Left,
-    ));
-}
-
-fn append_mail_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
-    elements.push(Element::text(
-        "mail-placeholder",
-        "text.secondary",
-        r.x + 214.0,
-        r.y + 190.0,
-        300.0,
-        36.0,
-        text(locale, "mail_empty"),
-        11.0,
-        Align::Left,
-    ));
-}
-
-fn append_shelf_content(elements: &mut Vec<Element>, r: Rect, locale: Locale) {
-    elements.push(Element::text(
-        "shelf-placeholder",
-        "text.secondary",
-        r.x + 214.0,
-        r.y + 190.0,
-        300.0,
-        36.0,
-        text(locale, "shelf_empty"),
-        11.0,
-        Align::Left,
-    ));
-}
-
-impl Element {
-    fn with_stroke(mut self, width: f32) -> Self {
-        self.stroke_width = width;
-        self
-    }
+    e.push(ui::panel("status-panel", ui::status_card(dock)));
+    ui::layer(e)
 }
 
 #[cfg(test)]
@@ -882,11 +580,15 @@ mod tests {
     }
 
     #[test]
-    fn shared_path_icons_are_closed_and_nonempty() {
+    fn navigation_icon_has_a_stroked_path() {
         let scene = scene(IslandMode::Expanded);
-        let icon = scene.elements.iter().find(|e| e.id == "main-play").unwrap();
+        let icon = scene
+            .elements
+            .iter()
+            .find(|e| e.id == "nav-mail-flap")
+            .unwrap();
         assert_eq!(icon.kind, crate::scene::ElementKind::Path);
-        assert!(icon.closed);
+        assert!(icon.stroke_width > 0.);
         assert!(icon.points.len() >= 3);
     }
 
@@ -902,39 +604,43 @@ mod tests {
         assert!(music
             .elements
             .iter()
-            .any(|element| element.id == "music-progress"));
+            .any(|element| element.id == "music-empty"));
         assert!(focus
             .elements
             .iter()
-            .any(|element| element.id == "focus-time"));
+            .any(|element| element.id == "focus-time-large"));
         assert!(tasks
             .elements
             .iter()
-            .any(|element| element.id == "task-1-label"));
+            .any(|element| element.id == "tasks-empty"));
         assert!(today
             .elements
             .iter()
-            .any(|element| element.id == "today-placeholder-weather"));
+            .any(|element| element.id == "today-weather-empty"));
         assert!(shelf
             .elements
             .iter()
-            .any(|element| element.id == "shelf-placeholder"));
+            .any(|element| element.id == "shelf-empty"));
         assert!(mail
             .elements
             .iter()
-            .any(|element| element.id == "mail-placeholder"));
+            .any(|element| element.id == "mail-state"));
         let idle = focus
             .elements
             .iter()
-            .find(|element| element.id == "focus-time")
+            .find(|element| element.id == "focus-time-large")
             .and_then(|element| element.text.as_deref());
         let active = active_focus
             .elements
             .iter()
-            .find(|element| element.id == "focus-time")
+            .find(|element| element.id == "focus-time-large")
             .and_then(|element| element.text.as_deref());
         assert_eq!(idle, Some("25:00"));
-        assert_eq!(active, Some("24:59"));
+        assert_eq!(active, Some("25:00"));
+        assert!(active_focus
+            .elements
+            .iter()
+            .any(|el| el.id == "focus-toggle-right"));
     }
 
     #[test]
@@ -1005,13 +711,75 @@ mod tests {
             .unwrap();
         assert!(scene.elements.iter().all(|item| item.id != "music"));
         assert!(scene.elements.iter().all(|item| item.id != "focus"));
-        assert!(tasks.y < shelf.y);
+        assert!(tasks.x < shelf.x);
         let selection = scene
             .elements
             .iter()
             .find(|item| item.id == "nav-selection")
             .unwrap();
-        assert!((selection.y - (tasks.y - 6.0)).abs() < 0.01);
+        assert!(selection.x < tasks.x && selection.x + selection.width < shelf.x);
+    }
+
+    #[test]
+    fn every_dock_and_module_respects_the_shared_content_slots() {
+        for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+            let bounds = ui::island(dock, IslandMode::Expanded);
+            let main = ui::main_card(dock);
+            let clock = ui::clock_card(dock);
+            let status = ui::status_card(dock);
+            assert!(main.x + main.width < clock.x && clock.y + clock.height < status.y);
+            assert_eq!(main.y + main.height, status.y + status.height);
+            for module in IslandModule::ALL {
+                let scene = scene_for_dock_module(IslandMode::Expanded, dock, module, false);
+                let mut ids = std::collections::HashSet::new();
+                let mut slot = bounds;
+                let mut right = bounds.x;
+                for item in &scene.elements {
+                    assert!(ids.insert(&item.id), "duplicate {}", item.id);
+                    if item.id == "main-card" {
+                        slot = main;
+                    }
+                    if item.id.starts_with("nav-hit-") || item.id == "settings-hit" {
+                        assert!(item.x >= right && item.y + item.height <= main.y);
+                        right = item.x + item.width;
+                    }
+                    assert!(
+                        item.x >= slot.x
+                            && item.x + item.width <= slot.x + slot.width
+                            && item.y >= slot.y
+                            && item.y + item.height <= slot.y + slot.height,
+                        "{:?} {} outside its slot",
+                        module,
+                        item.id
+                    );
+                }
+                assert!(ids.contains(&String::from("main-card")));
+            }
+        }
+    }
+
+    #[test]
+    fn glance_prioritizes_focus_and_never_invents_a_song() {
+        let sample = Glance {
+            time: "08:30".into(),
+            date: "Fri".into(),
+            temperature: "16°".into(),
+            focus: "10:02".into(),
+            ..Glance::default()
+        };
+        for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+            let scene = glance_scene(dock, Locale::En, &sample);
+            assert!(scene
+                .elements
+                .iter()
+                .any(|e| e.text.as_deref() == Some("10:02")));
+            assert!(scene.elements.iter().all(|e| e.music_bar.is_none()));
+        }
+        let empty = scene(IslandMode::Expanded);
+        assert!(empty.elements.iter().all(|e| !matches!(
+            e.id.as_str(),
+            "media-toggle" | "footer" | "title" | "cpu" | "gpu"
+        )));
     }
 
     #[test]
@@ -1088,7 +856,10 @@ mod tests {
         for mode in [IslandMode::Collapsed, IslandMode::Expanded] {
             let scene = scene(mode);
             assert!(scene.elements.iter().any(|e| e.id == "surface"));
-            assert!(scene.elements.iter().all(|e| e.opacity > 0.0));
+            assert!(scene
+                .elements
+                .iter()
+                .all(|e| (0.0..=1.0).contains(&e.opacity)));
         }
     }
 }

@@ -2,6 +2,10 @@ import CQiyuFFI
 import Foundation
 
 enum MotionBridge {
+    static func barHeight(index: UInt32, seconds: TimeInterval) -> CGFloat {
+        CGFloat(qiyu_music_bar_height(index, seconds))
+    }
+
     static func value(
         start: CGFloat,
         target: CGFloat,

@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         _dock = Island.Dock;
         Island.SetPalette(_activeTheme.Palette);
         Loaded += OnLoaded;
+        Island.SettingsRequested += OpenSettings;
         Island.MouseEnter += OnIslandMouseEnter;
         Island.MouseMove += OnIslandMouseMove;
         Island.MouseLeave += OnIslandMouseLeave;
@@ -143,6 +144,7 @@ public partial class MainWindow : Window
         {
             RefreshMonitorIfNeeded();
             RefreshOled();
+            Island.RefreshClock();
         };
         _monitorTimer.Start();
     }
@@ -221,6 +223,7 @@ public partial class MainWindow : Window
             {
                 _dragging = true;
                 if (_keyboardEngaged) ReleaseKeyboardFocus();
+                Island.SuspendMascotAnimation();
                 Island.CollapseNow();
                 if (!Island.MascotPinned)
                 {
@@ -247,6 +250,7 @@ public partial class MainWindow : Window
             }
         }
 
+        Island.UpdateHover(e.GetPosition(Island));
         Island.RequestExpanded(Island.MainIslandContainsPoint(e.GetPosition(Island)));
     }
 
@@ -260,6 +264,7 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseLeave(object sender, MouseEventArgs e)
     {
+        Island.UpdateHover(null);
         if (!_dragArmed && !_dragging && !_mediaSeeking)
         {
             Island.RequestExpanded(false);
@@ -414,6 +419,7 @@ public partial class MainWindow : Window
         Island.ReleaseMouseCapture();
         if (_dragging)
         {
+            Island.ResumeMascotAnimation();
             var monitor = MonitorService.Current(_handle);
             var scale = monitor.Dpi / 96.0;
             var work = monitor.Work.ToDip(scale);
@@ -669,11 +675,13 @@ public partial class MainWindow : Window
         if (visible)
         {
             Show();
+            Island.ResumeMascotAnimation();
             PlaceOnCurrentMonitor();
         }
         else
         {
             ReleaseKeyboardFocus();
+            Island.SuspendMascotAnimation();
             Hide();
         }
     }

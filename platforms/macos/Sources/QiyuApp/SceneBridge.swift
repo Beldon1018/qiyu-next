@@ -43,6 +43,12 @@ enum SceneBridge {
         }
     }
 
+    static func glance(dock: QiyuDock, value: QiyuGlance) -> QiyuScene? {
+        guard let data = try? JSONEncoder().encode(value) else { return nil }
+        return snapshotScene(symbol: qiyu_glance_json, dock: dock,
+                             snapshotJSON: String(decoding: data, as: UTF8.self), locale: nil)
+    }
+
     static func mascot(
         dock: QiyuDock,
         expression: QiyuMascotExpression,
@@ -211,7 +217,7 @@ enum SceneBridge {
         snapshotJSON: String,
         locale: QiyuLocale? = nil
     ) -> QiyuScene? {
-        productivityScene(
+        snapshotScene(
             symbol: qiyu_tasks_scene_for_dock_json,
             dock: dock,
             snapshotJSON: snapshotJSON,
@@ -224,7 +230,7 @@ enum SceneBridge {
         snapshotJSON: String,
         locale: QiyuLocale? = nil
     ) -> QiyuScene? {
-        productivityScene(
+        snapshotScene(
             symbol: qiyu_focus_scene_for_dock_json,
             dock: dock,
             snapshotJSON: snapshotJSON,
@@ -232,7 +238,7 @@ enum SceneBridge {
         )
     }
 
-    private static func productivityScene(
+    private static func snapshotScene(
         symbol: (UInt32, UInt32, UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?,
         dock: QiyuDock,
         snapshotJSON: String,

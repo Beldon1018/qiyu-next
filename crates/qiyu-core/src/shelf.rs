@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::localization::Locale;
-use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::placement::Dock;
+use crate::scene::{Align, Element, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -23,195 +23,163 @@ pub struct ShelfSnapshot {
 }
 
 pub fn shelf_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ShelfSnapshot) -> Scene {
-    let card = main_card(dock);
+    let card = ui::main_card(dock);
+    let (x, y, w) = (card.x + 22., card.y, card.width - 44.);
     let pinned = snapshot.items.iter().filter(|item| item.pinned).count();
-    let mut elements = vec![
-        panel(card),
-        Element::text(
-            "shelf-heading",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 16.0,
-            190.0,
-            16.0,
-            localized(locale, "Clipboard shelf"),
-            9.0,
-            Align::Left,
+    let mut e = vec![
+        ui::panel("main-card", card),
+        ui::heading("shelf-heading", card, localized(locale, "Clipboard shelf")),
+    ];
+    e.push(ui::label(
+        "shelf-count",
+        "text.secondary",
+        x,
+        y + 44.,
+        w - 68.,
+        &format!(
+            "{} {}  ·  {} {}",
+            snapshot.items.len(),
+            localized(locale, "saved"),
+            pinned,
+            localized(locale, "pinned")
         ),
-        Element::text(
-            "shelf-count",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 36.0,
-            220.0,
-            18.0,
-            &format!(
-                "{} {} · {} {}",
-                snapshot.items.len(),
-                localized(locale, "saved"),
-                pinned,
-                localized(locale, "pinned")
-            ),
-            10.0,
-            Align::Left,
-        ),
-        Element::rect(
+        CAPTION_SIZE,
+    ));
+    if pinned < snapshot.items.len() {
+        e.push(Element::rect(
             "shelf-clear-hit",
             "rim",
-            card.x + card.width - 74.0,
-            card.y + 14.0,
-            54.0,
-            26.0,
-            8.0,
-        )
-        .with_opacity(0.22),
-        Element::text(
-            "shelf-clear",
-            "text.secondary",
-            card.x + card.width - 74.0,
-            card.y + 19.0,
-            54.0,
-            16.0,
-            localized(locale, "Clear"),
-            8.0,
-            Align::Center,
-        ),
-        Element::line(
-            "shelf-divider",
-            "rim",
-            card.x + 20.0,
-            card.y + 64.0,
-            card.width - 40.0,
-            1.0,
-            1.0,
-        ),
-    ];
-
+            x + w - 64.,
+            y + 19.,
+            64.,
+            32.,
+            16.,
+        ));
+        e.push(
+            Element::text(
+                "shelf-clear",
+                "text.primary",
+                x + w - 64.,
+                y + 27.,
+                64.,
+                20.,
+                localized(locale, "Clear"),
+                CAPTION_SIZE,
+                Align::Center,
+            )
+            .semibold(),
+        );
+    }
     if snapshot.items.is_empty() {
-        elements.push(Element::text(
+        e.push(
+            Element::rect(
+                "shelf-back",
+                "rim",
+                card.center_x() - 23.,
+                y + 108.,
+                35.,
+                39.,
+                7.,
+            )
+            .with_stroke(2.),
+        );
+        e.push(Element::rect(
+            "shelf-front",
+            "surface.raised",
+            card.center_x() - 14.,
+            y + 118.,
+            35.,
+            39.,
+            7.,
+        ));
+        e.push(
+            Element::rect(
+                "shelf-copy-icon",
+                "accent",
+                card.center_x() - 14.,
+                y + 118.,
+                35.,
+                39.,
+                7.,
+            )
+            .with_stroke(2.),
+        );
+        e.push(Element::text(
             "shelf-empty",
             "text.secondary",
-            card.x + 20.0,
-            card.y + 102.0,
-            310.0,
-            52.0,
-            localized(
-                locale,
-                "Copy text to start a private, local clipboard history.",
-            ),
-            11.0,
-            Align::Left,
+            x,
+            y + 182.,
+            w,
+            21.,
+            if locale == Locale::ZhCn {
+                "复制的文字会保存在这里"
+            } else {
+                "Copy text to start your local history."
+            },
+            BODY_SIZE,
+            Align::Center,
         ));
-    } else {
-        for (index, item) in snapshot.items.iter().take(5).enumerate() {
-            let y = card.y + 78.0 + index as f32 * 40.0;
-            elements.push(
-                Element::rect(
-                    &format!("shelf-copy-{index}"),
-                    "surface",
-                    card.x + 20.0,
-                    y - 4.0,
-                    card.width - 160.0,
-                    34.0,
-                    8.0,
-                )
-                .with_opacity(0.0),
-            );
-            elements.push(Element::text(
-                &format!("shelf-pin-state-{index}"),
-                if item.pinned {
-                    "accent"
-                } else {
-                    "text.secondary"
-                },
-                card.x + 20.0,
-                y + 2.0,
-                18.0,
-                16.0,
-                if item.pinned { "★" } else { "·" },
-                11.0,
-                Align::Center,
-            ));
-            elements.push(Element::text(
-                &format!("shelf-preview-{index}"),
-                if item.pinned {
-                    "text.primary"
-                } else {
-                    "text.secondary"
-                },
-                card.x + 44.0,
-                y + 2.0,
-                card.width - 190.0,
-                18.0,
-                &preview(&item.text),
-                10.0,
-                Align::Left,
-            ));
-            elements.push(
-                Element::rect(
-                    &format!("shelf-pin-{index}"),
-                    "rim",
-                    card.x + card.width - 130.0,
-                    y - 4.0,
-                    26.0,
-                    28.0,
-                    7.0,
-                )
-                .with_opacity(0.0),
-            );
-            elements.push(Element::text(
-                &format!("shelf-pin-label-{index}"),
-                if item.pinned {
-                    "accent"
-                } else {
-                    "text.secondary"
-                },
-                card.x + card.width - 130.0,
-                y + 2.0,
-                26.0,
-                18.0,
-                "◎",
-                11.0,
-                Align::Center,
-            ));
-            elements.push(
-                Element::rect(
-                    &format!("shelf-delete-{index}"),
-                    "rim",
-                    card.x + card.width - 90.0,
-                    y - 4.0,
-                    26.0,
-                    28.0,
-                    7.0,
-                )
-                .with_opacity(0.0),
-            );
-            elements.push(Element::text(
-                &format!("shelf-delete-label-{index}"),
-                "text.secondary",
-                card.x + card.width - 90.0,
-                y + 2.0,
-                26.0,
-                18.0,
-                "×",
-                14.0,
-                Align::Center,
-            ));
-        }
     }
-
-    elements.push(Element::text(
-        "shelf-hint",
-        "text.secondary",
-        card.x + 20.0,
-        card.y + 276.0,
-        310.0,
-        14.0,
-        localized(locale, "Pinned items stay · click to copy"),
-        8.0,
-        Align::Left,
-    ));
-    scene(dock, elements)
+    for (i, item) in snapshot.items.iter().take(5).enumerate() {
+        let top = y + 70. + i as f32 * 41.;
+        e.push(ui::rule(&format!("shelf-line-{i}"), x, top, w));
+        e.push(
+            Element::rect(
+                &format!("shelf-copy-{i}"),
+                "rim",
+                x,
+                top + 2.,
+                w - 74.,
+                37.,
+                6.,
+            )
+            .with_opacity(0.),
+        );
+        e.push(ui::label(
+            &format!("shelf-preview-{i}"),
+            "text.primary",
+            x,
+            top + 12.,
+            w - 74.,
+            &preview(&item.text),
+            13.,
+        ));
+        let px = x + w - 68.;
+        e.push(
+            Element::rect(&format!("shelf-pin-{i}"), "rim", px, top + 5., 32., 32., 8.)
+                .with_opacity(0.),
+        );
+        let role = if item.pinned {
+            "accent"
+        } else {
+            "text.secondary"
+        };
+        e.push(Element::path(
+            &format!("shelf-pin-icon-{i}"),
+            role,
+            px + 8.,
+            top + 13.,
+            vec![
+                [4., 1.],
+                [12., 1.],
+                [11., 7.],
+                [14., 10.],
+                [2., 10.],
+                [5., 7.],
+            ],
+            if item.pinned { 0. } else { 1.5 },
+            true,
+        ));
+        e.push(ui::line(
+            &format!("shelf-stem-{i}"),
+            role,
+            px + 8.,
+            top + 13.,
+            &[[8., 10.], [8., 15.]],
+        ));
+        ui::cross(&mut e, &format!("shelf-delete-{i}"), x + w - 28., top + 6.);
+    }
+    ui::layer(e)
 }
 
 fn preview(text: &str) -> String {
@@ -222,39 +190,6 @@ fn preview(text: &str) -> String {
         format!("{value}…")
     } else {
         value
-    }
-}
-
-fn main_card(dock: Dock) -> Rect {
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    Rect::new(island.x + 190.0, island.y + 104.0, 360.0, 304.0)
-}
-
-fn panel(card: Rect) -> Element {
-    Element::rect(
-        "shelf-panel",
-        "surface.raised",
-        card.x,
-        card.y,
-        card.width,
-        card.height,
-        18.0,
-    )
-    .with_shadow()
-}
-
-fn scene(dock: Dock, elements: Vec<Element>) -> Scene {
-    let _ = dock;
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
     }
 }
 

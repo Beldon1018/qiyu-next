@@ -111,9 +111,38 @@ fn bezier(t: f32, control_1: f32, control_2: f32) -> f32 {
     3.0 * inverse * inverse * t * control_1 + 3.0 * inverse * t * t * control_2 + t * t * t
 }
 
+/// Cosmetic now-playing indicator, sampled against elapsed time, never frame count.
+/// A phase offset per bar avoids the whole icon pulsing in lockstep.
+pub fn music_bar_height(index: u32, seconds: f64) -> f32 {
+    let i = (index % 5) as f64;
+    let time = if seconds.is_finite() {
+        seconds.rem_euclid(8.)
+    } else {
+        0.
+    };
+    let angle = time * std::f64::consts::TAU / 8.;
+    let wave = (angle * 11. + i * 1.67).sin() * 0.65 + (angle * 7. - i * 1.21).sin() * 0.35;
+    (10.5 + 7.5 * wave) as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn now_playing_bars_are_continuous_and_bounded() {
+        for index in 0..5 {
+            let mut previous = music_bar_height(index, 0.);
+            for frame in 1..=600 {
+                let next = music_bar_height(index, frame as f64 / 60.);
+                assert!((3.0..=18.0).contains(&next));
+                assert!((previous - next).abs() < 1.1);
+                previous = next;
+            }
+            assert_eq!(music_bar_height(index, 0.), music_bar_height(index, 8.));
+        }
+        assert_ne!(music_bar_height(0, 1.), music_bar_height(1, 1.));
+    }
 
     #[test]
     fn every_easing_has_exact_endpoints_and_is_monotonic() {

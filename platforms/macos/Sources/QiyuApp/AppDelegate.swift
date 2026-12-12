@@ -57,10 +57,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.panel = panel
         let headless = ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" ||
             ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] != nil
+        panel.onRequestSettings = { [weak self] in self?.openSettings() }
         panel.onRequestThemeEditor = { [weak self] in
             self?.openThemeEditor()
         }
-        panel.onDockChanged = { dock in QiyuSettingsStore.dock = dock }
+        if !headless { panel.onDockChanged = { dock in QiyuSettingsStore.dock = dock } }
         let media = MediaSessionManager()
         media.onChange = { [weak panel] session, artwork in
             panel?.applyMediaSession(session)
@@ -222,7 +223,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let snapshot = try? JSONDecoder().decode(QiyuMailSnapshot.self, from: data) {
             panel.applyMailSnapshot(snapshot)
         }
-        reconcileIslandVisibility()
+        if !headless || ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" { reconcileIslandVisibility() }
         if !headless {
             statusBar = StatusBarController(
                 onToggleVisibility: { [weak self] in self?.toggleIslandVisibility() },
@@ -239,14 +240,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        installPointerMonitors()
-        let fullscreen = FullscreenMonitor()
-        fullscreen.onChange = { [weak self] active in
-            self?.fullscreenActive = active
-            self?.reconcileIslandVisibility()
+        if !headless {
+            installPointerMonitors()
+            let fullscreen = FullscreenMonitor()
+            fullscreen.onChange = { [weak self] active in
+                self?.fullscreenActive = active
+                self?.reconcileIslandVisibility()
+            }
+            fullscreen.start()
+            fullscreenMonitor = fullscreen
         }
-        fullscreen.start()
-        fullscreenMonitor = fullscreen
         if ProcessInfo.processInfo.environment["QIYU_SMOKE"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                 let panelOK = self?.panel?.runSmokeTest() ?? false
@@ -678,6 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] event in
             guard let self, let panel = self.panel else { return }
             panel.updateMousePassthrough(at: NSEvent.mouseLocation)
+            if event.type == .mouseMoved { panel.updateHover(at: NSEvent.mouseLocation) }
             panel.handlePointerEvent(event)
         }
 

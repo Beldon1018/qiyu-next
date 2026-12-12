@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::scene_for_dock_module_configured_localized;
 use crate::localization::Locale;
 use crate::module_preferences::ModulePreferences;
 use crate::placement::Dock;
 use crate::scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,296 +86,372 @@ pub fn media_scene_for_dock_configured(
     session: &MediaSession,
     preferences: &ModulePreferences,
 ) -> Scene {
-    let primary_active = session.state == PlaybackState::Playing;
-    let mut scene = scene_for_dock_module_configured_localized(
-        IslandMode::Expanded,
-        dock,
-        IslandModule::Music,
-        primary_active,
-        locale,
-        preferences,
-    );
-    scene.elements.retain(|element| {
-        !matches!(
-            element.id.as_str(),
-            "main-title"
-                | "main-artist"
-                | "main-play"
-                | "main-pause-left"
-                | "main-pause-right"
-                | "music-state"
-                | "music-progress-track"
-                | "music-progress"
-                | "music-time"
-        )
-    });
-
-    let Some(card) = scene
+    if !preferences.is_enabled(IslandModule::Music) {
+        return crate::scene_for_dock_module_configured_localized(
+            IslandMode::Expanded,
+            dock,
+            IslandModule::Music,
+            false,
+            locale,
+            preferences,
+        );
+    }
+    let mut scene = crate::layout::deck(dock, IslandModule::Music, locale, preferences);
+    scene
         .elements
-        .iter()
-        .find(|element| element.id == "main-card")
-        .map(|element| Rect::new(element.x, element.y, element.width, element.height))
-    else {
-        return scene;
-    };
-    let has_session = !session.title.trim().is_empty();
-    let title = if has_session {
-        session.title.as_str()
-    } else {
-        localized(locale, "No media playing")
-    };
-    let artist = if has_session {
-        session.artist.as_str()
-    } else {
-        localized(locale, "System Now Playing")
-    };
-    let album = session.album.as_str();
+        .extend(player(dock, locale, session).elements);
+    scene
+}
 
-    scene.elements.push(Element::rect(
-        "media-artwork-frame",
+/// A grooved record keeps the empty state and missing artwork independent of player data.
+fn record(e: &mut Vec<Element>, cx: f32, cy: f32, d: f32) {
+    e.push(Element::circle(
+        "record",
         "surface",
-        card.x + 24.0,
-        card.y + 78.0,
-        112.0,
-        112.0,
-        16.0,
+        cx - d / 2.,
+        cy - d / 2.,
+        d,
     ));
-    scene.elements.push(Element::text(
-        "media-artwork-placeholder",
-        "text.secondary",
-        card.x + 24.0,
-        card.y + 116.0,
-        112.0,
-        34.0,
-        "♪",
-        20.0,
-        Align::Center,
-    ));
-    if let Some(artwork_ref) = &session.artwork_ref {
-        scene.elements.push(Element::image(
-            "media-artwork",
-            artwork_ref,
-            card.x + 24.0,
-            card.y + 78.0,
-            112.0,
-            112.0,
-            16.0,
-        ));
-    }
-    scene.elements.push(Element::text(
-        "main-title",
-        "text.primary",
-        card.x + 154.0,
-        card.y + 76.0,
-        card.width - 178.0,
-        26.0,
-        title,
-        18.0,
-        Align::Left,
-    ));
-    scene.elements.push(Element::text(
-        "main-artist",
-        "text.secondary",
-        card.x + 154.0,
-        card.y + 108.0,
-        card.width - 178.0,
-        20.0,
-        artist,
-        12.0,
-        Align::Left,
-    ));
-    if !album.trim().is_empty() && album != session.source {
-        scene.elements.push(Element::text(
-            "media-album",
-            "text.secondary",
-            card.x + 154.0,
-            card.y + 132.0,
-            card.width - 178.0,
-            18.0,
-            album,
-            10.0,
-            Align::Left,
-        ));
-    }
-    scene.elements.push(Element::text(
-        "media-source",
-        "accent",
-        card.x + 154.0,
-        card.y + 158.0,
-        card.width - 178.0,
-        18.0,
-        session.source.as_str(),
-        10.0,
-        Align::Left,
-    ));
-
-    if let Some(lyric_line) = session
-        .lyric_line
-        .as_deref()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-    {
-        scene.elements.push(Element::text(
-            "media-lyric",
-            "text.secondary",
-            card.x + 154.0,
-            card.y + 194.0,
-            card.width - 178.0,
-            17.0,
-            lyric_line,
-            10.0,
-            Align::Left,
-        ));
-    }
-
-    if let Some(volume) = session.system_volume {
-        let volume = volume.clamp(0.0, 1.0);
-        scene.elements.push(Element::path(
-            "media-volume",
-            if session.system_muted {
-                "text.secondary"
-            } else {
-                "accent"
-            },
-            card.x + 24.0,
-            card.y + 193.0,
-            vec![
-                [0.0, 4.0],
-                [5.0, 4.0],
-                [10.0, 0.0],
-                [10.0, 16.0],
-                [5.0, 12.0],
-                [0.0, 12.0],
-            ],
-            0.0,
-            true,
-        ));
-        if session.system_muted {
-            scene.elements.push(Element::line(
-                "media-volume-muted",
+    for index in 0..7 {
+        let r = d / 2. - 4. - index as f32 * 4.;
+        e.push(
+            ui::ring(
+                &format!("groove-{index}"),
                 "text.secondary",
-                card.x + 7.0,
-                card.y + 195.0,
-                13.0,
-                2.0,
-                2.0,
+                cx - r,
+                cy - r,
+                2. * r,
+                1.,
+            )
+            .with_opacity(0.16),
+        );
+    }
+    e.push(Element::circle(
+        "record-center",
+        "accent",
+        cx - 19.,
+        cy - 19.,
+        38.,
+    ));
+    e.push(Element::circle(
+        "record-spindle",
+        "surface",
+        cx - 4.,
+        cy - 4.,
+        8.,
+    ));
+}
+
+pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scene {
+    let card = ui::main_card(dock);
+    let (x, y) = (card.x, card.y);
+    let cx = card.center_x();
+    let w = card.width - 44.;
+    let mut e = vec![ui::panel("main-card", card)];
+    if session.title.trim().is_empty() {
+        for i in 0..9 {
+            let path = (0..=64)
+                .map(|n| {
+                    let t = n as f32 / 64.;
+                    [
+                        t * w,
+                        ((t * 2. + i as f32 * 0.045) * std::f32::consts::PI).sin()
+                            * (19. + i as f32 * 1.6)
+                            + i as f32 * 5.,
+                    ]
+                })
+                .collect();
+            e.push(
+                Element::path(
+                    &format!("wave-{i}"),
+                    "accent",
+                    x + 22.,
+                    y + 75.,
+                    path,
+                    1.15,
+                    false,
+                )
+                .with_opacity(0.20 + 0.06 * i as f32),
+            );
+        }
+        record(&mut e, cx, y + 95., 112.);
+        e.push(
+            Element::text(
+                "main-title",
+                "text.primary",
+                x + 16.,
+                y + 177.,
+                card.width - 32.,
+                30.,
+                localized(locale, "No media playing"),
+                21.,
+                Align::Center,
+            )
+            .semibold(),
+        );
+        e.push(Element::text(
+            "music-empty",
+            "text.secondary",
+            x + 12.,
+            y + 217.,
+            card.width - 24.,
+            30.,
+            if locale == Locale::ZhCn {
+                "在音乐应用中播放歌曲，即可在这里控制"
+            } else {
+                "Start a song in your music app to control it here."
+            },
+            13.,
+            Align::Center,
+        ));
+        return ui::layer(e);
+    }
+    let playing = session.state == PlaybackState::Playing;
+    record(&mut e, x + 76., y + 76., 108.);
+    if let Some(reference) = session.artwork_ref.as_deref() {
+        e.push(Element::image(
+            "media-artwork",
+            reference,
+            x + 22.,
+            y + 22.,
+            108.,
+            108.,
+            17.,
+        ));
+    }
+    let info = x + 149.;
+    let text_width = card.width - 171.;
+    if playing {
+        ui::bars(&mut e, "music-level", "accent", info, y + 34.);
+    } else {
+        for i in 0..2 {
+            e.push(Element::rect(
+                &format!("paused-{i}"),
+                "accent",
+                info + i as f32 * 6.,
+                y + 28.,
+                3.,
+                12.,
+                1.5,
             ));
         }
-        scene.elements.push(Element::text(
-            "media-volume-label",
+    }
+    let offset = if playing { 29. } else { 17. };
+    let source = if session.source.trim().is_empty() {
+        crate::localized_text(locale, if playing { "playing" } else { "paused" })
+    } else {
+        &session.source
+    };
+    e.push(
+        ui::label(
+            "media-source",
+            "accent",
+            info + offset,
+            y + 26.,
+            text_width - offset,
+            source,
+            CAPTION_SIZE,
+        )
+        .semibold(),
+    );
+    e.push(
+        ui::label(
+            "main-title",
+            "text.primary",
+            info,
+            y + 50.,
+            text_width,
+            &session.title,
+            22.,
+        )
+        .semibold(),
+    );
+    e.push(ui::label(
+        "main-artist",
+        "text.primary",
+        info,
+        y + 83.,
+        text_width,
+        &session.artist,
+        15.,
+    ));
+    if session.album != session.source {
+        e.push(ui::label(
+            "media-album",
             "text.secondary",
-            card.x + 40.0,
-            card.y + 194.0,
-            92.0,
-            17.0,
-            &if session.system_muted {
-                localized(locale, "Muted").to_owned()
-            } else {
-                format!("{}%", (volume * 100.0).round() as u32)
-            },
-            9.0,
-            Align::Left,
+            info,
+            y + 107.,
+            text_width,
+            &session.album,
+            13.,
         ));
     }
-
-    let position_ms = if session.duration_ms > 0.0 {
-        session.position_ms.clamp(0.0, session.duration_ms)
+    if let Some(line) = session
+        .lyric_line
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        e.push(Element::text(
+            "media-lyric",
+            "text.secondary",
+            x + 20.,
+            y + 145.,
+            card.width - 40.,
+            22.,
+            line,
+            13.,
+            Align::Center,
+        ));
+    }
+    let duration = session.duration_ms.max(0.);
+    let position = if duration > 0. {
+        session.position_ms.clamp(0., duration)
     } else {
-        session.position_ms.max(0.0)
+        session.position_ms.max(0.)
     };
-    let ratio = if session.duration_ms > 0.0 {
-        (position_ms / session.duration_ms).clamp(0.0, 1.0)
+    let fill = if duration > 0. {
+        (position / duration) as f32 * w
     } else {
-        0.0
+        0.
     };
-    scene.elements.push(Element::line(
+    e.push(Element::rect(
         "media-progress-track",
         "rim",
-        card.x + 24.0,
-        card.y + 215.0,
-        card.width - 48.0,
-        3.0,
-        3.0,
+        x + 22.,
+        y + 178.,
+        w,
+        5.,
+        2.5,
     ));
-    scene.elements.push(Element::line(
+    e.push(Element::rect(
         "media-progress",
         "accent",
-        card.x + 24.0,
-        card.y + 215.0,
-        (card.width - 48.0) * ratio as f32,
-        3.0,
-        3.0,
+        x + 22.,
+        y + 178.,
+        fill,
+        5.,
+        2.5,
     ));
-    scene.elements.push(Element::text(
+    if duration > 0. {
+        e.push(Element::circle(
+            "media-thumb",
+            "accent",
+            x + 17. + fill,
+            y + 175.5,
+            10.,
+        ));
+    }
+    e.push(ui::label(
         "media-time",
         "text.secondary",
-        card.x + 24.0,
-        card.y + 225.0,
-        card.width - 48.0,
-        18.0,
-        &format!(
-            "{} / {}",
-            format_time(position_ms),
-            format_time(session.duration_ms)
-        ),
-        10.0,
-        Align::Left,
+        x + 22.,
+        y + 192.,
+        158.,
+        &format!("{} / {}", format_time(position), format_time(duration)),
+        CAPTION_SIZE,
     ));
-
-    let center_x = card.x + card.width / 2.0;
-    if session.can_previous {
-        scene.elements.push(Element::path(
-            "media-previous",
+    if let Some(volume) = session.system_volume {
+        let sx = x + card.width - 83.;
+        e.push(
+            Element::rect("media-volume", "rim", sx - 6., y + 186., 71., 28., 14.).with_opacity(0.),
+        );
+        e.push(Element::path(
+            "speaker",
             "text.secondary",
-            center_x - 54.0,
-            card.y + 255.0,
-            vec![[7.0, 0.0], [7.0, 12.0], [0.0, 6.0], [7.0, 6.0]],
-            0.0,
+            sx,
+            y + 193.,
+            vec![
+                [1., 5.],
+                [5., 5.],
+                [10., 1.],
+                [10., 15.],
+                [5., 11.],
+                [1., 11.],
+            ],
+            0.,
             true,
         ));
-    }
-    if session.state == PlaybackState::Playing {
-        scene.elements.push(Element::path(
-            "media-toggle",
-            "accent",
-            center_x - 5.0,
-            card.y + 249.0,
-            vec![[0.0, 0.0], [4.0, 0.0], [4.0, 18.0], [0.0, 18.0]],
-            0.0,
-            true,
-        ));
-        scene.elements.push(Element::path(
-            "media-toggle-right",
-            "accent",
-            center_x + 5.0,
-            card.y + 249.0,
-            vec![[0.0, 0.0], [4.0, 0.0], [4.0, 18.0], [0.0, 18.0]],
-            0.0,
-            true,
-        ));
-    } else {
-        scene.elements.push(Element::path(
-            "media-toggle",
-            "accent",
-            center_x - 5.0,
-            card.y + 248.0,
-            vec![[0.0, 0.0], [0.0, 20.0], [15.0, 10.0]],
-            0.0,
-            true,
-        ));
-    }
-    if session.can_next {
-        scene.elements.push(Element::path(
-            "media-next",
+        let label = if session.system_muted {
+            e.push(ui::line(
+                "mute-mark",
+                "text.secondary",
+                sx,
+                y + 193.,
+                &[[1., 1.], [16., 16.]],
+            ));
+            localized(locale, "Muted").to_string()
+        } else {
+            e.push(ui::line(
+                "sound-mark",
+                "text.secondary",
+                sx,
+                y + 193.,
+                &[[13., 4.], [15., 7.], [15., 9.], [13., 12.]],
+            ));
+            format!("{:.0}%", volume.clamp(0., 1.) * 100.)
+        };
+        e.push(Element::text(
+            "media-volume-label",
             "text.secondary",
-            center_x + 42.0,
-            card.y + 255.0,
-            vec![[0.0, 0.0], [0.0, 12.0], [7.0, 6.0], [0.0, 6.0]],
-            0.0,
-            true,
+            sx + 19.,
+            y + 192.,
+            42.,
+            20.,
+            &label,
+            CAPTION_SIZE,
+            Align::Right,
         ));
     }
-    scene
+    let cy = y + 242.;
+    e.push(Element::circle(
+        "media-toggle",
+        "accent",
+        cx - 26.,
+        cy - 26.,
+        52.,
+    ));
+    ui::playback_icon(&mut e, "media-toggle-icon", "surface", cx, cy, playing);
+    for (id, sign, enabled) in [
+        ("media-previous", -1., session.can_previous),
+        ("media-next", 1., session.can_next),
+    ] {
+        let mx = cx + sign * 72.;
+        if enabled {
+            e.push(Element::rect(id, "rim", mx - 21., cy - 21., 42., 42., 21.).with_opacity(0.));
+        }
+        let opacity = if enabled { 1. } else { 0.24 };
+        e.push(
+            Element::path(
+                &format!("{id}-icon"),
+                "text.primary",
+                mx,
+                cy,
+                vec![
+                    [-8. * sign, -8.],
+                    [-6. * sign, -8.],
+                    [5. * sign, 0.],
+                    [-6. * sign, 8.],
+                    [-8. * sign, 8.],
+                ],
+                0.,
+                true,
+            )
+            .with_opacity(opacity),
+        );
+        e.push(
+            Element::rect(
+                &format!("{id}-bar"),
+                "text.primary",
+                mx + sign * 7. - 1.5,
+                cy - 8.,
+                3.,
+                16.,
+                1.5,
+            )
+            .with_opacity(opacity),
+        );
+    }
+    ui::layer(e)
 }
 
 pub fn media_scene_for_dock_json(
@@ -480,7 +556,10 @@ mod tests {
             .unwrap();
         assert_eq!(title.text.as_deref(), Some("Test Track"));
         assert_eq!(time.text.as_deref(), Some("0:45 / 3:00"));
-        assert!(scene.elements.iter().any(|e| e.id == "media-toggle-right"));
+        assert!(scene
+            .elements
+            .iter()
+            .any(|e| e.id == "media-toggle-icon-right"));
         assert!(scene.elements.iter().any(|e| e.id == "media-artwork"));
         let lyric = scene
             .elements
@@ -521,7 +600,10 @@ mod tests {
         paused.position_ms = paused.duration_ms + 10_000.0;
         let scene = media_scene_for_dock(Dock::Top, Locale::En, &paused);
         assert!(scene.elements.iter().any(|e| e.id == "media-toggle"));
-        assert!(!scene.elements.iter().any(|e| e.id == "media-toggle-right"));
+        assert!(!scene
+            .elements
+            .iter()
+            .any(|e| e.id == "media-toggle-icon-right"));
         let progress = scene
             .elements
             .iter()

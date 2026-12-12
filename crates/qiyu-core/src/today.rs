@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::localization::Locale;
-use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::placement::Dock;
+use crate::scene::{Align, Element, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,242 +57,189 @@ pub struct DailySnapshot {
 }
 
 pub fn today_scene_for_dock(dock: Dock, locale: Locale, snapshot: &DailySnapshot) -> Scene {
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    let card = Rect::new(island.x + 190.0, island.y + 104.0, 360.0, 304.0);
-    let mut elements = vec![
-        Element::rect(
-            "today-panel",
-            "surface.raised",
-            card.x,
-            card.y,
-            card.width,
-            card.height,
-            18.0,
-        )
-        .with_shadow(),
-        Element::text(
-            "today-heading",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 18.0,
-            150.0,
-            16.0,
-            localized(locale, "Today"),
-            9.0,
-            Align::Left,
-        ),
-    ];
-
+    let card = ui::main_card(dock);
+    let (x, y, w) = (card.x + 21., card.y, card.width - 42.);
+    let mut e = vec![ui::panel("main-card", card)];
     if let Some(weather) = &snapshot.weather {
-        elements.push(Element::text(
-            "today-location",
-            "text.primary",
-            card.x + 20.0,
-            card.y + 38.0,
-            170.0,
-            20.0,
-            &weather.location,
-            12.0,
-            Align::Left,
-        ));
-        elements.push(Element::text(
-            "today-temperature",
-            "text.primary",
-            card.x + 20.0,
-            card.y + 60.0,
-            112.0,
-            48.0,
-            &format!("{:.0}°", weather.temperature_c),
-            38.0,
-            Align::Left,
-        ));
-        elements.push(Element::text(
+        e.push(
+            ui::label(
+                "today-temperature",
+                "text.primary",
+                x,
+                y + 14.,
+                107.,
+                &format_temperature(weather.temperature_c),
+                40.,
+            )
+            .semibold(),
+        );
+        e.push(
+            ui::label(
+                "today-location",
+                "text.primary",
+                x + 105.,
+                y + 15.,
+                w - 106.,
+                &weather.location,
+                15.,
+            )
+            .semibold(),
+        );
+        let feels = if locale == Locale::ZhCn {
+            "体感"
+        } else {
+            "Feels like"
+        };
+        e.push(ui::label(
             "today-condition",
             "accent",
-            card.x + 132.0,
-            card.y + 70.0,
-            180.0,
-            22.0,
-            weather_label(locale, weather.weather_code),
-            15.0,
-            Align::Left,
+            x + 105.,
+            y + 39.,
+            w - 106.,
+            &format!(
+                "{}  ·  {feels} {}",
+                weather_label(locale, weather.weather_code),
+                format_temperature(weather.apparent_c)
+            ),
+            13.,
         ));
-        elements.push(Element::text(
+        e.push(ui::label(
             "today-weather-detail",
             "text.secondary",
-            card.x + 132.0,
-            card.y + 96.0,
-            180.0,
-            18.0,
+            x,
+            y + 66.,
+            w,
             &format!(
-                "{} / {}  ·  {}%  ·  {:.0}km/h",
+                "↑ {}   ↓ {}    ·    {:.0}%    ·    {:.0} km/h",
                 format_temperature(weather.high_c),
                 format_temperature(weather.low_c),
-                weather.humidity.round() as i32,
+                weather.humidity,
                 weather.wind_kph
             ),
-            9.0,
-            Align::Left,
+            CAPTION_SIZE,
         ));
-
-        let hours = weather.hourly.iter().take(5).collect::<Vec<_>>();
-        if !hours.is_empty() {
-            let column_width = 60.0;
-            let start_x = card.x + 20.0;
-            for (index, hour) in hours.iter().enumerate() {
-                let x = start_x + index as f32 * column_width;
-                elements.push(
-                    Element::rect(
-                        &format!("today-hour-card-{index}"),
-                        "rim",
-                        x,
-                        card.y + 118.0,
-                        52.0,
-                        58.0,
-                        10.0,
-                    )
-                    .with_opacity(0.18),
-                );
-                elements.push(Element::text(
-                    &format!("today-hour-time-{index}"),
-                    "text.secondary",
-                    x,
-                    card.y + 123.0,
-                    52.0,
-                    14.0,
-                    &hour.time,
-                    8.0,
-                    Align::Center,
-                ));
-                elements.push(Element::text(
-                    &format!("today-hour-icon-{index}"),
+        let step = (w + 6.) / 5.;
+        for (i, hour) in weather.hourly.iter().take(5).enumerate() {
+            let left = x + step * i as f32;
+            let width = step - 6.;
+            e.push(
+                Element::rect(
+                    &format!("today-hour-card-{i}"),
+                    if i == 0 { "accent" } else { "rim" },
+                    left,
+                    y + 93.,
+                    width,
+                    67.,
+                    14.,
+                )
+                .with_opacity(if i == 0 { 0.13 } else { 0.45 }),
+            );
+            for (part, role, offset, value, size) in [
+                ("time", "text.secondary", 5., hour.time.clone(), 11.5),
+                (
+                    "icon",
                     "accent",
-                    x,
-                    card.y + 137.0,
-                    52.0,
-                    16.0,
-                    weather_icon(hour.weather_code),
-                    11.0,
-                    Align::Center,
-                ));
-                elements.push(Element::text(
-                    &format!("today-hour-temp-{index}"),
+                    21.,
+                    weather_icon(hour.weather_code).to_string(),
+                    17.,
+                ),
+                (
+                    "temp",
                     "text.primary",
-                    x,
-                    card.y + 153.0,
-                    52.0,
-                    15.0,
-                    &format!("{:.0}°", hour.temperature_c),
-                    9.0,
+                    44.,
+                    format_temperature(hour.temperature_c),
+                    13.,
+                ),
+            ] {
+                e.push(Element::text(
+                    &format!("today-hour-{part}-{i}"),
+                    role,
+                    left,
+                    y + 93. + offset,
+                    width,
+                    23.,
+                    &value,
+                    size,
                     Align::Center,
                 ));
             }
         }
     } else {
-        elements.push(Element::text(
+        e.push(ui::heading(
+            "today-heading",
+            card,
+            localized(locale, "Today"),
+        ));
+        e.push(ui::label(
             "today-weather-empty",
             "text.secondary",
-            card.x + 20.0,
-            card.y + 54.0,
-            300.0,
-            55.0,
+            x,
+            y + 66.,
+            w,
             localized(locale, "Weather unavailable"),
-            11.0,
-            Align::Left,
+            BODY_SIZE,
         ));
     }
-
-    elements.push(Element::line(
-        "today-divider",
-        "rim",
-        card.x + 20.0,
-        card.y + 192.0,
-        card.width - 40.0,
-        1.0,
-        1.0,
-    ));
-    elements.push(Element::text(
-        "today-calendar-heading",
-        "text.secondary",
-        card.x + 20.0,
-        card.y + 204.0,
-        200.0,
-        16.0,
-        localized(locale, "Upcoming"),
-        9.0,
-        Align::Left,
-    ));
-
-    if !snapshot.calendar.authorized {
-        elements.push(Element::text(
+    e.push(
+        ui::label(
+            "today-calendar-heading",
+            "text.primary",
+            x,
+            y + 174.,
+            w,
+            localized(locale, "Upcoming"),
+            BODY_SIZE,
+        )
+        .semibold(),
+    );
+    if !snapshot.calendar.authorized || snapshot.calendar.entries.is_empty() {
+        let msg = if snapshot.calendar.authorized {
+            "No upcoming events"
+        } else {
+            "Calendar access needed"
+        };
+        e.push(ui::label(
             "today-calendar-empty",
             "text.secondary",
-            card.x + 20.0,
-            card.y + 228.0,
-            310.0,
-            42.0,
-            localized(locale, "Calendar access needed"),
-            10.0,
-            Align::Left,
-        ));
-    } else if snapshot.calendar.entries.is_empty() {
-        elements.push(Element::text(
-            "today-calendar-empty",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 228.0,
-            310.0,
-            42.0,
-            localized(locale, "No upcoming events"),
-            10.0,
-            Align::Left,
+            x,
+            y + 209.,
+            w,
+            localized(locale, msg),
+            13.,
         ));
     } else {
-        for (index, entry) in snapshot.calendar.entries.iter().take(3).enumerate() {
-            let y = card.y + 227.0 + index as f32 * 23.0;
-            elements.push(Element::circle(
-                &format!("today-event-dot-{index}"),
+        for (i, entry) in snapshot.calendar.entries.iter().take(3).enumerate() {
+            let top = y + 201. + i as f32 * 25.;
+            e.push(Element::rect(
+                &format!("today-event-dot-{i}"),
                 if entry.all_day { "warning" } else { "accent" },
-                card.x + 20.0,
-                y + 4.0,
-                7.0,
+                x,
+                top + 1.,
+                3.,
+                15.,
+                1.5,
             ));
-            elements.push(Element::text(
-                &format!("today-event-time-{index}"),
+            e.push(ui::label(
+                &format!("today-event-time-{i}"),
                 "text.secondary",
-                card.x + 34.0,
-                y,
-                62.0,
-                16.0,
+                x + 12.,
+                top,
+                66.,
                 &entry.time_label,
-                8.0,
-                Align::Left,
+                CAPTION_SIZE,
             ));
-            elements.push(Element::text(
-                &format!("today-event-title-{index}"),
+            e.push(ui::label(
+                &format!("today-event-title-{i}"),
                 "text.primary",
-                card.x + 98.0,
-                y,
-                232.0,
-                16.0,
+                x + 84.,
+                top,
+                w - 84.,
                 &entry.title,
-                9.0,
-                Align::Left,
+                13.,
             ));
         }
     }
-
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
-    }
+    ui::layer(e)
 }
 
 pub fn today_scene_for_dock_json(

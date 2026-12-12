@@ -4,8 +4,8 @@ use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::placement::{panel_placement, Dock};
 use crate::scene::{Align, Element, IslandMode, Rect, Scene};
 
-const MASCOT_CENTER_X: f32 = 537.0;
-const MASCOT_CENTER_Y: f32 = 338.0;
+const MASCOT_CENTER_X: f32 = crate::tokens::EXPANDED_WIDTH - crate::tokens::INSET - 37.;
+const MASCOT_CENTER_Y: f32 = crate::tokens::CONTENT_TOP + 35.;
 
 /// Product-facing mascot mood. Native shells choose the mood from interaction
 /// state; the core owns every expression's geometry.
@@ -75,11 +75,27 @@ pub fn mascot_scene(dock: Dock, expression: MascotExpression, seconds: f64) -> S
     )
     .island;
     let center = [island.x + MASCOT_CENTER_X, island.y + MASCOT_CENTER_Y];
+    let mut elements = mascot_elements(center, expression, seconds);
+    for item in &mut elements {
+        let scale = 0.76;
+        item.x = center[0] + (item.x - center[0]) * scale;
+        item.y = center[1] + (item.y - center[1]) * scale;
+        item.width *= scale;
+        item.height *= scale;
+        item.radius *= scale;
+        for point in &mut item.points {
+            point[0] *= scale;
+            point[1] *= scale;
+        }
+        if item.role == "text.primary" {
+            item.role = "surface".into();
+        }
+    }
     Scene {
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         mode: IslandMode::Expanded,
-        elements: mascot_elements(center, expression, seconds),
+        elements,
     }
 }
 

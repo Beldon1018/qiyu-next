@@ -6,8 +6,8 @@ The optional `Mail` module reads the latest messages from an IMAP inbox and
 surfaces verification codes in the shared island scene.
 
 - Mail is disabled by default.
-- Enable it from **Settings → Manage Modules…**.
-- Configure an account from **Settings → Mail account…**.
+- Enable it from **Settings → Modules & Services → Manage Modules…**.
+- Configure an account from **Settings → Modules & Services → Mail account…**.
 - Configured provider presets include iCloud, Gmail / Google Workspace,
   Outlook / Microsoft 365, QQ Mail, and 163 Mail.
 - Custom IMAP hosts are supported.

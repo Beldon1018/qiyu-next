@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::localization::Locale;
-use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::placement::Dock;
+use crate::scene::{Align, Element, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,266 +62,188 @@ impl Default for MailSnapshot {
 }
 
 pub fn mail_scene_for_dock(dock: Dock, locale: Locale, snapshot: &MailSnapshot) -> Scene {
-    let card = main_card(dock);
-    let mut elements = vec![
-        panel(card),
-        Element::text(
-            "mail-heading",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 16.0,
-            170.0,
-            16.0,
-            localized(locale, "Mail"),
-            9.0,
-            Align::Left,
-        ),
-        Element::text(
-            "mail-account",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 36.0,
-            250.0,
-            18.0,
-            if snapshot.account_label.trim().is_empty() {
-                localized(locale, "No account")
-            } else {
-                &snapshot.account_label
-            },
-            10.0,
-            Align::Left,
-        ),
-        Element::rect(
-            "mail-refresh-hit",
-            "rim",
-            card.x + card.width - 76.0,
-            card.y + 14.0,
-            56.0,
-            26.0,
-            8.0,
-        )
-        .with_opacity(0.2),
+    let card = ui::main_card(dock);
+    let (x, y, w) = (card.x + 22., card.y, card.width - 44.);
+    let mut e = vec![
+        ui::panel("main-card", card),
+        ui::heading("mail-heading", card, localized(locale, "Mail")),
+    ];
+    let account = if snapshot.account_label.trim().is_empty() {
+        localized(locale, "No account")
+    } else {
+        &snapshot.account_label
+    };
+    e.push(ui::label(
+        "mail-account",
+        "text.secondary",
+        x,
+        y + 43.,
+        w - 85.,
+        account,
+        CAPTION_SIZE,
+    ));
+    e.push(Element::rect(
+        "mail-refresh-hit",
+        "rim",
+        x + w - 80.,
+        y + 19.,
+        80.,
+        32.,
+        16.,
+    ));
+    e.push(
         Element::text(
             "mail-refresh",
-            "text.secondary",
-            card.x + card.width - 76.0,
-            card.y + 19.0,
-            56.0,
-            16.0,
+            "text.primary",
+            x + w - 80.,
+            y + 27.,
+            80.,
+            18.,
             localized(locale, "Refresh"),
-            8.0,
+            CAPTION_SIZE,
             Align::Center,
-        ),
-        Element::line(
-            "mail-divider",
-            "rim",
-            card.x + 20.0,
-            card.y + 64.0,
-            card.width - 40.0,
-            1.0,
-            1.0,
-        ),
-    ];
-
-    let mut content_y = card.y + 78.0;
-    if let Some(code) = snapshot.verification_code.as_deref() {
-        elements.push(
-            Element::rect(
-                "mail-code-panel",
-                "accent",
-                card.x + 20.0,
-                content_y,
-                card.width - 40.0,
-                54.0,
-                12.0,
-            )
-            .with_opacity(0.12),
+        )
+        .semibold(),
+    );
+    let code = snapshot
+        .verification_code
+        .as_deref()
+        .filter(|_| snapshot.state == MailState::Ready);
+    if let Some(code) = code {
+        e.push(
+            Element::rect("mail-code-panel", "accent", x, y + 70., w, 65., 16.).with_opacity(0.12),
         );
-        elements.push(Element::text(
+        e.push(ui::label(
             "mail-code-label",
             "text.secondary",
-            card.x + 32.0,
-            content_y + 8.0,
-            150.0,
-            14.0,
+            x + 16.,
+            y + 78.,
+            188.,
             localized(locale, "Verification code"),
-            8.0,
-            Align::Left,
+            CAPTION_SIZE,
         ));
-        elements.push(Element::text(
-            "mail-code",
+        e.push(ui::label("mail-code", "accent", x + 16., y + 95., 198., code, 24.).semibold());
+        e.push(Element::rect(
+            "mail-copy-code-hit",
             "accent",
-            card.x + 32.0,
-            content_y + 23.0,
-            190.0,
-            24.0,
-            code,
-            18.0,
-            Align::Left,
+            x + w - 86.,
+            y + 86.,
+            70.,
+            34.,
+            17.,
         ));
-        elements.push(
-            Element::rect(
-                "mail-copy-code-hit",
-                "rim",
-                card.x + card.width - 100.0,
-                content_y + 13.0,
-                68.0,
-                28.0,
-                8.0,
+        e.push(
+            Element::text(
+                "mail-copy-code",
+                "surface",
+                x + w - 86.,
+                y + 94.,
+                70.,
+                21.,
+                localized(locale, "Copy"),
+                13.,
+                Align::Center,
             )
-            .with_opacity(0.2),
+            .semibold(),
         );
-        elements.push(Element::text(
-            "mail-copy-code",
-            "text.secondary",
-            card.x + card.width - 100.0,
-            content_y + 19.0,
-            68.0,
-            16.0,
-            localized(locale, "Copy"),
-            8.0,
+    }
+    let state =
+        match snapshot.state {
+            MailState::Disabled => Some(localized(
+                locale,
+                "Enable Mail in Modules to check your inbox.",
+            )),
+            MailState::NeedsSetup => Some(localized(
+                locale,
+                "Add an IMAP account in Settings to load mail.",
+            )),
+            MailState::Loading => Some(localized(locale, "Checking inbox…")),
+            MailState::Error => Some(snapshot.error.as_deref().unwrap_or(
+                if locale == Locale::ZhCn {
+                    "无法加载邮件"
+                } else {
+                    "Unable to load mail."
+                },
+            )),
+            MailState::Ready if snapshot.messages.is_empty() => {
+                Some(localized(locale, "Inbox is clear."))
+            }
+            MailState::Ready => None,
+        };
+    if let Some(value) = state {
+        e.push(Element::text(
+            "mail-state",
+            if snapshot.state == MailState::Error {
+                "danger"
+            } else {
+                "text.secondary"
+            },
+            x,
+            y + if code.is_some() { 173. } else { 138. },
+            w,
+            24.,
+            value,
+            13.,
             Align::Center,
         ));
-        content_y += 66.0;
-    }
-
-    match snapshot.state {
-        MailState::Disabled => elements.push(Element::text(
-            "mail-state",
-            "text.secondary",
-            card.x + 20.0,
-            content_y + 10.0,
-            310.0,
-            38.0,
-            localized(locale, "Enable Mail in Modules to check your inbox."),
-            10.0,
-            Align::Left,
-        )),
-        MailState::NeedsSetup => elements.push(Element::text(
-            "mail-state",
-            "text.secondary",
-            card.x + 20.0,
-            content_y + 10.0,
-            310.0,
-            38.0,
-            localized(locale, "Add an IMAP account in Settings to load mail."),
-            10.0,
-            Align::Left,
-        )),
-        MailState::Loading => elements.push(Element::text(
-            "mail-state",
-            "text.secondary",
-            card.x + 20.0,
-            content_y + 10.0,
-            310.0,
-            38.0,
-            localized(locale, "Checking inbox…"),
-            10.0,
-            Align::Left,
-        )),
-        MailState::Error => elements.push(Element::text(
-            "mail-state",
-            "danger",
-            card.x + 20.0,
-            content_y + 6.0,
-            310.0,
-            52.0,
-            snapshot.error.as_deref().unwrap_or("Unable to load mail."),
-            9.0,
-            Align::Left,
-        )),
-        MailState::Ready => {
-            if snapshot.messages.is_empty() {
-                elements.push(Element::text(
-                    "mail-state",
-                    "text.secondary",
-                    card.x + 20.0,
-                    content_y + 10.0,
-                    310.0,
-                    32.0,
-                    localized(locale, "Inbox is clear."),
-                    10.0,
-                    Align::Left,
-                ));
-            } else {
-                let message_limit = if snapshot.verification_code.is_some() {
-                    2
-                } else {
-                    3
-                };
-                for (index, message) in snapshot.messages.iter().take(message_limit).enumerate() {
-                    let y = content_y + index as f32 * 48.0;
-                    elements.push(Element::circle(
-                        &format!("mail-unread-{index}"),
-                        if message.unread { "accent" } else { "rim" },
-                        card.x + 22.0,
-                        y + 8.0,
-                        7.0,
-                    ));
-                    elements.push(Element::text(
-                        &format!("mail-from-{index}"),
-                        "text.primary",
-                        card.x + 38.0,
-                        y,
-                        205.0,
-                        17.0,
-                        &truncate(&message.from, 32),
-                        10.0,
-                        Align::Left,
-                    ));
-                    elements.push(Element::text(
-                        &format!("mail-time-{index}"),
-                        "text.secondary",
-                        card.x + card.width - 92.0,
-                        y,
-                        72.0,
-                        15.0,
-                        &message.received_label,
-                        8.0,
-                        Align::Right,
-                    ));
-                    elements.push(Element::text(
-                        &format!("mail-subject-{index}"),
-                        "text.primary",
-                        card.x + 38.0,
-                        y + 17.0,
-                        card.width - 130.0,
-                        16.0,
-                        &truncate(&message.subject, 46),
-                        9.0,
-                        Align::Left,
-                    ));
-                    elements.push(Element::text(
-                        &format!("mail-snippet-{index}"),
-                        "text.secondary",
-                        card.x + 38.0,
-                        y + 31.0,
-                        card.width - 70.0,
-                        14.0,
-                        &truncate(&message.snippet, 58),
-                        8.0,
-                        Align::Left,
-                    ));
-                }
+    } else {
+        let (offset, limit) = if code.is_some() { (142., 2) } else { (70., 3) };
+        for (i, msg) in snapshot.messages.iter().take(limit).enumerate() {
+            let top = y + offset + i as f32 * 69.;
+            if i > 0 {
+                e.push(ui::rule(&format!("mail-line-{i}"), x, top, w));
             }
+            e.push(Element::circle(
+                &format!("mail-unread-{i}"),
+                if msg.unread { "accent" } else { "rim" },
+                x,
+                top + 13.,
+                7.,
+            ));
+            e.push(
+                ui::label(
+                    &format!("mail-from-{i}"),
+                    "text.primary",
+                    x + 16.,
+                    top + 7.,
+                    w - 88.,
+                    &truncate(&msg.from, 40),
+                    BODY_SIZE,
+                )
+                .semibold(),
+            );
+            e.push(Element::text(
+                &format!("mail-time-{i}"),
+                "text.secondary",
+                x + w - 67.,
+                top + 8.,
+                67.,
+                18.,
+                &msg.received_label,
+                CAPTION_SIZE,
+                Align::Right,
+            ));
+            e.push(ui::label(
+                &format!("mail-subject-{i}"),
+                "text.primary",
+                x + 16.,
+                top + 27.,
+                w - 16.,
+                &truncate(&msg.subject, 58),
+                13.,
+            ));
+            e.push(ui::label(
+                &format!("mail-snippet-{i}"),
+                "text.secondary",
+                x + 16.,
+                top + 46.,
+                w - 16.,
+                &truncate(&msg.snippet, 70),
+                CAPTION_SIZE,
+            ));
         }
     }
-
-    elements.push(Element::text(
-        "mail-hint",
-        "text.secondary",
-        card.x + 20.0,
-        card.y + 276.0,
-        310.0,
-        14.0,
-        localized(
-            locale,
-            "Local IMAP · verification codes stay on this device",
-        ),
-        8.0,
-        Align::Left,
-    ));
-    scene(dock, elements)
+    ui::layer(e)
 }
 
 pub fn extract_verification_code(text: &str) -> Option<String> {
@@ -411,39 +333,6 @@ fn truncate(text: &str, limit: usize) -> String {
         format!("{value}…")
     } else {
         value
-    }
-}
-
-fn main_card(dock: Dock) -> Rect {
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    Rect::new(island.x + 190.0, island.y + 104.0, 360.0, 304.0)
-}
-
-fn panel(card: Rect) -> Element {
-    Element::rect(
-        "mail-panel",
-        "surface.raised",
-        card.x,
-        card.y,
-        card.width,
-        card.height,
-        18.0,
-    )
-    .with_shadow()
-}
-
-fn scene(dock: Dock, elements: Vec<Element>) -> Scene {
-    let _ = dock;
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
     }
 }
 

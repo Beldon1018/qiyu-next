@@ -20,6 +20,7 @@ enum QiyuDock: UInt32, CaseIterable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         switch value {
+        case "top", "0": return .top
         case "bottom", "1": return .bottom
         case "left", "2": return .left
         case "right", "3": return .right

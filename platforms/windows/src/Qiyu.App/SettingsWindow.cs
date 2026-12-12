@@ -28,14 +28,19 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _mascotBox = new();
     private readonly ComboBox _languageBox = new();
     private readonly ComboBox _notificationPreviewBox = new();
-    private readonly CheckBox _notificationEnabled = new() { Content = L10n.T("Enable notifications") };
-    private readonly CheckBox _notificationDnd = new() { Content = L10n.T("Do not disturb") };
+    private readonly CheckBox _notificationEnabled = new();
+    private readonly CheckBox _notificationDnd = new();
     private readonly TextBox _weatherCity = new();
-    private readonly CheckBox _calendarEnabled = new() { Content = L10n.T("Enable calendar") };
-    private readonly CheckBox _waterReminders = new() { Content = L10n.T("Water reminders") };
-    private readonly CheckBox _standReminders = new() { Content = L10n.T("Stand reminders") };
-    private readonly CheckBox _visibility = new() { Content = L10n.T("Show Island") };
+    private readonly CheckBox _calendarEnabled = new();
+    private readonly CheckBox _waterReminders = new();
+    private readonly CheckBox _standReminders = new();
+    private readonly CheckBox _visibility = new();
     private readonly double[] _scales = [0.8, 1.0, 1.2, 1.4];
+    private readonly Border _preview = new()
+    {
+        Height = 69, CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 0, 20, 0),
+        Margin = new Thickness(0, 0, 0, 14)
+    };
     private bool _loading;
 
     public SettingsWindow(
@@ -85,7 +90,9 @@ internal sealed class SettingsWindow : Window
 
         Title = L10n.T("Qiyu Settings");
         Width = 580;
-        Height = 890;
+        Height = Math.Min(654, SystemParameters.WorkArea.Height);
+        Background = SystemColors.ControlBrush;
+        FontSize = 13;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
@@ -121,40 +128,23 @@ internal sealed class SettingsWindow : Window
         bool visible)
     {
         _loading = true;
-        var root = new StackPanel { Margin = new Thickness(30) };
-        AddBlock(root, new TextBlock
-        {
-            Text = L10n.T("Qiyu Settings"),
-            FontSize = 24,
-            FontWeight = FontWeights.SemiBold
-        });
-
         _themeBox.ItemsSource = _themes.Select(theme => theme.Name).ToArray();
         _themeBox.SelectedIndex = Math.Max(0, _themes.FindIndex(theme => theme.Id == currentTheme.Id));
-        _themeBox.Width = 220;
+        _themeBox.Width = 186;
         _themeBox.SelectionChanged += (_, _) => ThemeChanged();
         var editTheme = new Button { Content = L10n.T("Edit…"), Width = 76, Margin = new Thickness(10, 0, 0, 0) };
         editTheme.Click += (_, _) => _onEditTheme();
-        AddBlock(root, Row(L10n.T("Theme"), _themeBox, editTheme));
 
         _dockBox.ItemsSource = new[] { L10n.T("Top"), L10n.T("Bottom"), L10n.T("Left"), L10n.T("Right") };
         _dockBox.SelectedIndex = (int)Math.Clamp(currentDock, 0, 3);
-        _dockBox.Width = 150;
+        _dockBox.Width = 186;
         _dockBox.SelectionChanged += (_, _) => DockChanged();
-        AddBlock(root, Row(L10n.T("Dock"), _dockBox));
 
         _scaleBox.ItemsSource = _scales.Select(value => $"{value * 100:0}%").ToArray();
         _scaleBox.SelectedIndex = Enumerable.Range(0, _scales.Length)
             .MinBy(index => Math.Abs(_scales[index] - scale));
-        _scaleBox.Width = 150;
+        _scaleBox.Width = 186;
         _scaleBox.SelectionChanged += (_, _) => ScaleChanged();
-        AddBlock(root, Row(L10n.T("Scale"), _scaleBox, new TextBlock
-        {
-            Text = L10n.T("Applies after restart"),
-            Foreground = Brushes.Gray,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(10, 0, 0, 0)
-        }));
 
         _motionBox.ItemsSource = new[] { L10n.T("Follow System"), L10n.T("Always Reduce"), L10n.T("Always Animate") };
         _motionBox.SelectedIndex = motion switch
@@ -163,15 +153,13 @@ internal sealed class SettingsWindow : Window
             QiyuReduceMotionMode.Off => 2,
             _ => 0
         };
-        _motionBox.Width = 180;
+        _motionBox.Width = 186;
         _motionBox.SelectionChanged += (_, _) => MotionChanged();
-        AddBlock(root, Row(L10n.T("Motion"), _motionBox));
 
         _mascotBox.ItemsSource = Enum.GetValues<QiyuMascotPreference>().Select(Display).ToArray();
         _mascotBox.SelectedIndex = Array.IndexOf(Enum.GetValues<QiyuMascotPreference>(), mascot);
-        _mascotBox.Width = 180;
+        _mascotBox.Width = 186;
         _mascotBox.SelectionChanged += (_, _) => MascotChanged();
-        AddBlock(root, Row(L10n.T("Mascot"), _mascotBox));
 
         _languageBox.ItemsSource = new[]
         {
@@ -185,9 +173,8 @@ internal sealed class SettingsWindow : Window
             QiyuLanguageMode.SimplifiedChinese => 2,
             _ => 0
         };
-        _languageBox.Width = 180;
+        _languageBox.Width = 186;
         _languageBox.SelectionChanged += (_, _) => LanguageChanged();
-        AddBlock(root, Row(L10n.T("Language"), _languageBox));
 
         _notificationPreviewBox.ItemsSource = new[]
         {
@@ -201,39 +188,32 @@ internal sealed class SettingsWindow : Window
             QiyuNotificationPreviewMode.Hidden => 2,
             _ => 0
         };
-        _notificationPreviewBox.Width = 180;
+        _notificationPreviewBox.Width = 186;
         _notificationPreviewBox.SelectionChanged += (_, _) => NotificationChanged();
-        AddBlock(root, Row(L10n.T("Notification preview"), _notificationPreviewBox));
 
         _notificationEnabled.IsChecked = notifications.Enabled;
         _notificationEnabled.Checked += (_, _) => NotificationChanged();
         _notificationEnabled.Unchecked += (_, _) => NotificationChanged();
-        AddBlock(root, Row(L10n.T("Notifications"), _notificationEnabled));
 
         _notificationDnd.IsChecked = notifications.DoNotDisturb;
         _notificationDnd.Checked += (_, _) => NotificationChanged();
         _notificationDnd.Unchecked += (_, _) => NotificationChanged();
-        AddBlock(root, Row(L10n.T("Do not disturb"), _notificationDnd));
 
         _weatherCity.Text = weatherCity;
-        _weatherCity.Width = 180;
+        _weatherCity.Width = 186;
         _weatherCity.LostFocus += (_, _) => DailySettingsChanged();
-        AddBlock(root, Row(L10n.T("Weather city"), _weatherCity));
 
         _calendarEnabled.IsChecked = calendarEnabled;
         _calendarEnabled.Checked += (_, _) => DailySettingsChanged();
         _calendarEnabled.Unchecked += (_, _) => DailySettingsChanged();
-        AddBlock(root, Row(L10n.T("Calendar"), _calendarEnabled));
 
         _waterReminders.IsChecked = waterReminders;
         _waterReminders.Checked += (_, _) => ProductivityReminderChanged();
         _waterReminders.Unchecked += (_, _) => ProductivityReminderChanged();
-        AddBlock(root, Row(L10n.T("Water"), _waterReminders));
 
         _standReminders.IsChecked = standReminders;
         _standReminders.Checked += (_, _) => ProductivityReminderChanged();
         _standReminders.Unchecked += (_, _) => ProductivityReminderChanged();
-        AddBlock(root, Row(L10n.T("Stand"), _standReminders));
 
         var manageModules = new Button
         {
@@ -241,7 +221,6 @@ internal sealed class SettingsWindow : Window
             Width = 160
         };
         manageModules.Click += (_, _) => _onModules();
-        AddBlock(root, Row(L10n.T("Modules"), manageModules));
 
         var mailAccount = new Button
         {
@@ -249,73 +228,130 @@ internal sealed class SettingsWindow : Window
             Width = 160
         };
         mailAccount.Click += (_, _) => _onMailAccount();
-        AddBlock(root, Row(L10n.T("Mail"), mailAccount));
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
         _visibility.Unchecked += (_, _) => VisibilityChanged();
-        AddBlock(root, Row(L10n.T("Visibility"), _visibility));
 
-        AddBlock(root, new TextBlock
-        {
-            Text = L10n.T("Theme, dock, motion, mascot, notification, and language changes are saved. Scale and language apply after restart."),
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.Gray,
-            Width = 500
-        });
+        UpdatePreview(currentTheme);
+        var appearance = new StackPanel();
+        appearance.Children.Add(_preview);
+        Group(appearance, Row("Theme", _themeBox, editTheme), Row("Dock", _dockBox),
+            Row("Scale", _scaleBox), Row("Motion", _motionBox), Row("Mascot", _mascotBox),
+            Row("Language", _languageBox), Row("Show Island", _visibility));
+        Note(appearance, "Scale and language apply after restart.");
+        var services = new StackPanel();
+        Group(services, Row("Modules", manageModules), Row("Mail", mailAccount));
+        Note(services, "Enable Shelf to save copied text locally. Mail requires an account and an enabled module.");
+        Group(services, Row("Weather city", _weatherCity), Row("Enable calendar", _calendarEnabled));
+        Note(services, "Today uses your city for weather. Calendar access is optional.");
+        var alerts = new StackPanel();
+        Group(alerts, Row("Enable notifications", _notificationEnabled),
+            Row("Notification preview", _notificationPreviewBox), Row("Do not disturb", _notificationDnd));
+        Note(alerts, "These options control chat messages shown on the island.");
+        Group(alerts, Row("Water reminders", _waterReminders), Row("Stand reminders", _standReminders));
+        Note(alerts, "Water every 60 minutes and standing every 45 minutes while Qiyu is running.");
 
-        var about = new Button
+        var root = new DockPanel { Margin = new Thickness(26, 20, 26, 18) };
+        var title = new TextBlock
         {
-            Content = L10n.T("About & Diagnostics…"),
-            Width = 170
+            Text = L10n.T("Qiyu Settings"), FontSize = 23, FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 17)
         };
+        DockPanel.SetDock(title, Dock.Top);
+        root.Children.Add(title);
+        var actions = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 14, 0, 0) };
+        var about = new Button { Content = L10n.T("About & Diagnostics…"), Padding = new Thickness(12, 4, 12, 4) };
         about.Click += (_, _) => _onAbout();
-        var close = new Button
-        {
-            Content = L10n.T("Close"),
-            Width = 88,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            IsDefault = true
-        };
+        var close = new Button { Content = L10n.T("Close"), MinWidth = 88, IsCancel = true };
         close.Click += (_, _) => Close();
-        var actions = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Right
-        };
-        about.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(close, Dock.Right);
         actions.Children.Add(about);
         actions.Children.Add(close);
-        AddBlock(root, actions);
+        DockPanel.SetDock(actions, Dock.Bottom);
+        root.Children.Add(actions);
+        var tabs = new TabControl { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0, 14, 0, 0) };
+        foreach (var (key, page) in new[] { ("Appearance", appearance), ("Modules & Services", services), ("Alerts", alerts) })
+        {
+            tabs.Items.Add(new TabItem
+            {
+                Header = L10n.T(key), Width = 164, Padding = new Thickness(4, 6, 4, 6),
+                Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
+            });
+        }
+        root.Children.Add(tabs);
         Content = root;
         _loading = false;
     }
 
-    private static StackPanel Row(string label, params UIElement[] controls)
+    private void UpdatePreview(QiyuActiveTheme theme)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(new TextBlock
+        var palette = theme.Palette;
+        _preview.Background = new SolidColorBrush(palette.Surface);
+        var line = new DockPanel();
+        var swatches = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var color in new[] { palette.Accent, palette.Success, palette.Warning, palette.Danger, palette.TextPrimary })
         {
-            Text = label,
-            Width = 130,
-            TextAlignment = TextAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 12, 0)
+            swatches.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Fill = new SolidColorBrush(color), Width = 27, Height = 27, Margin = new Thickness(9, 0, 0, 0)
+            });
+        }
+        DockPanel.SetDock(swatches, Dock.Right);
+        line.Children.Add(swatches);
+        line.Children.Add(new TextBlock
+        {
+            Text = theme.Name, FontSize = 18, FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
+            Foreground = new SolidColorBrush(palette.TextPrimary)
         });
-        foreach (var control in controls) row.Children.Add(control);
-        return row;
+        _preview.Child = line;
     }
 
-    private static void AddBlock(Panel panel, UIElement child)
+    private static void Note(Panel page, string key) => page.Children.Add(new TextBlock
     {
-        child.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 14));
-        panel.Children.Add(child);
+        Text = L10n.T(key), TextWrapping = TextWrapping.Wrap, FontSize = 13,
+        Foreground = SystemColors.GrayTextBrush, Margin = new Thickness(4, 0, 4, 14)
+    });
+
+    private static void Group(Panel page, params UIElement[] rows)
+    {
+        var group = new StackPanel();
+        foreach (var row in rows)
+        {
+            if (group.Children.Count > 0) group.Children.Add(new Separator { Height = 1, Opacity = 0.5 });
+            group.Children.Add(row);
+        }
+        page.Children.Add(new Border
+        {
+            Child = group, CornerRadius = new CornerRadius(15), Padding = new Thickness(18, 5, 18, 5),
+            Background = SystemColors.WindowBrush, Margin = new Thickness(0, 0, 0, 14)
+        });
+    }
+
+    private static DockPanel Row(string key, params Control[] controls)
+    {
+        var row = new DockPanel { Height = 42 };
+        var label = L10n.T(key);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var control in controls)
+        {
+            if (control is CheckBox checkBox) checkBox.Content = null;
+            else control.MinHeight = 25;
+            buttons.Children.Add(control);
+        }
+        System.Windows.Automation.AutomationProperties.SetName(controls[0], label);
+        DockPanel.SetDock(buttons, Dock.Right);
+        row.Children.Add(buttons);
+        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, FontSize = 14 });
+        return row;
     }
 
     private void ThemeChanged()
     {
         if (_loading || _themeBox.SelectedIndex < 0) return;
         var theme = _themes[_themeBox.SelectedIndex];
+        UpdatePreview(theme);
         ThemeStore.SelectBuiltIn(theme);
         _onTheme(theme);
     }

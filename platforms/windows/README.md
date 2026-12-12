@@ -37,5 +37,5 @@ Manage Modules…**.
 ## Mail
 
 The optional Mail module reads direct-TLS IMAP inboxes through the shared Rust
-`qiyu-mail` connector. Configure an account from **Settings → Mail account…**.
+`qiyu-mail` connector. Configure an account from **Settings → Modules & Services → Mail account…**.
 macOS stores the password in Keychain; Windows uses Windows Credential Manager.

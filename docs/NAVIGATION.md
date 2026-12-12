@@ -11,14 +11,15 @@ The shared core owns six module scenes:
 - `Shelf`
 - `Mail`
 
-Each module has its own main-card content and a boolean primary-action state.
+Each module has its own main card and can expose a primary action.
 The state is retained when switching away and back. Module geometry and copy
 remain in `qiyu-core`; native shells only request the selected module scene and
 composite it.
 
-Modules can be enabled, disabled, and reordered from **Settings → Modules**.
+Modules can be enabled, disabled, and reordered from **Settings → Modules & Services → Manage Modules…**.
 The shared core receives the complete order and filters disabled modules before
-drawing the navigation rail. At least one module must remain enabled.
+drawing the top tab strip. Each tab has a hit region that includes its icon.
+The sliders button at the right opens Settings. At least one module stays enabled.
 
 `QIYU_MODULE=music|focus|tasks|today|shelf|mail` pins the initial module for visual
 fixtures. `QIYU_MODULES` and `QIYU_MODULE_ORDER` provide deterministic enabled

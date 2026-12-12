@@ -15,6 +15,14 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Open-source, contribution-friendly architecture
 - No AI agent page and no plugin marketplace in the core product
 
+## Island interface
+
+The compact island shows local time alongside music, focus or calendar activity.
+Hover to expand the island. Use the top strip to switch modules and the sliders
+button to open Settings. The right column shows time, date and either system
+metrics or device battery levels. Music and task views show an empty state
+until there is real content.
+
 ## Current foundation
 
 - Rust workspace with `qiyu-core` and `qiyu-ffi`
@@ -53,7 +61,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Top, bottom, left, and right dock rendering on macOS
 - Vertical side-dock states with horizontal expanded panels
 - Drag-time collapse, edge snapping, and free-floating placement
-- Eight deterministic Rust scene snapshots
+- Deterministic Rust scene snapshots for both modes, four docks and all six modules
 - GitHub Actions CI for Rust, Swift, and .NET builds
 
 This is an early foundation, not feature parity yet. See
@@ -137,7 +145,7 @@ Click the island once to engage keyboard mode:
 
 - `Tab` / `Shift+Tab` cycle modules
 - `1`–`6` select the first through sixth currently visible modules
-- `Space` toggles the active module's primary state
+- `Space` performs the current module's primary action when available
 - `Esc` releases keyboard focus and collapses the island
 
 The macOS static shell smoke is:

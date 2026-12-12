@@ -16,7 +16,12 @@ and the session is awake.
 
 ## Settings window
 
-The independent settings window provides:
+Open Settings from the system menu or the sliders button on the island. The
+three pages are **Appearance**, **Modules & Services**, and **Alerts**. The
+appearance page previews the selected theme name and palette. The About and
+Close actions stay visible across all three pages.
+
+The available settings include
 
 - built-in/custom theme selection and a shortcut to the theme editor
 - top, bottom, left, or right dock selection
@@ -65,4 +70,4 @@ variables still override persisted values for deterministic tests.
 
 Smoke coverage checks the status menu structure, settings-window construction,
 and settings persistence round-trip. The settings capture writes
-`settings.png` for visual review.
+`settings.png` for visual review. Set `QIYU_SETTINGS_PAGE` to `0`, `1` or `2` to capture each page.

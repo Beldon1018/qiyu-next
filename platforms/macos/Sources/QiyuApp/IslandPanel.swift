@@ -66,6 +66,7 @@ final class IslandPanel: NSPanel {
         islandView.onDragBegan = { [weak self] in self?.beginDrag() }
         islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
         islandView.onDragEnded = { [weak self] point in self?.endDrag(at: point) }
+        islandView.onRequestSettings = { [weak self] in self?.onRequestSettings?() }
         islandView.onRequestThemeEditor = { [weak self] in self?.onRequestThemeEditor?() }
         islandView.onEngageKeyboardFocus = { [weak self] in self?.engageKeyboardFocus() }
         islandView.onExitKeyboardFocus = { [weak self] in self?.releaseKeyboardFocus() }
@@ -78,6 +79,7 @@ final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     var onRequestThemeEditor: (() -> Void)?
+    var onRequestSettings: (() -> Void)?
     var onDockChanged: ((QiyuDock) -> Void)?
 
     func applyTheme(_ theme: QiyuActiveTheme) {
@@ -90,7 +92,7 @@ final class IslandPanel: NSPanel {
               event.type == .leftMouseDown || event.type == .rightMouseDown else {
             return
         }
-        let inside = islandView.islandRectInScreen(window: self).contains(NSEvent.mouseLocation)
+        let inside = islandView.containsScreenPoint(NSEvent.mouseLocation, in: self)
         if !inside {
             releaseKeyboardFocus()
         }
@@ -120,7 +122,9 @@ final class IslandPanel: NSPanel {
     func startScreenTracking() {
         screenTimer?.invalidate()
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self, !self.isDragging, !self.freePlacement else { return }
+            guard let self, !self.isDragging else { return }
+            self.islandView.refreshClock()
+            guard !self.freePlacement else { return }
             self.updateActiveScreen(at: NSEvent.mouseLocation)
             self.updateOledOffset()
         }
@@ -141,15 +145,16 @@ final class IslandPanel: NSPanel {
     func updateMousePassthrough(at screenPoint: NSPoint) {
         guard !isDragging else { return }
         updateActiveScreen(at: screenPoint)
-        let inside = islandView.interactiveRectInScreen(window: self).contains(screenPoint)
+        let inside = islandView.containsScreenPoint(screenPoint, in: self, includeNotification: true)
         ignoresMouseEvents = !inside
     }
 
     func updateHover(at screenPoint: NSPoint) {
-        guard !isDragging, !ignoresMouseEvents else { return }
+        guard !isDragging else { return }
         updateActiveScreen(at: screenPoint)
-        let inside = islandView.islandRectInScreen(window: self).contains(screenPoint)
+        let inside = islandView.containsScreenPoint(screenPoint, in: self)
         islandView.requestExpanded(inside)
+        if !inside { islandView.clearHover() }
     }
 
     func refreshMotionPreference() {
@@ -404,6 +409,8 @@ final class IslandPanel: NSPanel {
         let island = islandView.islandRectInScreen(window: self)
         updateMousePassthrough(at: NSPoint(x: island.midX, y: island.midY))
         guard !ignoresMouseEvents else { return fail("inside hit region ignored") }
+        updateMousePassthrough(at: NSPoint(x: island.minX + 1, y: island.maxY - 1))
+        guard ignoresMouseEvents else { return fail("transparent capsule corner captured") }
 
         let outside = NSPoint(x: screen.frame.minX + 2, y: screen.frame.minY + 2)
         updateMousePassthrough(at: outside)
@@ -590,6 +597,7 @@ final class IslandPanel: NSPanel {
         }
         guard !islandView.isAnimating else { return fail("animation timer still active") }
 
+        guard islandView.runDeckSmokeTest() else { return fail("deck settings, navigation or playback hit targets") }
         guard islandView.runNotificationSmokeTest() else {
             return fail("notification banner hit-testing failed")
         }
@@ -690,6 +698,10 @@ final class IslandView: NSView {
     private var dock: QiyuDock
     private var theme: QiyuActiveTheme
     private let scale: CGFloat
+    private var hoveredControl: String?
+    private var glance: QiyuGlance?
+    private var clockText = "--:--"
+    private var minute: Int?
     private var collapsedScene: QiyuScene
     private var expandedScene: QiyuScene
     private var outgoingModuleScene: QiyuScene?
@@ -711,6 +723,9 @@ final class IslandView: NSView {
     private let mascotEnvironmentPinned: Bool
     private var hasMascotOverride: Bool
     private var mascotAnimation: Timer?
+    private var barSeconds: TimeInterval?
+    private var compactPlaying = false
+    private let fixtureMode = ProcessInfo.processInfo.environment["QIYU_VISUAL_DIR"] != nil
     private var mascotEpoch = Date()
     private var mascotPaused = false
     private var hoverIntent: Timer?
@@ -755,6 +770,7 @@ final class IslandView: NSView {
     var onDragMoved: ((NSPoint) -> Void)?
     var onDragEnded: ((NSPoint) -> Void)?
     var onRequestThemeEditor: (() -> Void)?
+    var onRequestSettings: (() -> Void)?
     var onEngageKeyboardFocus: (() -> Void)?
     var onExitKeyboardFocus: (() -> Void)?
     var onMediaToggle: (() -> Void)?
@@ -828,6 +844,8 @@ final class IslandView: NSView {
             scale: scale
         )
         super.init(frame: frame)
+        refreshClock()
+        telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: "{}")
     }
 
     required init?(coder: NSCoder) {
@@ -854,7 +872,7 @@ final class IslandView: NSView {
         guard progress > 0.35 else { return [] }
         var children: [Any] = []
         for module in modulePreferences.visibleModules {
-            guard let frame = accessibilityFrame(forSceneID: module.key) else { continue }
+            guard let frame = accessibilityFrame(forSceneID: "nav-hit-" + module.key) else { continue }
             let item = IslandAccessibilityAction(
                 role: .button,
                 label: module.title,
@@ -865,7 +883,12 @@ final class IslandView: NSView {
             }
             children.append(item)
         }
-        if let frame = accessibilityFrame(forSceneID: "main-title", minimumHeight: 34) {
+        if let frame = accessibilityFrame(forSceneID: "settings-hit") {
+            children.append(IslandAccessibilityAction(role: .button, label: L10n.text("Qiyu Settings"),
+                                                      help: nil, frame: frame) { [weak self] in self?.onRequestSettings?() })
+        }
+        let primary = ["media-toggle", "focus-toggle-hit", "task-add-hit", "shelf-copy-0", "mail-copy-code-hit", "mail-refresh-hit"]
+        if let frame = primary.compactMap({ accessibilityFrame(forSceneID: $0) }).first {
             let item = IslandAccessibilityAction(
                 role: .button,
                 label: L10n.text("Primary action"),
@@ -915,16 +938,17 @@ final class IslandView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        return currentIslandRect.contains(local) || notificationHitRect.contains(local) ? self : nil
+        return islandOutline.contains(local) || notificationHitRect.contains(local) ? self : nil
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard !isDragging else { return }
+        guard !isDragging, islandOutline.contains(convert(event.locationInWindow, from: nil)) else { return }
         requestExpanded(true)
         showTransientExpression(.curious, duration: 0.8)
     }
 
     override func mouseExited(with event: NSEvent) {
+        clearHover()
         guard !keepsExpandedForKeyboard else { return }
         if !isDragging {
             requestExpanded(false)
@@ -932,15 +956,32 @@ final class IslandView: NSView {
         }
     }
 
+    func clearHover() {
+        guard hoveredControl != nil else { return }
+        hoveredControl = nil
+        needsDisplay = true
+    }
+
     override func mouseMoved(with event: NSEvent) {
         guard !isDragging else { return }
         let local = convert(event.locationInWindow, from: nil)
-        requestExpanded(currentIslandRect.contains(local))
+        requestExpanded(islandOutline.contains(local))
+        guard progress > 0.9 else { return }
+        let scenePoint = NSPoint(x: local.x / scale - oledOffset.x, y: local.y / scale - oledOffset.y)
+        let controls = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
+        let hovered = controls.first { item in
+            (item.opacity == 0 || item.id.hasSuffix("-hit") || item.id == "media-toggle") &&
+                NSRect(x: item.x, y: item.y, width: item.width, height: item.height).contains(scenePoint)
+        }?.id
+        if hovered != hoveredControl {
+            hoveredControl = hovered
+            needsDisplay = true
+        }
     }
 
     override func rightMouseDown(with event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
-        guard currentIslandRect.contains(local) else { return }
+        guard islandOutline.contains(local) else { return }
         onRequestThemeEditor?()
     }
 
@@ -959,7 +1000,7 @@ final class IslandView: NSView {
             notificationClickArmed = true
             return
         }
-        guard currentIslandRect.contains(local) else { return }
+        guard islandOutline.contains(local) else { return }
         onEngageKeyboardFocus?()
         cancelHoverIntent()
         setExpanded(true)
@@ -1021,6 +1062,7 @@ final class IslandView: NSView {
         dragStart = nil
         dragLast = nil
         isDragging = false
+        if didDrag && compactPlaying { startMascotAnimation() }
         showTransientExpression(didDrag ? .curious : .happy, duration: 0.75)
         if !didDrag {
             handleNonDragClick(at: convert(event.locationInWindow, from: nil))
@@ -1028,7 +1070,7 @@ final class IslandView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        guard performKeyboardAction(keyCode: event.keyCode) else {
+        guard performKeyboardAction(keyCode: event.keyCode, modifiers: event.modifierFlags) else {
             super.keyDown(with: event)
             return
         }
@@ -1039,6 +1081,9 @@ final class IslandView: NSView {
         animation?.invalidate()
         animation = nil
         stopModuleAnimation()
+        outgoingModuleScene = nil
+        outgoingDetailScene = nil
+        moduleProgress = 1
         stopMascotAnimation()
         targetProgress = 0
         progress = 0
@@ -1047,6 +1092,7 @@ final class IslandView: NSView {
 
     func applyProductivitySnapshot(_ snapshot: QiyuProductivitySnapshot?) {
         productivitySnapshot = snapshot
+        refreshGlance()
         if let json = snapshot?.jsonString {
             tasksScene = SceneBridge.tasksScene(dock: dock, snapshotJSON: json)
             focusScene = SceneBridge.focusScene(dock: dock, snapshotJSON: json)
@@ -1079,6 +1125,7 @@ final class IslandView: NSView {
 
     func applyModulePreferences(_ preferences: QiyuModulePreferences) {
         modulePreferences = preferences.normalized()
+        refreshGlance()
         stopModuleAnimation()
         outgoingModuleScene = nil
         outgoingDetailScene = nil
@@ -1093,9 +1140,10 @@ final class IslandView: NSView {
     }
 
     func selectModule(_ newModule: QiyuModule, animated: Bool = true) {
-        guard newModule != module else { return }
+        guard newModule != module, modulePreferences.isEnabled(newModule) else { return }
         let outgoing = expandedScene
         let outgoingDetail = detailScene(for: module)
+        clearHover()
         module = newModule
         let incoming = sceneForModule(module)
         if animated, !reduceMotion, progress > 0.9 {
@@ -1119,8 +1167,8 @@ final class IslandView: NSView {
     }
 
     func togglePrimaryAction() {
-        if module == .music, mediaSession != nil {
-            onMediaToggle?()
+        if module == .music {
+            if mediaSession != nil { onMediaToggle?() }
             return
         }
         if module == .focus, productivitySnapshot != nil {
@@ -1143,6 +1191,7 @@ final class IslandView: NSView {
             }
             return
         }
+        guard module == .focus else { return }
         let updated = !(primaryState[module] ?? false)
         primaryState[module] = updated
         let outgoing = expandedScene
@@ -1249,7 +1298,7 @@ final class IslandView: NSView {
                 self.progress = target
                 timer.invalidate()
                 self.animation = nil
-                if target == 0 {
+                if target == 0 && !self.compactPlaying {
                     self.stopMascotAnimation()
                 }
             }
@@ -1303,7 +1352,7 @@ final class IslandView: NSView {
             progress = targetProgress
             stopMascotAnimation()
             refreshMascot(seconds: 0)
-        } else if progress > 0.001 {
+        } else if progress > 0.001 || compactPlaying {
             startMascotAnimation()
         }
         needsDisplay = true
@@ -1338,9 +1387,46 @@ final class IslandView: NSView {
         return primaryState[module] ?? false
     }
 
+    func refreshClock() {
+        let now = Date()
+        let current = Int(now.timeIntervalSince1970 / 60)
+        guard minute != current else { return }
+        minute = current
+        let env = ProcessInfo.processInfo.environment
+        if env["QIYU_VISUAL_DIR"] != nil || env["QIYU_SMOKE"] == "1" {
+            clockText = "09:41"
+        } else {
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+            clockText = String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        }
+        refreshGlance()
+    }
+
+    private func refreshGlance() {
+        let media = modulePreferences.isEnabled(.music) ? mediaSession : nil
+        let focus = productivitySnapshot?.focus
+        let remaining: String
+        if let focus, modulePreferences.isEnabled(.focus), ["focus", "break", "paused"].contains(focus.phase) {
+            remaining = String(format: "%02llu:%02llu", focus.remainingSeconds / 60, focus.remainingSeconds % 60)
+        } else { remaining = "" }
+        let weather = modulePreferences.isEnabled(.today) ? dailySnapshot?.weather : nil
+        let value = QiyuGlance(time: clockText, date: telemetrySnapshot?.dateLabel ?? "",
+                               title: media?.title ?? "", playing: media?.state == "playing",
+                               artwork: media?.artworkRef != nil, focus: remaining,
+                               temperature: weather.map { String(format: "%.0f°", $0.temperatureC) } ?? "")
+        guard value != glance, let scene = SceneBridge.glance(dock: dock, value: value) else { return }
+        glance = value
+        collapsedScene = scene
+        compactPlaying = scene.elements.contains { $0.musicBar != nil }
+        if compactPlaying { startMascotAnimation() }
+        else if progress == 0 && targetProgress == 0 { stopMascotAnimation() }
+        needsDisplay = true
+    }
+
     func applyMediaSession(_ session: QiyuMediaSession?) {
         let previous = mediaSession
         mediaSession = session
+        refreshGlance()
         guard module == .music else { return }
         if isSeekingMedia {
             return
@@ -1352,6 +1438,7 @@ final class IslandView: NSView {
             previous?.artist != session?.artist
         if metadataChanged, !reduceMotion, progress > 0.9 {
             outgoingModuleScene = outgoing
+            outgoingDetailScene = nil
             expandedScene = incoming
             moduleProgress = 0
             startModuleAnimation()
@@ -1390,6 +1477,7 @@ final class IslandView: NSView {
 
     func applyTelemetrySnapshot(_ snapshot: QiyuTelemetrySnapshot?) {
         telemetrySnapshot = snapshot
+        refreshGlance()
         if let json = snapshot?.jsonString {
             telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
             temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
@@ -1402,11 +1490,50 @@ final class IslandView: NSView {
 
     func applyDailySnapshot(_ snapshot: QiyuDailySnapshot?) {
         dailySnapshot = snapshot
+        refreshGlance()
         todayScene = snapshot.flatMap {
             guard let json = $0.jsonString else { return nil }
             return SceneBridge.todayScene(dock: dock, snapshotJSON: json)
         }
         needsDisplay = true
+    }
+
+    func runDeckSmokeTest() -> Bool {
+        let previousPreferences = modulePreferences
+        let previousModule = module
+        let previousMedia = mediaSession
+        let callbacks = (onRequestSettings, onMediaToggle, onMediaNext, onMediaPrevious, onMediaToggleMute)
+        var invoked: [String] = []
+        onRequestSettings = { invoked.append("settings") }
+        onMediaToggle = { invoked.append("toggle") }
+        onMediaNext = { invoked.append("next") }
+        onMediaPrevious = { invoked.append("previous") }
+        onMediaToggleMute = { invoked.append("mute") }
+        defer {
+            setProgressForVisual(0)
+            (onRequestSettings, onMediaToggle, onMediaNext, onMediaPrevious, onMediaToggleMute) = callbacks
+            applyMediaSession(previousMedia)
+            applyModulePreferences(previousPreferences)
+            selectModule(previousModule, animated: false)
+        }
+        applyModulePreferences(.standard)
+        let sample = QiyuMediaSession(id: "demo", source: "Sample", title: "Long title · 长歌名", artist: "Artist",
+                                      album: "", durationMs: 1000, positionMs: 500, state: "playing",
+                                      canPrevious: true, canNext: true, artworkRef: nil, lyricLine: nil,
+                                      systemVolume: 0.5, systemMuted: false)
+        applyMediaSession(sample)
+        setProgressForVisual(1)
+        guard clickSceneElement(id: "nav-hit-music", scene: expandedScene), module == .music,
+              collapsedScene.elements.contains(where: { $0.id == "status" && $0.text == sample.title }) else { return false }
+        for id in ["settings-hit", "media-toggle", "media-next", "media-previous", "media-volume"] {
+            guard clickSceneElement(id: id, scene: expandedScene) else { return false }
+        }
+        setProgressForVisual(0)
+        applyMediaSession(nil)
+        applyMediaSession(sample)
+        guard compactPlaying, (mascotAnimation != nil) == !reduceMotion else { return false }
+        applyMediaSession(nil)
+        return !compactPlaying && mascotAnimation == nil && invoked == ["settings", "toggle", "next", "previous", "mute"]
     }
 
     func runNotificationSmokeTest() -> Bool {
@@ -1666,6 +1793,8 @@ final class IslandView: NSView {
 
     private func detailScene(for module: QiyuModule) -> QiyuScene? {
         switch module {
+        case .today:
+            return todayScene
         case .tasks:
             return tasksScene
         case .focus:
@@ -1688,7 +1817,7 @@ final class IslandView: NSView {
         at point: NSPoint,
         requiresHit: Bool = true
     ) -> Double? {
-        guard module == .music,
+        guard progress > 0.8, module == .music,
               let session = mediaSession,
               session.durationMs > 0,
               let track = expandedScene.elements.first(where: {
@@ -1725,8 +1854,13 @@ final class IslandView: NSView {
             handleNotificationClick(at: point)
             return
         }
+        guard progress > 0.8 else { return }
+        if elementContains(id: "settings-hit", point: point, minimumSize: 32) {
+            onRequestSettings?()
+            return
+        }
         for module in modulePreferences.visibleModules {
-            if elementContains(id: module.key, point: point, minimumSize: 24) {
+            if elementContains(id: "nav-hit-" + module.key, point: point, minimumSize: 24) {
                 selectModule(module)
                 return
             }
@@ -1797,8 +1931,7 @@ final class IslandView: NSView {
             }
         }
         guard module == .music, mediaSession != nil else { return }
-        if elementContains(id: "media-toggle", point: point, minimumSize: 34) ||
-            elementContains(id: "media-toggle-right", point: point, minimumSize: 34) {
+        if elementContains(id: "media-toggle", point: point, minimumSize: 34) {
             onMediaToggle?()
         } else if elementContains(id: "media-volume", point: point, minimumSize: 28) {
             onMediaToggleMute?()
@@ -1855,7 +1988,7 @@ final class IslandView: NSView {
     ) -> Bool {
         let candidates = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
         guard let element = candidates.first(where: { element in
-            element.id == id || (id == "media-toggle" && element.id == "media-toggle")
+            element.id == id
         }) else { return false }
         let sceneX = point.x / scale - oledOffset.x
         let sceneY = point.y / scale - oledOffset.y
@@ -1933,7 +2066,9 @@ final class IslandView: NSView {
     func setDock(_ newDock: QiyuDock) {
         guard newDock != dock else { return }
         dock = newDock
-        collapsedScene = SceneBridge.scene(.collapsed, dock: dock)
+        glance = nil
+        refreshGlance()
+        telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: "{}")
         stopModuleAnimation()
         outgoingModuleScene = nil
         outgoingDetailScene = nil
@@ -1981,7 +2116,8 @@ final class IslandView: NSView {
             workWidth: QiyuTokens.canvasWidth * scale,
             workHeight: QiyuTokens.canvasHeight * scale,
             dock: dock,
-            mode: .expanded
+            mode: .expanded,
+            scale: scale
         )
         needsDisplay = true
     }
@@ -2021,7 +2157,7 @@ final class IslandView: NSView {
 
     func resumeMascotAnimation() {
         mascotPaused = false
-        if progress > 0.001 {
+        if progress > 0.001 || compactPlaying {
             startMascotAnimation()
         }
     }
@@ -2081,7 +2217,7 @@ final class IslandView: NSView {
     }
 
     private func startMascotAnimation() {
-        guard !reduceMotion, !mascotPaused, mascotAnimation == nil else { return }
+        guard !fixtureMode, !reduceMotion, !mascotPaused, !isDragging, mascotAnimation == nil else { return }
         mascotEpoch = Date()
         let timer = Timer(
             timeInterval: QiyuTokens.frameIntervalMs / 1000.0,
@@ -2091,13 +2227,18 @@ final class IslandView: NSView {
                 timer.invalidate()
                 return
             }
-            guard self.progress > 0.001 || self.targetProgress > 0.001 else {
+            if self.progress > 0.001 || self.targetProgress > 0.001 {
+                self.refreshMascot(seconds: Date().timeIntervalSince(self.mascotEpoch))
+            } else if !self.compactPlaying {
                 self.stopMascotAnimation()
                 return
             }
-            self.refreshMascot(seconds: Date().timeIntervalSince(self.mascotEpoch))
-            self.needsDisplay = true
-            self.displayIfNeeded()
+            self.barSeconds = ProcessInfo.processInfo.systemUptime
+            // An active transition already schedules a repaint on this frame.
+            if self.animation == nil && self.moduleAnimation == nil {
+                self.needsDisplay = true
+                self.displayIfNeeded()
+            }
         }
         mascotAnimation = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -2106,6 +2247,7 @@ final class IslandView: NSView {
     private func stopMascotAnimation() {
         mascotAnimation?.invalidate()
         mascotAnimation = nil
+        barSeconds = nil
     }
 
     private func refreshMascot(seconds: TimeInterval) {
@@ -2146,18 +2288,14 @@ final class IslandView: NSView {
         )
     }
 
-    func interactiveRectInScreen(window: NSWindow) -> NSRect {
-        let island = islandRectInScreen(window: window)
-        if notificationHitRect.isEmpty {
-            return island
-        }
-        let notification = NSRect(
-            x: window.frame.minX + notificationHitRect.minX,
-            y: window.frame.maxY - notificationHitRect.maxY,
-            width: notificationHitRect.width,
-            height: notificationHitRect.height
-        )
-        return island.union(notification)
+    private var islandOutline: NSBezierPath {
+        NSBezierPath(roundedRect: currentIslandRect, xRadius: currentIslandCornerRadius,
+                     yRadius: currentIslandCornerRadius)
+    }
+
+    func containsScreenPoint(_ point: NSPoint, in window: NSWindow, includeNotification: Bool = false) -> Bool {
+        let local = NSPoint(x: point.x - window.frame.minX, y: window.frame.maxY - point.y)
+        return islandOutline.contains(local) || (includeNotification && notificationHitRect.contains(local))
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -2174,51 +2312,40 @@ final class IslandView: NSView {
         NSColor.clear.setFill()
         dirtyRect.fill()
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        // The same path drives painting, animated clipping, and pointer hit testing.
+        let outline = islandOutline
         context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -2), blur: 7,
+                          color: NSColor.black.withAlphaComponent(0.22).cgColor)
+        theme.palette.surface.withAlphaComponent(0.97).setFill()
+        outline.fill()
+        context.restoreGState()
+        context.saveGState()
+        outline.addClip()
         context.scaleBy(x: scale, y: scale)
         context.translateBy(x: oledOffset.x, y: oledOffset.y)
-        context.setShouldAntialias(true)
-        if progress < 0.999 {
-            draw(scene: collapsedScene, alpha: 1 - progress)
-            if let notificationScene, progress < 0.2 {
-                draw(scene: notificationScene, alpha: 1 - progress / 0.2)
+        let compact = max(0, 1 - progress / QiyuTokens.compactFadeEnd)
+        let expanded = max(0, (progress - QiyuTokens.contentFadeStart) / (1 - QiyuTokens.contentFadeStart))
+        if compact > 0 { draw(scene: collapsedScene, alpha: compact) }
+        if expanded > 0 {
+            if let outgoingModuleScene, moduleProgress < 1 {
+                drawModule(outgoingModuleScene, detail: outgoingDetailScene, alpha: expanded * (1 - moduleProgress))
             }
-        }
-        if progress > 0.001 {
-            if let outgoingModuleScene, moduleProgress < 0.999 {
-                draw(
-                    scene: outgoingModuleScene,
-                    alpha: progress * (1 - moduleProgress)
-                )
-                if let outgoingDetailScene {
-                    draw(
-                        scene: outgoingDetailScene,
-                        alpha: progress * (1 - moduleProgress)
-                    )
-                }
-                draw(scene: expandedScene, alpha: progress * moduleProgress)
-                if let detailScene = detailScene(for: module) {
-                    draw(scene: detailScene, alpha: progress * moduleProgress)
-                }
-            } else {
-                draw(scene: expandedScene, alpha: progress)
-                if let detailScene = detailScene(for: module) {
-                    draw(scene: detailScene, alpha: progress)
-                }
+            drawModule(expandedScene, detail: detailScene(for: module), alpha: expanded * moduleProgress)
+            if let rail = hasConnectedWirelessDevice ? wirelessScene : telemetryScene {
+                draw(scene: rail, alpha: expanded)
             }
-            if module == .today, let todayScene {
-                draw(scene: todayScene, alpha: progress)
-            }
-            let railScene = hasConnectedWirelessDevice ? wirelessScene : telemetryScene
-            if let railScene {
-                draw(scene: railScene, alpha: progress)
-            }
-            if let temporalScene {
-                draw(scene: temporalScene, alpha: progress)
-            }
-            draw(scene: mascotScene, alpha: progress)
+            if let temporalScene { draw(scene: temporalScene, alpha: expanded) }
+            draw(scene: mascotScene, alpha: expanded)
         }
         context.restoreGState()
+        if let notificationScene, progress < 0.2 {
+            context.saveGState()
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: oledOffset.x, y: oledOffset.y)
+            draw(scene: notificationScene, alpha: 1 - progress / 0.2)
+            context.restoreGState()
+        }
         onVisualUpdate?(currentIslandRect, currentIslandCornerRadius)
     }
 
@@ -2233,14 +2360,39 @@ final class IslandView: NSView {
         lerp(QiyuTokens.collapsedRadius * scale, QiyuTokens.expandedRadius * scale, progress)
     }
 
-    private func draw(scene: QiyuScene, alpha: CGFloat) {
+    private func drawModule(_ scene: QiyuScene, detail: QiyuScene?, alpha: CGFloat) {
+        draw(scene: scene, alpha: alpha, chromeOnly: detail != nil)
+        if let detail { draw(scene: detail, alpha: alpha) }
+    }
+
+    private func draw(scene: QiyuScene, alpha: CGFloat, chromeOnly: Bool = false) {
+        guard alpha > 0 else { return }
         for element in scene.elements {
-            let color = theme.color(element.role).withAlphaComponent(CGFloat(element.opacity) * alpha)
+            if chromeOnly && element.id == "main-card" { break }
+            if element.id == "surface" { continue }
+            if element.id == hoveredControl && progress > 0.9 {
+                let bounds = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
+                theme.palette.textPrimary.withAlphaComponent(0.10 * alpha).setFill()
+                NSBezierPath(roundedRect: bounds, xRadius: element.radius, yRadius: element.radius).fill()
+            }
+            if element.opacity == 0 { continue }
+            let base = theme.color(element.role)
+            let tint = element.id == hoveredControl ? base.blended(withFraction: 0.16, of: theme.palette.textPrimary) ?? base : base
+            let color = tint.withAlphaComponent(CGFloat(element.opacity) * alpha)
             switch element.kind {
             case "rect":
-                let rect = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
+                var rect = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
+                if let index = element.musicBar, let barSeconds {
+                    let height = MotionBridge.barHeight(index: index, seconds: barSeconds)
+                    rect.origin.y = rect.midY - height / 2
+                    rect.size.height = height
+                }
                 let path = NSBezierPath(roundedRect: rect, xRadius: element.radius, yRadius: element.radius)
-                if element.shadow == true {
+                if element.strokeWidth > 0 {
+                    color.setStroke()
+                    path.lineWidth = element.strokeWidth
+                    path.stroke()
+                } else if element.shadow == true {
                     NSGraphicsContext.saveGraphicsState()
                     NSGraphicsContext.current?.cgContext.setShadow(
                         offset: CGSize(width: 0, height: 3),
@@ -2253,11 +2405,6 @@ final class IslandView: NSView {
                 } else {
                     color.setFill()
                     path.fill()
-                }
-                if element.strokeWidth > 0 {
-                    color.setStroke()
-                    path.lineWidth = element.strokeWidth
-                    path.stroke()
                 }
             case "circle":
                 let rect = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
@@ -2313,16 +2460,17 @@ final class IslandView: NSView {
                 )
                 NSGraphicsContext.restoreGraphicsState()
             case "text":
-                guard let text = element.text else { continue }
+                guard let text = element.id == "clock" ? clockText : element.text else { continue }
                 let paragraph = NSMutableParagraphStyle()
                 paragraph.alignment = element.align == "center" ? .center : (element.align == "right" ? .right : .left)
-                let font = QiyuFonts.font(size: element.fontSize, weight: .medium)
+                paragraph.lineBreakMode = .byTruncatingTail
+                let font = QiyuFonts.font(size: element.fontSize, weight: element.semibold == true ? .semibold : .regular)
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: font,
                     .foregroundColor: color,
                     .paragraphStyle: paragraph
                 ]
-                NSString(string: text).draw(
+                NSString(string: text.replacingOccurrences(of: "\n", with: " ")).draw(
                     in: NSRect(x: element.x, y: element.y, width: element.width, height: element.height),
                     withAttributes: attrs
                 )

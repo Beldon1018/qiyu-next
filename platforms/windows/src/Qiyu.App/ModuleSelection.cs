@@ -158,12 +158,12 @@ internal sealed class QiyuModulePreferences
 
 internal static class ModuleSelection
 {
-    public static QiyuModule Value
+    public static QiyuModule? Override
     {
         get
         {
             var raw = Environment.GetEnvironmentVariable("QIYU_MODULE");
-            return raw is null ? QiyuModule.Music : QiyuModulePreferences.ParseModule(raw) ?? QiyuModule.Music;
+            return raw is null ? null : QiyuModulePreferences.ParseModule(raw);
         }
     }
 

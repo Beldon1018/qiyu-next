@@ -11,8 +11,9 @@ python3 scripts/generate_tokens.py
 python3 scripts/generate_tokens.py --check
 ```
 
-Generated files:
+Generated files
 
+- `crates/qiyu-core/src/tokens.rs`
 - `platforms/macos/Sources/QiyuApp/DesignTokens.generated.swift`
 - `platforms/windows/src/Qiyu.App/DesignTokens.generated.cs`
 

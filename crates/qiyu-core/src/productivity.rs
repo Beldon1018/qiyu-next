@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::localization::Locale;
-use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, Rect, Scene};
+use crate::placement::Dock;
+use crate::scene::{Align, Element, Scene};
+use crate::{tokens::*, ui};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,363 +48,291 @@ pub struct ProductivitySnapshot {
 }
 
 pub fn tasks_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivitySnapshot) -> Scene {
-    let card = main_card(dock);
-    let open = snapshot.tasks.iter().filter(|task| !task.completed).count();
-    let mut elements = vec![
-        panel(card),
-        Element::text(
-            "tasks-heading",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 18.0,
-            170.0,
-            16.0,
-            localized(locale, "Tasks"),
-            9.0,
-            Align::Left,
-        ),
-        Element::text(
-            "tasks-count",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 38.0,
-            200.0,
-            18.0,
-            &format!("{} {}", open, localized(locale, "open")),
-            10.0,
-            Align::Left,
-        ),
+    let card = ui::main_card(dock);
+    let (x, y, w) = (card.x + 21., card.y, card.width - 42.);
+    let open = snapshot.tasks.iter().filter(|t| !t.completed).count();
+    let mut e = vec![
+        ui::panel("main-card", card),
+        ui::heading("tasks-heading", card, localized(locale, "Tasks")),
     ];
-    elements.push(
-        Element::rect(
-            "task-add-hit",
-            "accent",
-            card.x + card.width - 48.0,
-            card.y + 16.0,
-            28.0,
-            28.0,
-            8.0,
-        )
-        .with_opacity(0.16),
-    );
-    elements.push(Element::text(
-        "task-add",
+    e.push(Element::text(
+        "tasks-count",
+        "text.secondary",
+        x + 118.,
+        y + 22.,
+        w - 166.,
+        18.,
+        &format!("{} {}", open, localized(locale, "open")),
+        CAPTION_SIZE,
+        Align::Right,
+    ));
+    let right = x + w - CONTROL_SIZE;
+    e.push(Element::rect(
+        "task-add-hit",
         "accent",
-        card.x + card.width - 48.0,
-        card.y + 18.0,
-        28.0,
-        22.0,
-        "+",
-        17.0,
-        Align::Center,
+        right,
+        y + 13.,
+        CONTROL_SIZE,
+        CONTROL_SIZE,
+        17.,
     ));
-    elements.push(Element::line(
-        "tasks-divider",
-        "rim",
-        card.x + 20.0,
-        card.y + 66.0,
-        card.width - 40.0,
-        1.0,
-        1.0,
+    e.push(ui::line(
+        "task-add-horizontal",
+        "surface",
+        right,
+        y + 13.,
+        &[[10., 17.], [24., 17.]],
     ));
-
-    let visible: Vec<_> = snapshot.tasks.iter().take(5).collect();
-    if visible.is_empty() {
-        elements.push(Element::text(
+    e.push(ui::line(
+        "task-add-vertical",
+        "surface",
+        right,
+        y + 13.,
+        &[[17., 10.], [17., 24.]],
+    ));
+    if snapshot.tasks.is_empty() {
+        e.push(ui::ring(
+            "tasks-empty-ring",
+            "rim",
+            card.center_x() - 24.,
+            y + 106.,
+            48.,
+            2.,
+        ));
+        e.push(ui::line(
+            "tasks-empty-check",
+            "accent",
+            card.center_x(),
+            y + 130.,
+            &[[-10., 0.], [-3., 7.], [11., -7.]],
+        ));
+        e.push(Element::text(
             "tasks-empty",
             "text.secondary",
-            card.x + 20.0,
-            card.y + 104.0,
-            300.0,
-            42.0,
+            x,
+            y + 177.,
+            w,
+            22.,
             localized(locale, "No tasks yet. Tap + to add one."),
-            11.0,
-            Align::Left,
+            BODY_SIZE,
+            Align::Center,
         ));
-    } else {
-        for (index, task) in visible.iter().enumerate() {
-            let y = card.y + 82.0 + index as f32 * 40.0;
-            elements.push(
-                Element::rect(
-                    &format!("task-toggle-{index}"),
-                    "surface",
-                    card.x + 20.0,
-                    y - 4.0,
-                    card.width - 150.0,
-                    34.0,
-                    8.0,
-                )
-                .with_opacity(0.0),
-            );
-            elements.push(Element::circle(
-                &format!("task-check-{index}"),
-                if task.completed { "success" } else { "rim" },
-                card.x + 24.0,
-                y + 3.0,
-                12.0,
+    }
+    for (i, task) in snapshot.tasks.iter().take(5).enumerate() {
+        let top = y + 57. + i as f32 * 44.;
+        e.push(ui::rule(&format!("task-line-{i}"), x, top, w));
+        e.push(
+            Element::rect(
+                &format!("task-toggle-{i}"),
+                "rim",
+                x,
+                top + 1.,
+                w - 34.,
+                42.,
+                10.,
+            )
+            .with_opacity(0.),
+        );
+        let id = format!("task-check-{i}");
+        if task.completed {
+            e.push(Element::circle(&id, "accent", x + 1., top + 13., 18.));
+            e.push(ui::line(
+                &format!("task-tick-{i}"),
+                "surface",
+                x + 1.,
+                top + 13.,
+                &[[4., 9.], [7.5, 12.], [14., 5.5]],
             ));
-            elements.push(Element::text(
-                &format!("task-title-{index}"),
-                if task.completed {
-                    "text.secondary"
-                } else {
-                    "text.primary"
-                },
-                card.x + 46.0,
-                y,
-                card.width - 170.0,
-                18.0,
-                &task.title,
-                11.0,
-                Align::Left,
-            ));
-            if !task.due_label.trim().is_empty() {
-                elements.push(Element::text(
-                    &format!("task-due-{index}"),
-                    "text.secondary",
-                    card.x + 46.0,
-                    y + 17.0,
-                    210.0,
-                    13.0,
-                    &task.due_label,
-                    8.0,
-                    Align::Left,
-                ));
-            }
-            elements.push(
-                Element::rect(
-                    &format!("task-delete-{index}"),
-                    "rim",
-                    card.x + card.width - 110.0,
-                    y - 4.0,
-                    26.0,
-                    28.0,
-                    7.0,
-                )
-                .with_opacity(0.0),
-            );
-            elements.push(Element::text(
-                &format!("task-delete-label-{index}"),
+        } else {
+            e.push(ui::ring(&id, "text.secondary", x + 2., top + 14., 16., 1.5));
+        }
+        let has_due = !task.due_label.trim().is_empty();
+        e.push(ui::label(
+            &format!("task-title-{i}"),
+            if task.completed {
+                "text.secondary"
+            } else {
+                "text.primary"
+            },
+            x + 31.,
+            top + if has_due { 4. } else { 13. },
+            w - 66.,
+            &task.title,
+            BODY_SIZE,
+        ));
+        if has_due {
+            e.push(ui::label(
+                &format!("task-due-{i}"),
                 "text.secondary",
-                card.x + card.width - 110.0,
-                y + 2.0,
-                26.0,
-                18.0,
-                "×",
-                14.0,
-                Align::Center,
+                x + 31.,
+                top + 23.,
+                w - 66.,
+                &task.due_label,
+                11.5,
             ));
         }
+        ui::cross(&mut e, &format!("task-delete-{i}"), x + w - 28., top + 7.);
     }
-    elements.push(Element::text(
-        "tasks-hint",
-        "text.secondary",
-        card.x + 20.0,
-        card.y + 276.0,
-        310.0,
-        14.0,
-        localized(locale, "Click a task to complete · + to add"),
-        8.0,
-        Align::Left,
-    ));
-    scene(dock, elements)
+    ui::layer(e)
 }
 
 pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivitySnapshot) -> Scene {
-    let card = main_card(dock);
+    let card = ui::main_card(dock);
+    let (x, y, cx) = (card.x, card.y, card.center_x());
     let focus = &snapshot.focus;
-    let phase = match focus.phase {
-        FocusPhase::Idle => localized(locale, "Ready"),
-        FocusPhase::Focus => localized(locale, "Focus"),
-        FocusPhase::Break => localized(locale, "Break"),
-        FocusPhase::Paused => localized(locale, "Paused"),
-        FocusPhase::Complete => localized(locale, "Complete"),
+    let running = matches!(focus.phase, FocusPhase::Focus | FocusPhase::Break);
+    let (phase, detail) = match focus.phase {
+        FocusPhase::Idle => ("Ready", "25 minute deep work block"),
+        FocusPhase::Focus => ("Focus", "Deep work block"),
+        FocusPhase::Break => ("Break", "Take a short break"),
+        FocusPhase::Paused => ("Paused", "Paused · space to resume"),
+        FocusPhase::Complete => ("Complete", "Session complete"),
     };
     let ratio = if focus.total_seconds > 0 {
-        1.0 - (focus.remaining_seconds as f32 / focus.total_seconds as f32).clamp(0.0, 1.0)
+        1. - (focus.remaining_seconds as f32 / focus.total_seconds as f32).clamp(0., 1.)
+    } else if focus.phase == FocusPhase::Complete {
+        1.
     } else {
-        0.0
+        0.
     };
-    let mut elements = vec![
-        panel(card),
-        Element::text(
-            "focus-heading",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 18.0,
-            180.0,
-            16.0,
-            localized(locale, "Focus session"),
-            9.0,
-            Align::Left,
-        ),
+    let mut e = vec![
+        ui::panel("main-card", card),
+        ui::heading("focus-heading", card, localized(locale, "Focus session")),
+    ];
+    e.push(
         Element::text(
             "focus-phase",
             "accent",
-            card.x + 20.0,
-            card.y + 42.0,
-            300.0,
-            18.0,
-            phase,
-            10.0,
-            Align::Left,
-        ),
+            x + 223.,
+            y + 21.,
+            131.,
+            19.,
+            localized(locale, phase),
+            13.,
+            Align::Right,
+        )
+        .semibold(),
+    );
+    e.push(
         Element::text(
             "focus-time-large",
             "text.primary",
-            card.x + 20.0,
-            card.y + 74.0,
-            300.0,
-            72.0,
+            x + 10.,
+            y + 52.,
+            card.width - 20.,
+            86.,
             &format_duration(focus.remaining_seconds),
-            50.0,
+            66.,
             Align::Center,
-        ),
-        Element::text(
-            "focus-subtitle",
-            "text.secondary",
-            card.x + 20.0,
-            card.y + 150.0,
-            300.0,
-            18.0,
-            match focus.phase {
-                FocusPhase::Focus => localized(locale, "Deep work block"),
-                FocusPhase::Break => localized(locale, "Take a short break"),
-                FocusPhase::Paused => localized(locale, "Paused · space to resume"),
-                FocusPhase::Complete => localized(locale, "Session complete"),
-                FocusPhase::Idle => localized(locale, "25 minute deep work block"),
-            },
-            10.0,
-            Align::Center,
-        ),
-        Element::line(
-            "focus-progress-track",
-            "rim",
-            card.x + 30.0,
-            card.y + 204.0,
-            card.width - 60.0,
-            4.0,
-            4.0,
-        ),
-        Element::line(
-            "focus-progress-fill",
-            "accent",
-            card.x + 30.0,
-            card.y + 204.0,
-            (card.width - 60.0) * ratio,
-            4.0,
-            4.0,
-        ),
-        Element::rect(
-            "focus-toggle-hit",
-            "accent",
-            card.x + card.width / 2.0 - 28.0,
-            card.y + 232.0,
-            56.0,
-            34.0,
-            10.0,
         )
-        .with_opacity(0.15),
-    ];
-    let (toggle_path, toggle_x) = if matches!(focus.phase, FocusPhase::Focus | FocusPhase::Break) {
-        (
-            vec![[0.0, 0.0], [5.0, 0.0], [5.0, 18.0], [0.0, 18.0]],
-            card.x + card.width / 2.0 - 13.0,
-        )
-    } else {
-        (
-            vec![[0.0, 0.0], [0.0, 20.0], [15.0, 10.0]],
-            card.x + card.width / 2.0 - 5.0,
-        )
-    };
-    elements.push(Element::path(
-        "focus-toggle",
-        "accent",
-        toggle_x,
-        card.y + 240.0,
-        toggle_path,
-        0.0,
-        true,
-    ));
-    if matches!(focus.phase, FocusPhase::Focus | FocusPhase::Break) {
-        elements.push(Element::path(
-            "focus-toggle-right",
-            "accent",
-            card.x + card.width / 2.0 + 1.0,
-            card.y + 240.0,
-            vec![[0.0, 0.0], [5.0, 0.0], [5.0, 18.0], [0.0, 18.0]],
-            0.0,
-            true,
-        ));
-    }
-    elements.push(
-        Element::rect(
-            "focus-reset-hit",
-            "rim",
-            card.x + 40.0,
-            card.y + 232.0,
-            54.0,
-            34.0,
-            9.0,
-        )
-        .with_opacity(0.0),
+        .semibold(),
     );
-    elements.push(Element::text(
-        "focus-reset",
+    e.push(Element::text(
+        "focus-subtitle",
         "text.secondary",
-        card.x + 40.0,
-        card.y + 239.0,
-        54.0,
-        18.0,
-        localized(locale, "Reset"),
-        9.0,
+        x + 12.,
+        y + 142.,
+        card.width - 24.,
+        20.,
+        localized(locale, detail),
+        BODY_SIZE,
         Align::Center,
     ));
-    elements.push(Element::text(
-        "focus-hint",
-        "text.secondary",
-        card.x + 20.0,
-        card.y + 278.0,
-        190.0,
-        14.0,
-        localized(locale, "Space to start / pause"),
-        8.0,
-        Align::Left,
+    e.push(Element::rect(
+        "focus-progress-track",
+        "rim",
+        cx - 150.,
+        y + 188.,
+        300.,
+        4.,
+        2.,
     ));
-    scene(dock, elements)
-}
-
-fn main_card(dock: Dock) -> Rect {
-    let island = panel_placement(
-        Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
-        dock,
-        IslandMode::Expanded,
-    )
-    .island;
-    Rect::new(island.x + 190.0, island.y + 104.0, 360.0, 304.0)
-}
-
-fn panel(card: Rect) -> Element {
-    Element::rect(
-        "productivity-panel",
-        "surface.raised",
-        card.x,
-        card.y,
-        card.width,
-        card.height,
-        18.0,
-    )
-    .with_shadow()
-}
-
-fn scene(dock: Dock, elements: Vec<Element>) -> Scene {
-    let _ = dock;
-    Scene {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        mode: IslandMode::Expanded,
-        elements,
+    e.push(Element::rect(
+        "focus-progress-fill",
+        "accent",
+        cx - 150.,
+        y + 188.,
+        300. * ratio,
+        4.,
+        2.,
+    ));
+    for i in 0..=30 {
+        let h = if i % 5 == 0 { 9. } else { 4. };
+        e.push(Element::rect(
+            &format!("focus-tick-{i}"),
+            if i as f32 <= ratio * 30. {
+                "accent"
+            } else {
+                "rim"
+            },
+            cx - 151. + i as f32 * 10.,
+            y + 181. - h,
+            2.,
+            h,
+            1.,
+        ));
     }
+    let top = y + 216.;
+    e.push(Element::rect(
+        "focus-toggle-hit",
+        "accent",
+        cx - 104.,
+        top,
+        122.,
+        46.,
+        23.,
+    ));
+    ui::playback_icon(
+        &mut e,
+        "focus-toggle",
+        "surface",
+        cx - 72.,
+        top + 23.,
+        running,
+    );
+    let action = match (locale, focus.phase) {
+        (Locale::ZhCn, FocusPhase::Paused) => "继续",
+        (_, FocusPhase::Paused) => "Resume",
+        (Locale::ZhCn, _) if running => "暂停",
+        (_, _) if running => "Pause",
+        (Locale::ZhCn, _) => "开始",
+        _ => "Start",
+    };
+    e.push(
+        Element::text(
+            "focus-action",
+            "surface",
+            cx - 59.,
+            top + 13.,
+            68.,
+            21.,
+            action,
+            BODY_SIZE,
+            Align::Center,
+        )
+        .semibold(),
+    );
+    e.push(Element::rect(
+        "focus-reset-hit",
+        "rim",
+        cx + 30.,
+        top,
+        74.,
+        46.,
+        23.,
+    ));
+    e.push(Element::text(
+        "focus-reset",
+        "text.primary",
+        cx + 30.,
+        top + 13.,
+        74.,
+        21.,
+        localized(locale, "Reset"),
+        BODY_SIZE,
+        Align::Center,
+    ));
+    ui::layer(e)
 }
 
 fn format_duration(seconds: u64) -> String {

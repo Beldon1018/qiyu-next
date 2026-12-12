@@ -4,7 +4,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/tests/visual/golden/mascot}"
 cd "$ROOT"
 platforms/macos/scripts/build-app.sh >/tmp/qiyu-mascot-matrix-build.log 2>&1
-rm -rf "$OUT"
 mkdir -p "$OUT"
 
 capture() {

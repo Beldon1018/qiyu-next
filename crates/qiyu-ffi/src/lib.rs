@@ -477,6 +477,35 @@ pub unsafe extern "C" fn qiyu_today_scene_for_dock_json(
         .into_raw()
 }
 
+/// Height for one bar of the now-playing indicator, in logical points.
+#[no_mangle]
+pub extern "C" fn qiyu_music_bar_height(index: u32, seconds: f64) -> f32 {
+    qiyu_core::motion::music_bar_height(index, seconds)
+}
+
+/// Renders the compact island from a minute-resolution local clock and optional activity.
+///
+/// # Safety
+/// `json` must be null or a NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_glance_json(
+    dock_value: u32,
+    locale: u32,
+    json: *const c_char,
+) -> *mut c_char {
+    if json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot) = serde_json::from_slice(std::ffi::CStr::from_ptr(json).to_bytes()) else {
+        return std::ptr::null_mut();
+    };
+    let scene =
+        qiyu_core::layout::glance_scene(dock(dock_value), Locale::from_code(locale), &snapshot);
+    CString::new(serde_json::to_vec(&scene).expect("glance scene is serializable"))
+        .expect("escaped JSON")
+        .into_raw()
+}
+
 /// Returns the dynamic Tasks module overlay.
 ///
 /// # Safety
@@ -877,6 +906,27 @@ mod tests {
     }
 
     #[test]
+    fn compact_scene_accepts_live_activity_and_rejects_invalid_input() {
+        let input =
+            CString::new(r#"{"time":"21:32","title":"海岸线","playing":true,"artwork":true}"#)
+                .unwrap();
+        let pointer = unsafe { qiyu_glance_json(0, 1, input.as_ptr()) };
+        assert!(!pointer.is_null());
+        let raw = unsafe { CString::from_raw(pointer) };
+        let scene: qiyu_core::Scene = serde_json::from_slice(raw.as_bytes()).unwrap();
+        for value in ["海岸线", "21:32"] {
+            assert!(scene
+                .elements
+                .iter()
+                .any(|e| e.text.as_deref() == Some(value)));
+        }
+        assert!(scene.elements.iter().any(|e| e.id == "glance-cover"));
+        let invalid = CString::new("bad").unwrap();
+        assert!(unsafe { qiyu_glance_json(0, 1, invalid.as_ptr()) }.is_null());
+        assert!(unsafe { qiyu_glance_json(0, 1, std::ptr::null()) }.is_null());
+    }
+
+    #[test]
     fn abi_version_is_stable() {
         assert_eq!(qiyu_abi_version(), 1);
     }
@@ -893,7 +943,7 @@ mod tests {
     fn docked_scene_json_matches_the_dock() {
         let json = scene_for_dock_json(0, 1);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(value["elements"][0]["y"], 430.0);
+        assert_eq!(value["elements"][0]["y"], 428.0);
     }
 
     #[test]
@@ -904,7 +954,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|element| element["id"] == "focus-time"));
+            .any(|element| element["id"] == "focus-time-large"));
     }
 
     #[test]
@@ -952,7 +1002,7 @@ mod tests {
             .iter()
             .find(|element| element["id"] == "music")
             .unwrap();
-        assert!(shelf["y"].as_f64().unwrap() < music["y"].as_f64().unwrap());
+        assert!(shelf["x"].as_f64().unwrap() < music["x"].as_f64().unwrap());
         assert!(!elements.iter().any(|element| element["id"] == "focus"));
     }
 
@@ -1226,7 +1276,7 @@ mod tests {
         let window_width = value["window"]["width"].as_f64().unwrap();
         let island_width = value["island"]["width"].as_f64().unwrap();
         assert!((window_width - 912.0).abs() < 0.01);
-        assert!((island_width - 864.0).abs() < 0.01);
+        assert!((island_width - 720.0).abs() < 0.01);
     }
 
     #[test]
@@ -1235,6 +1285,6 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["dock"], "top");
         assert_eq!(value["window"]["width"], 760.0);
-        assert_eq!(value["island"]["width"], 720.0);
+        assert_eq!(value["island"]["width"], 600.0);
     }
 }
