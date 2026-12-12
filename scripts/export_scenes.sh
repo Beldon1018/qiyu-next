@@ -13,3 +13,5 @@ cargo run -q -p qiyu-core --example export_scene -- expanded top focus > \
   "tests/visual/scenes/expanded-module-focus.json"
 cargo run -q -p qiyu-core --example export_scene -- expanded top tasks > \
   "tests/visual/scenes/expanded-module-tasks.json"
+cargo run -q -p qiyu-core --example export_scene -- expanded top music false zh-cn > \
+  "tests/visual/scenes/expanded-zh-cn.json"

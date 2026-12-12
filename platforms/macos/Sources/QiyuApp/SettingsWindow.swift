@@ -6,12 +6,18 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let scalePopup = NSPopUpButton()
     private let motionPopup = NSPopUpButton()
     private let mascotPopup = NSPopUpButton()
-    private let visibilityCheck = NSButton(checkboxWithTitle: "Show Island", target: nil, action: nil)
+    private let languagePopup = NSPopUpButton()
+    private let visibilityCheck = NSButton(
+        checkboxWithTitle: L10n.text("Show Island"),
+        target: nil,
+        action: nil
+    )
     private let onTheme: (QiyuActiveTheme) -> Void
     private let onDock: (QiyuDock) -> Void
     private let onScale: (CGFloat) -> Void
     private let onReduceMotion: (QiyuReduceMotionMode) -> Void
     private let onMascot: (QiyuMascotPreference) -> Void
+    private let onLanguage: (QiyuLanguageMode) -> Void
     private let onVisibility: (Bool) -> Void
     private let onEditTheme: () -> Void
     private var themes: [QiyuActiveTheme]
@@ -24,12 +30,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         scale: CGFloat,
         reduceMotionMode: QiyuReduceMotionMode,
         mascot: QiyuMascotPreference,
+        language: QiyuLanguageMode,
         visible: Bool,
         onTheme: @escaping (QiyuActiveTheme) -> Void,
         onDock: @escaping (QiyuDock) -> Void,
         onScale: @escaping (CGFloat) -> Void,
         onReduceMotion: @escaping (QiyuReduceMotionMode) -> Void,
         onMascot: @escaping (QiyuMascotPreference) -> Void,
+        onLanguage: @escaping (QiyuLanguageMode) -> Void,
         onVisibility: @escaping (Bool) -> Void,
         onEditTheme: @escaping () -> Void
     ) {
@@ -38,6 +46,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.onScale = onScale
         self.onReduceMotion = onReduceMotion
         self.onMascot = onMascot
+        self.onLanguage = onLanguage
         self.onVisibility = onVisibility
         self.onEditTheme = onEditTheme
         themes = QiyuThemeStore.builtInThemes
@@ -45,12 +54,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             themes.append(custom)
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 500),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        window.title = "Qiyu Settings"
+        window.title = L10n.text("Qiyu Settings")
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
@@ -61,6 +70,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             scale: scale,
             reduceMotionMode: reduceMotionMode,
             mascot: mascot,
+            language: language,
             visible: visible
         )
     }
@@ -90,12 +100,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             scale: QiyuScale.current,
             reduceMotionMode: QiyuSettingsStore.reduceMotionMode,
             mascot: QiyuSettingsStore.mascot,
+            language: QiyuSettingsStore.language,
             visible: visible,
             onTheme: { _ in },
             onDock: { _ in },
             onScale: { _ in },
             onReduceMotion: { _ in },
             onMascot: { _ in },
+            onLanguage: { _ in },
             onVisibility: { _ in },
             onEditTheme: {}
         )
@@ -131,6 +143,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         scale: CGFloat,
         reduceMotionMode: QiyuReduceMotionMode,
         mascot: QiyuMascotPreference,
+        language: QiyuLanguageMode,
         visible: Bool
     ) {
         guard let content = window?.contentView else { return }
@@ -146,7 +159,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
         ])
 
-        let title = NSTextField(labelWithString: "Qiyu Settings")
+        let title = NSTextField(labelWithString: L10n.text("Qiyu Settings"))
         title.font = QiyuFonts.font(size: 24, weight: .semibold)
         stack.addArrangedSubview(title)
 
@@ -157,8 +170,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         themePopup.target = self
         themePopup.action = #selector(themeChanged)
         themePopup.widthAnchor.constraint(equalToConstant: 230).isActive = true
-        let editTheme = NSButton(title: "Edit…", target: self, action: #selector(editTheme))
-        let themeRow = row(label: "Theme", controls: [themePopup, editTheme])
+        let editTheme = NSButton(title: L10n.text("Edit…"), target: self, action: #selector(editTheme))
+        let themeRow = row(label: L10n.text("Theme"), controls: [themePopup, editTheme])
         stack.addArrangedSubview(themeRow)
 
         dockPopup.addItems(withTitles: QiyuDock.allCases.map(\.title))
@@ -166,7 +179,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         dockPopup.target = self
         dockPopup.action = #selector(dockChanged)
         dockPopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        stack.addArrangedSubview(row(label: "Dock", controls: [dockPopup]))
+        stack.addArrangedSubview(row(label: L10n.text("Dock"), controls: [dockPopup]))
 
         scalePopup.addItems(withTitles: scales.map { "\(Int($0 * 100))%" })
         let scaleIndex = scales.enumerated().min {
@@ -176,9 +189,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         scalePopup.target = self
         scalePopup.action = #selector(scaleChanged)
         scalePopup.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        let restart = NSTextField(labelWithString: "Applies after restart")
+        let restart = NSTextField(labelWithString: L10n.text("Applies after restart"))
         restart.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(row(label: "Scale", controls: [scalePopup, restart]))
+        stack.addArrangedSubview(row(label: L10n.text("Scale"), controls: [scalePopup, restart]))
 
         motionPopup.addItems(withTitles: QiyuReduceMotionMode.allCases.map(\.title))
         motionPopup.selectItem(
@@ -187,28 +200,37 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         motionPopup.target = self
         motionPopup.action = #selector(motionChanged)
         motionPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(row(label: "Motion", controls: [motionPopup]))
+        stack.addArrangedSubview(row(label: L10n.text("Motion"), controls: [motionPopup]))
 
         mascotPopup.addItems(withTitles: QiyuMascotPreference.allCases.map(\.title))
         mascotPopup.selectItem(at: QiyuMascotPreference.allCases.firstIndex(of: mascot) ?? 0)
         mascotPopup.target = self
         mascotPopup.action = #selector(mascotChanged)
         mascotPopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        stack.addArrangedSubview(row(label: "Mascot", controls: [mascotPopup]))
+        stack.addArrangedSubview(row(label: L10n.text("Mascot"), controls: [mascotPopup]))
+
+        languagePopup.addItems(withTitles: QiyuLanguageMode.allCases.map(\.title))
+        languagePopup.selectItem(at: QiyuLanguageMode.allCases.firstIndex(of: language) ?? 0)
+        languagePopup.target = self
+        languagePopup.action = #selector(languageChanged)
+        languagePopup.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        stack.addArrangedSubview(row(label: L10n.text("Language"), controls: [languagePopup]))
 
         visibilityCheck.state = visible ? .on : .off
         visibilityCheck.target = self
         visibilityCheck.action = #selector(visibilityChanged)
-        stack.addArrangedSubview(row(label: "Visibility", controls: [visibilityCheck]))
+        stack.addArrangedSubview(row(label: L10n.text("Visibility"), controls: [visibilityCheck]))
 
         let note = NSTextField(
-            wrappingLabelWithString: "Theme, dock, motion, and mascot changes apply immediately. Scale is saved for the next launch."
+            wrappingLabelWithString: L10n.text(
+                "Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart."
+            )
         )
         note.textColor = .secondaryLabelColor
         note.widthAnchor.constraint(equalToConstant: 490).isActive = true
         stack.addArrangedSubview(note)
 
-        let close = NSButton(title: "Close", target: self, action: #selector(closeSettings))
+        let close = NSButton(title: L10n.text("Close"), target: self, action: #selector(closeSettings))
         close.bezelStyle = .rounded
         close.keyEquivalent = "\r"
         let closeRow = NSStackView(views: [NSView(), close])
@@ -270,6 +292,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let preference = preferences[mascotPopup.indexOfSelectedItem]
         QiyuSettingsStore.mascot = preference
         onMascot(preference)
+    }
+
+    @objc private func languageChanged() {
+        let modes = QiyuLanguageMode.allCases
+        guard modes.indices.contains(languagePopup.indexOfSelectedItem) else { return }
+        let mode = modes[languagePopup.indexOfSelectedItem]
+        QiyuSettingsStore.language = mode
+        onLanguage(mode)
     }
 
     @objc private func visibilityChanged() {

@@ -25,7 +25,9 @@ internal sealed record QiyuSettingsData(
     string Dock,
     double Scale,
     string ReduceMotion,
-    string Mascot);
+    string Mascot,
+    string Language,
+    bool OnboardingCompleted);
 
 internal static class QiyuSettingsStore
 {
@@ -42,8 +44,18 @@ internal static class QiyuSettingsStore
             {
                 if (File.Exists(SettingsPath))
                 {
-                    return JsonSerializer.Deserialize<QiyuSettingsData>(File.ReadAllText(SettingsPath))
-                        ?? Defaults;
+                    var loaded = JsonSerializer.Deserialize<QiyuSettingsData>(
+                        File.ReadAllText(SettingsPath));
+                    if (loaded is not null)
+                    {
+                        return loaded with
+                        {
+                            Dock = loaded.Dock ?? "top",
+                            ReduceMotion = loaded.ReduceMotion ?? "automatic",
+                            Mascot = loaded.Mascot ?? "adaptive",
+                            Language = loaded.Language ?? "system"
+                        };
+                    }
                 }
             }
             catch
@@ -54,7 +66,8 @@ internal static class QiyuSettingsStore
         }
     }
 
-    private static QiyuSettingsData Defaults => new("top", 1.0, "automatic", "adaptive");
+    private static QiyuSettingsData Defaults =>
+        new("top", 1.0, "automatic", "adaptive", "system", false);
 
     public static string Dock
     {
@@ -85,6 +98,23 @@ internal static class QiyuSettingsStore
             ? preference
             : QiyuMascotPreference.Adaptive;
         set => Save(Data with { Mascot = value.ToString().ToLowerInvariant() });
+    }
+
+    public static QiyuLanguageMode Language
+    {
+        get => Data.Language.ToLowerInvariant() switch
+        {
+            "english" => QiyuLanguageMode.English,
+            "simplifiedchinese" => QiyuLanguageMode.SimplifiedChinese,
+            _ => QiyuLanguageMode.System
+        };
+        set => Save(Data with { Language = value.ToString().ToLowerInvariant() });
+    }
+
+    public static bool OnboardingCompleted
+    {
+        get => Data.OnboardingCompleted;
+        set => Save(Data with { OnboardingCompleted = value });
     }
 
     private static void Save(QiyuSettingsData data)

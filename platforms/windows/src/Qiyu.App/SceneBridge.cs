@@ -13,11 +13,12 @@ internal static class SceneBridge
     };
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr qiyu_scene_for_dock_module_json(
+    private static extern IntPtr qiyu_scene_for_dock_module_localized_json(
         uint mode,
         uint dock,
         uint module,
-        uint primaryActive);
+        uint primaryActive,
+        uint locale);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_mascot_scene_json(uint dock, uint expression, double seconds);
@@ -36,11 +37,12 @@ internal static class SceneBridge
         QiyuModule module = QiyuModule.Music,
         bool primaryActive = false)
     {
-        var pointer = qiyu_scene_for_dock_module_json(
+        var pointer = qiyu_scene_for_dock_module_localized_json(
             expanded ? Expanded : Collapsed,
             dock,
             (uint)module,
-            primaryActive ? 1u : 0u);
+            primaryActive ? 1u : 0u,
+            (uint)QiyuLocalization.Current);
         return Decode(pointer, "scene");
     }
 

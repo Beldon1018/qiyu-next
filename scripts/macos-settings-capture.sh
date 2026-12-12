@@ -21,6 +21,9 @@ environment.update({
     "QIYU_OLED_SHIFT": "0",
     "QIYU_SETTINGS_DIR": sys.argv[2],
 })
+if "QIYU_LOCALE" not in environment:
+    environment["QIYU_LOCALE"] = "en"
+
 with open("/tmp/qiyu-settings.log", "w", encoding="utf-8") as log:
     try:
         subprocess.run([sys.argv[1]], env=environment, stdout=log, stderr=subprocess.STDOUT, timeout=20)

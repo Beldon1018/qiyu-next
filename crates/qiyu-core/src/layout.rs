@@ -1,3 +1,4 @@
+use crate::localization::{text, Locale};
 use crate::placement::{panel_placement, Dock};
 use crate::scene::{Align, Element, IslandMode, IslandModule, Rect, Scene};
 
@@ -32,9 +33,18 @@ pub fn scene(mode: IslandMode) -> Scene {
 }
 
 pub fn scene_for_module(mode: IslandMode, module: IslandModule, primary_active: bool) -> Scene {
+    scene_for_module_localized(mode, module, primary_active, Locale::En)
+}
+
+pub fn scene_for_module_localized(
+    mode: IslandMode,
+    module: IslandModule,
+    primary_active: bool,
+    locale: Locale,
+) -> Scene {
     match mode {
-        IslandMode::Collapsed => collapsed(),
-        IslandMode::Expanded => expanded(module, primary_active),
+        IslandMode::Collapsed => collapsed(locale),
+        IslandMode::Expanded => expanded(module, primary_active, locale),
     }
 }
 
@@ -52,10 +62,20 @@ pub fn scene_for_dock_module(
     module: IslandModule,
     primary_active: bool,
 ) -> Scene {
+    scene_for_dock_module_localized(mode, dock, module, primary_active, Locale::En)
+}
+
+pub fn scene_for_dock_module_localized(
+    mode: IslandMode,
+    dock: Dock,
+    module: IslandModule,
+    primary_active: bool,
+    locale: Locale,
+) -> Scene {
     if mode == IslandMode::Collapsed && matches!(dock, Dock::Left | Dock::Right) {
-        return side_collapsed(dock);
+        return side_collapsed(dock, locale);
     }
-    let mut scene = scene_for_module(mode, module, primary_active);
+    let mut scene = scene_for_module_localized(mode, module, primary_active, locale);
     let base = island_rect(mode);
     let target =
         panel_placement(Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT), dock, mode).island;
@@ -68,7 +88,7 @@ pub fn scene_for_dock_module(
     scene
 }
 
-fn side_collapsed(dock: Dock) -> Scene {
+fn side_collapsed(dock: Dock, locale: Locale) -> Scene {
     let r = panel_placement(
         Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
         dock,
@@ -135,7 +155,7 @@ fn side_collapsed(dock: Dock) -> Scene {
                 r.y + 126.0,
                 r.width - 8.0,
                 16.0,
-                "READY",
+                text(locale, "ready"),
                 9.0,
                 Align::Center,
             ),
@@ -150,7 +170,7 @@ fn side_collapsed(dock: Dock) -> Scene {
     }
 }
 
-fn collapsed() -> Scene {
+fn collapsed(locale: Locale) -> Scene {
     let r = island_rect(IslandMode::Collapsed);
     Scene {
         width: CANVAS_WIDTH,
@@ -179,7 +199,7 @@ fn collapsed() -> Scene {
                 r.y + 13.0,
                 90.0,
                 16.0,
-                "READY",
+                text(locale, "ready"),
                 10.0,
                 Align::Left,
             ),
@@ -205,7 +225,7 @@ fn collapsed() -> Scene {
     }
 }
 
-fn expanded(module: IslandModule, primary_active: bool) -> Scene {
+fn expanded(module: IslandModule, primary_active: bool, locale: Locale) -> Scene {
     let r = island_rect(IslandMode::Expanded);
     let nav_selection_y = match module {
         IslandModule::Music => r.y + 151.0,
@@ -235,7 +255,7 @@ fn expanded(module: IslandModule, primary_active: bool) -> Scene {
             r.y + 52.0,
             260.0,
             18.0,
-            "Desktop instrument",
+            text(locale, "subtitle"),
             11.0,
             Align::Left,
         ),
@@ -301,13 +321,34 @@ fn expanded(module: IslandModule, primary_active: bool) -> Scene {
             r.y + 124.0,
             110.0,
             18.0,
-            "MODULES",
+            text(locale, "modules"),
             10.0,
             Align::Left,
         ),
-        module_nav_item(r, module, IslandModule::Music, "music", "Music", 157.0),
-        module_nav_item(r, module, IslandModule::Focus, "focus", "Focus", 191.0),
-        module_nav_item(r, module, IslandModule::Tasks, "tasks", "Tasks", 225.0),
+        module_nav_item(
+            r,
+            module,
+            IslandModule::Music,
+            "music",
+            text(locale, "music"),
+            157.0,
+        ),
+        module_nav_item(
+            r,
+            module,
+            IslandModule::Focus,
+            "focus",
+            text(locale, "focus"),
+            191.0,
+        ),
+        module_nav_item(
+            r,
+            module,
+            IslandModule::Tasks,
+            "tasks",
+            text(locale, "tasks"),
+            225.0,
+        ),
         Element::text(
             "telemetry-title",
             "text.secondary",
@@ -315,7 +356,7 @@ fn expanded(module: IslandModule, primary_active: bool) -> Scene {
             r.y + 124.0,
             100.0,
             18.0,
-            "LIVE",
+            text(locale, "live"),
             10.0,
             Align::Left,
         ),
@@ -368,14 +409,14 @@ fn expanded(module: IslandModule, primary_active: bool) -> Scene {
             r.y + 432.0,
             560.0,
             16.0,
-            "Tab / 1–3 module  ·  Space action  ·  Esc release  ·  Right-click theme",
+            text(locale, "footer"),
             9.0,
             Align::Left,
         ),
         Element::circle("accent", "accent", r.x + 684.0, r.y + 22.0, 7.0),
     ];
 
-    let (title, subtitle) = module_copy(module, primary_active);
+    let (title, subtitle) = module_copy(module, primary_active, locale);
     elements.push(Element::text(
         "main-title",
         "text.primary",
@@ -401,9 +442,9 @@ fn expanded(module: IslandModule, primary_active: bool) -> Scene {
     append_primary_icon(&mut elements, r, primary_active);
 
     match module {
-        IslandModule::Music => append_music_content(&mut elements, r, primary_active),
-        IslandModule::Focus => append_focus_content(&mut elements, r, primary_active),
-        IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active),
+        IslandModule::Music => append_music_content(&mut elements, r, primary_active, locale),
+        IslandModule::Focus => append_focus_content(&mut elements, r, primary_active, locale),
+        IslandModule::Tasks => append_tasks_content(&mut elements, r, primary_active, locale),
     }
 
     Scene {
@@ -439,23 +480,27 @@ fn module_nav_item(
     )
 }
 
-fn module_copy(module: IslandModule, primary_active: bool) -> (&'static str, &'static str) {
+fn module_copy(
+    module: IslandModule,
+    primary_active: bool,
+    locale: Locale,
+) -> (&'static str, &'static str) {
     match module {
         IslandModule::Music => (
-            "Nascent light",
+            text(locale, "music_title"),
             if primary_active {
-                "Qiyu Signal · Playing"
+                text(locale, "qiyu_signal_playing")
             } else {
-                "Qiyu Signal · Paused"
+                text(locale, "qiyu_signal_paused")
             },
         ),
-        IslandModule::Focus => ("Focus session", "25 minute deep work block"),
+        IslandModule::Focus => (text(locale, "focus_title"), text(locale, "focus_subtitle")),
         IslandModule::Tasks => (
-            "Today",
+            text(locale, "today"),
             if primary_active {
-                "3 tasks · 1 complete"
+                text(locale, "tasks_complete")
             } else {
-                "3 tasks · 1 in progress"
+                text(locale, "tasks_in_progress")
             },
         ),
     }
@@ -494,7 +539,12 @@ fn append_primary_icon(elements: &mut Vec<Element>, r: Rect, primary_active: boo
     }
 }
 
-fn append_music_content(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+fn append_music_content(
+    elements: &mut Vec<Element>,
+    r: Rect,
+    primary_active: bool,
+    locale: Locale,
+) {
     elements.push(
         Element::text(
             "music-state",
@@ -507,7 +557,11 @@ fn append_music_content(elements: &mut Vec<Element>, r: Rect, primary_active: bo
             r.y + 184.0,
             150.0,
             18.0,
-            if primary_active { "PLAYING" } else { "PAUSED" },
+            if primary_active {
+                text(locale, "playing")
+            } else {
+                text(locale, "paused")
+            },
             10.0,
             Align::Left,
         )
@@ -548,7 +602,12 @@ fn append_music_content(elements: &mut Vec<Element>, r: Rect, primary_active: bo
     ));
 }
 
-fn append_focus_content(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+fn append_focus_content(
+    elements: &mut Vec<Element>,
+    r: Rect,
+    primary_active: bool,
+    locale: Locale,
+) {
     elements.push(Element::text(
         "focus-time",
         "text.primary",
@@ -572,9 +631,9 @@ fn append_focus_content(elements: &mut Vec<Element>, r: Rect, primary_active: bo
         300.0,
         18.0,
         if primary_active {
-            "DEEP WORK · RUNNING"
+            text(locale, "focus_running")
         } else {
-            "READY TO BEGIN"
+            text(locale, "focus_ready")
         },
         10.0,
         Align::Center,
@@ -599,11 +658,16 @@ fn append_focus_content(elements: &mut Vec<Element>, r: Rect, primary_active: bo
     ));
 }
 
-fn append_tasks_content(elements: &mut Vec<Element>, r: Rect, primary_active: bool) {
+fn append_tasks_content(
+    elements: &mut Vec<Element>,
+    r: Rect,
+    primary_active: bool,
+    locale: Locale,
+) {
     let tasks = [
-        ("task-1", "Prepare release notes", primary_active),
-        ("task-2", "Review accessibility pass", false),
-        ("task-3", "Publish desktop beta", false),
+        ("task-1", text(locale, "task_release_notes"), primary_active),
+        ("task-2", text(locale, "task_accessibility"), false),
+        ("task-3", text(locale, "task_beta"), false),
     ];
     for (index, (id, label, complete)) in tasks.iter().enumerate() {
         let y = r.y + 194.0 + index as f32 * 38.0;
@@ -642,9 +706,9 @@ fn append_tasks_content(elements: &mut Vec<Element>, r: Rect, primary_active: bo
         300.0,
         18.0,
         if primary_active {
-            "1 COMPLETE · KEEP GOING"
+            text(locale, "task_keep_going")
         } else {
-            "1 IN PROGRESS"
+            text(locale, "task_active")
         },
         10.0,
         Align::Left,
@@ -800,6 +864,7 @@ mod tests {
                 Dock::Top,
                 "expanded-module-tasks.json",
             ),
+            (IslandMode::Expanded, Dock::Top, "expanded-zh-cn.json"),
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../tests/visual/scenes")
@@ -813,10 +878,16 @@ mod tests {
             } else {
                 IslandModule::Music
             };
-            let actual =
-                serde_json::to_string_pretty(&scene_for_dock_module(mode, dock, module, false))
-                    .unwrap()
-                    + "\n";
+            let locale = if file.contains("zh-cn") {
+                Locale::ZhCn
+            } else {
+                Locale::En
+            };
+            let actual = serde_json::to_string_pretty(&scene_for_dock_module_localized(
+                mode, dock, module, false, locale,
+            ))
+            .unwrap()
+                + "\n";
             assert_eq!(
                 actual, expected,
                 "scene snapshot drifted for {mode:?} {dock:?}"

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Media;
 
 namespace Qiyu.Next;
@@ -256,6 +257,54 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     internal bool PrimaryActive(QiyuModule module) => _primaryState.GetValueOrDefault(module);
+
+    internal IReadOnlyList<IslandAccessibilityActionInfo> AccessibilityActionInfos()
+    {
+        var actions = new List<IslandAccessibilityActionInfo>();
+        if (_progress < 0.35) return actions;
+        foreach (var module in Enum.GetValues<QiyuModule>())
+        {
+            var id = module switch
+            {
+                QiyuModule.Music => "music",
+                QiyuModule.Focus => "focus",
+                QiyuModule.Tasks => "tasks",
+                _ => "music"
+            };
+            if (AccessibilityRect(id, 0) is not { } bounds) continue;
+            actions.Add(new IslandAccessibilityActionInfo(
+                module.Title(),
+                _module == module ? L10n.T("Selected") : null,
+                bounds,
+                () => SelectModule(module)));
+        }
+        if (AccessibilityRect("main-title", 34) is { } primaryBounds)
+        {
+            actions.Add(new IslandAccessibilityActionInfo(
+                L10n.T("Primary action"),
+                _module.Title(),
+                primaryBounds,
+                TogglePrimaryAction));
+        }
+        return actions;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() =>
+        new IslandCanvasAutomationPeer(this);
+
+    private Rect? AccessibilityRect(string id, double minimumHeight)
+    {
+        var element = _expanded.Elements.FirstOrDefault(candidate => candidate.Id == id);
+        if (element is null) return null;
+        var origin = PointToScreen(new Point(
+            element.X * _scale + _oledOffset.X * _scale,
+            element.Y * _scale + _oledOffset.Y * _scale));
+        var extent = PointToScreen(new Point(
+            (element.X + Math.Max(1, element.Width)) * _scale + _oledOffset.X * _scale,
+            (element.Y + Math.Max(minimumHeight, element.Height)) * _scale +
+            _oledOffset.Y * _scale));
+        return new Rect(origin, extent);
+    }
 
     internal void RefreshMotionPreference()
     {

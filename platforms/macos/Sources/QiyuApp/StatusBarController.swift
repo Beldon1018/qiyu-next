@@ -20,7 +20,7 @@ final class StatusBarController: NSObject {
         self.onQuit = onQuit
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         visibilityItem = NSMenuItem(
-            title: "Hide Island",
+            title: L10n.text("Hide Island"),
             action: nil,
             keyEquivalent: ""
         )
@@ -40,23 +40,35 @@ final class StatusBarController: NSObject {
         menu.addItem(visibilityItem)
         menu.addItem(.separator())
 
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(
+            title: L10n.text("Settings…"),
+            action: #selector(openSettings),
+            keyEquivalent: ","
+        )
         settings.target = self
         menu.addItem(settings)
 
-        let theme = NSMenuItem(title: "Theme Editor…", action: #selector(openThemeEditor), keyEquivalent: "")
+        let theme = NSMenuItem(
+            title: L10n.text("Theme Editor…"),
+            action: #selector(openThemeEditor),
+            keyEquivalent: ""
+        )
         theme.target = self
         menu.addItem(theme)
         menu.addItem(.separator())
 
-        let quit = NSMenuItem(title: "Quit Qiyu Next", action: #selector(quit), keyEquivalent: "q")
+        let quit = NSMenuItem(
+            title: L10n.text("Quit Qiyu Next"),
+            action: #selector(quit),
+            keyEquivalent: "q"
+        )
         quit.target = self
         menu.addItem(quit)
         statusItem.menu = menu
     }
 
     func updateVisibility(_ visible: Bool) {
-        visibilityItem.title = visible ? "Hide Island" : "Show Island"
+        visibilityItem.title = L10n.text(visible ? "Hide Island" : "Show Island")
     }
 
     static func smokeTest() -> Bool {
@@ -69,8 +81,8 @@ final class StatusBarController: NSObject {
         controller.updateVisibility(false)
         let hiddenTitle = controller.visibilityItem.title
         controller.updateVisibility(true)
-        return hiddenTitle == "Show Island" &&
-            controller.visibilityItem.title == "Hide Island" &&
+        return hiddenTitle == L10n.text("Show Island") &&
+            controller.visibilityItem.title == L10n.text("Hide Island") &&
             (controller.statusItem.menu?.items.count ?? 0) == 6
     }
 

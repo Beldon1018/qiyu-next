@@ -29,10 +29,10 @@ enum QiyuDock: UInt32, CaseIterable {
 
     var title: String {
         switch self {
-        case .top: return "Top"
-        case .bottom: return "Bottom"
-        case .left: return "Left"
-        case .right: return "Right"
+        case .top: return L10n.text("Top")
+        case .bottom: return L10n.text("Bottom")
+        case .left: return L10n.text("Left")
+        case .right: return L10n.text("Right")
         }
     }
 }

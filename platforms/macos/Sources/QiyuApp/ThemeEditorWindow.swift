@@ -8,7 +8,7 @@ final class ThemeEditorWindow: NSWindowController, NSWindowDelegate, NSTextField
     private let presetPopup = NSPopUpButton()
     private let nameField = NSTextField()
     private let statusLabel = NSTextField(labelWithString: "")
-    private let saveButton = NSButton(title: "Save", target: nil, action: nil)
+    private let saveButton = NSButton(title: L10n.text("Save"), target: nil, action: nil)
     private var colorWells: [QiyuThemeRole: NSColorWell] = [:]
     private var hexFields: [QiyuThemeRole: NSTextField] = [:]
     private var selectedPresetID: String
@@ -34,7 +34,7 @@ final class ThemeEditorWindow: NSWindowController, NSWindowDelegate, NSTextField
             backing: .buffered,
             defer: false
         )
-        window.title = "Qiyu Theme Editor"
+        window.title = L10n.text("Theme Editor…")
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
@@ -120,27 +120,27 @@ final class ThemeEditorWindow: NSWindowController, NSWindowDelegate, NSTextField
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 24),
         ])
 
-        let title = NSTextField(labelWithString: "Theme Tokens")
+        let title = NSTextField(labelWithString: L10n.text("Theme Tokens"))
         title.font = QiyuFonts.font(size: 24, weight: .semibold)
         stack.addArrangedSubview(title)
         let subtitle = NSTextField(
-            labelWithString: "Choose a built-in palette or tune every semantic color."
+            labelWithString: L10n.text("Choose a built-in palette or tune every semantic color.")
         )
         subtitle.textColor = .secondaryLabelColor
         stack.addArrangedSubview(subtitle)
 
-        presetPopup.addItems(withTitles: QiyuThemeStore.builtInThemes.map(\.name) + ["Custom"])
+        presetPopup.addItems(withTitles: QiyuThemeStore.builtInThemes.map(\.name) + [L10n.text("Custom")])
         presetPopup.target = self
         presetPopup.action = #selector(presetChanged)
         presetPopup.translatesAutoresizingMaskIntoConstraints = false
         presetPopup.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        stack.addArrangedSubview(formRow(label: "Preset", control: presetPopup))
+        stack.addArrangedSubview(formRow(label: L10n.text("Preset"), control: presetPopup))
 
         nameField.stringValue = originalTheme.name
         nameField.delegate = self
         nameField.translatesAutoresizingMaskIntoConstraints = false
         nameField.widthAnchor.constraint(equalToConstant: 320).isActive = true
-        stack.addArrangedSubview(formRow(label: "Name", control: nameField))
+        stack.addArrangedSubview(formRow(label: L10n.text("Name"), control: nameField))
 
         let grid = NSGridView(numberOfColumns: 3, rows: 0)
         grid.rowSpacing = 8
@@ -179,8 +179,8 @@ final class ThemeEditorWindow: NSWindowController, NSWindowDelegate, NSTextField
         spacer.heightAnchor.constraint(equalToConstant: 2).isActive = true
         stack.addArrangedSubview(spacer)
 
-        let reset = NSButton(title: "Reset Preset", target: self, action: #selector(resetPreset))
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
+        let reset = NSButton(title: L10n.text("Reset Preset"), target: self, action: #selector(resetPreset))
+        let cancel = NSButton(title: L10n.text("Cancel"), target: self, action: #selector(cancel))
         saveButton.target = self
         saveButton.action = #selector(save)
         saveButton.keyEquivalent = "\r"
@@ -281,7 +281,7 @@ final class ThemeEditorWindow: NSWindowController, NSWindowDelegate, NSTextField
     private func refreshPreview() {
         let definition = definition
         guard let validation = ThemeBridge.validate(definition) else {
-            statusLabel.stringValue = "Unable to validate the theme."
+            statusLabel.stringValue = L10n.text("Unable to validate the theme.")
             statusLabel.textColor = .systemRed
             saveButton.isEnabled = false
             return
@@ -294,7 +294,7 @@ final class ThemeEditorWindow: NSWindowController, NSWindowDelegate, NSTextField
             statusLabel.stringValue = validation.warnings.joined(separator: "\n")
             statusLabel.textColor = .systemOrange
         } else {
-            statusLabel.stringValue = "Contrast and required tokens are valid."
+            statusLabel.stringValue = L10n.text("Contrast and required tokens are valid.")
             statusLabel.textColor = .secondaryLabelColor
         }
         guard validation.valid, let palette = QiyuPalette(definition: definition) else { return }

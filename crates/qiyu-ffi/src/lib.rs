@@ -7,7 +7,7 @@ use std::os::raw::c_char;
 use qiyu_core::{
     clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
     panel_placement_scaled, retarget_duration, scene, scene_for_dock, Dock, Easing, IslandMode,
-    IslandModule, MascotExpression, Rect, ThemeValidation,
+    IslandModule, Locale, MascotExpression, Rect, ThemeValidation,
 };
 
 fn dock(value: u32) -> Dock {
@@ -66,6 +66,23 @@ fn scene_for_dock_module_json(
         primary_active != 0,
     ))
     .expect("module scene serialization cannot fail")
+}
+
+fn scene_for_dock_module_localized_json(
+    mode_value: u32,
+    dock_value: u32,
+    module_value: u32,
+    primary_active: u32,
+    locale_value: u32,
+) -> String {
+    serde_json::to_string(&qiyu_core::scene_for_dock_module_localized(
+        mode(mode_value),
+        dock(dock_value),
+        module(module_value),
+        primary_active != 0,
+        Locale::from_code(locale_value),
+    ))
+    .expect("localized module scene serialization cannot fail")
 }
 
 fn mascot_scene_json(dock_value: u32, expression_value: u32, seconds: f64) -> String {
@@ -136,6 +153,26 @@ pub extern "C" fn qiyu_scene_for_dock_module_json(
         primary_active,
     ))
     .expect("module scene JSON cannot contain NUL")
+    .into_raw()
+}
+
+/// Returns a localized docked scene for the selected product module.
+#[no_mangle]
+pub extern "C" fn qiyu_scene_for_dock_module_localized_json(
+    mode_value: u32,
+    dock_value: u32,
+    module_value: u32,
+    primary_active: u32,
+    locale_value: u32,
+) -> *mut c_char {
+    CString::new(scene_for_dock_module_localized_json(
+        mode_value,
+        dock_value,
+        module_value,
+        primary_active,
+        locale_value,
+    ))
+    .expect("localized module scene JSON cannot contain NUL")
     .into_raw()
 }
 
@@ -396,6 +433,23 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["id"] == "focus-time"));
+    }
+
+    #[test]
+    fn localized_scene_json_returns_chinese_copy() {
+        let json = scene_for_dock_module_localized_json(
+            1,
+            0,
+            IslandModule::Music.code(),
+            0,
+            Locale::ZhCn.code(),
+        );
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["text"] == "音乐"));
     }
 
     #[test]

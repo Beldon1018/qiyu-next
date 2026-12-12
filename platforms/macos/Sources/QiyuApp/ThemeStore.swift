@@ -14,15 +14,15 @@ enum QiyuThemeRole: String, CaseIterable {
 
     var label: String {
         switch self {
-        case .surface: return "Surface"
-        case .surfaceRaised: return "Raised Surface"
-        case .rim: return "Rim"
-        case .textPrimary: return "Primary Text"
-        case .textSecondary: return "Secondary Text"
-        case .accent: return "Accent"
-        case .success: return "Success"
-        case .warning: return "Warning"
-        case .danger: return "Danger"
+        case .surface: return L10n.text("Surface")
+        case .surfaceRaised: return L10n.text("Raised Surface")
+        case .rim: return L10n.text("Rim")
+        case .textPrimary: return L10n.text("Primary Text")
+        case .textSecondary: return L10n.text("Secondary Text")
+        case .accent: return L10n.text("Accent")
+        case .success: return L10n.text("Success")
+        case .warning: return L10n.text("Warning")
+        case .danger: return L10n.text("Danger")
         }
     }
 }

@@ -38,9 +38,15 @@ internal static class QiyuThemeRoles
 
     public static string Label(this QiyuThemeRole role) => role switch
     {
-        QiyuThemeRole.SurfaceRaised => "Raised Surface",
-        QiyuThemeRole.TextPrimary => "Primary Text",
-        QiyuThemeRole.TextSecondary => "Secondary Text",
+        QiyuThemeRole.Surface => L10n.T("Surface"),
+        QiyuThemeRole.SurfaceRaised => L10n.T("Raised Surface"),
+        QiyuThemeRole.Rim => L10n.T("Rim"),
+        QiyuThemeRole.TextPrimary => L10n.T("Primary Text"),
+        QiyuThemeRole.TextSecondary => L10n.T("Secondary Text"),
+        QiyuThemeRole.Accent => L10n.T("Accent"),
+        QiyuThemeRole.Success => L10n.T("Success"),
+        QiyuThemeRole.Warning => L10n.T("Warning"),
+        QiyuThemeRole.Danger => L10n.T("Danger"),
         _ => role.ToString()
     };
 }

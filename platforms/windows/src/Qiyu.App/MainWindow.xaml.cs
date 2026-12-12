@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private QiyuActiveTheme _activeTheme = ThemeStore.Current;
     private ThemeEditorWindow? _themeEditor;
     private SettingsWindow? _settingsWindow;
+    private OnboardingWindow? _onboardingWindow;
     private TrayController? _tray;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
@@ -61,6 +62,10 @@ public partial class MainWindow : Window
             OpenThemeEditor,
             () => Application.Current.Shutdown());
         _tray.UpdateVisibility(_userVisible);
+        if (!QiyuSettingsStore.OnboardingCompleted)
+        {
+            Dispatcher.BeginInvoke(new Action(ShowOnboarding));
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -335,6 +340,7 @@ public partial class MainWindow : Window
             QiyuSettingsStore.Scale,
             QiyuSettingsStore.ReduceMotionMode,
             QiyuSettingsStore.Mascot,
+            QiyuSettingsStore.Language,
             _userVisible,
             theme =>
             {
@@ -350,6 +356,7 @@ public partial class MainWindow : Window
             _ => { },
             _ => Island.RefreshMotionPreference(),
             preference => Island.ApplyMascotPreference(preference),
+            _ => { },
             SetIslandVisible,
             OpenThemeEditor);
         settings.Closed += (_, _) => _settingsWindow = null;
@@ -371,6 +378,21 @@ public partial class MainWindow : Window
             ReleaseKeyboardFocus();
             Hide();
         }
+    }
+
+    private void ShowOnboarding()
+    {
+        if (_onboardingWindow is not null)
+        {
+            _onboardingWindow.Activate();
+            return;
+        }
+        var onboarding = new OnboardingWindow(
+            () => QiyuSettingsStore.OnboardingCompleted = true,
+            OpenSettings);
+        onboarding.Closed += (_, _) => _onboardingWindow = null;
+        _onboardingWindow = onboarding;
+        onboarding.Show();
     }
 
     private void RefreshOled()
@@ -405,6 +427,8 @@ public partial class MainWindow : Window
         _themeEditor = null;
         _settingsWindow?.Close();
         _settingsWindow = null;
+        _onboardingWindow?.Close();
+        _onboardingWindow = null;
         _tray?.Dispose();
         _tray = null;
     }

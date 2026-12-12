@@ -7,9 +7,9 @@ enum QiyuModule: UInt32, CaseIterable {
 
     var title: String {
         switch self {
-        case .music: return "Music"
-        case .focus: return "Focus"
-        case .tasks: return "Tasks"
+        case .music: return L10n.text("Music")
+        case .focus: return L10n.text("Focus")
+        case .tasks: return L10n.text("Tasks")
         }
     }
 

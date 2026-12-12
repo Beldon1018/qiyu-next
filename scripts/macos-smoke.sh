@@ -14,6 +14,7 @@ environment.update({
     "QIYU_SMOKE": "1",
     "QIYU_REDUCE_MOTION": "0",
     "QIYU_THEME": "graphite",
+    "QIYU_LOCALE": "en",
     "QIYU_DOCK": "top",
     "QIYU_SCALE": "1",
     "QIYU_MASCOT": "idle",

@@ -1,0 +1,116 @@
+import Foundation
+
+enum QiyuLanguageMode: String, CaseIterable {
+    case system
+    case english
+    case simplifiedChinese
+
+    var title: String {
+        switch self {
+        case .system: return L10n.text("Follow System")
+        case .english: return "English"
+        case .simplifiedChinese: return "简体中文"
+        }
+    }
+}
+
+enum QiyuLocale: UInt32 {
+    case en = 0
+    case zhCn = 1
+
+    static var current: QiyuLocale {
+        if let raw = ProcessInfo.processInfo.environment["QIYU_LOCALE"]?.lowercased() {
+            return raw.hasPrefix("zh") ? .zhCn : .en
+        }
+        switch QiyuSettingsStore.language {
+        case .english: return .en
+        case .simplifiedChinese: return .zhCn
+        case .system:
+            let preferred = Locale.preferredLanguages.first?.lowercased() ?? "en"
+            return preferred.hasPrefix("zh") ? .zhCn : .en
+        }
+    }
+}
+
+enum L10n {
+    static func text(_ key: String) -> String {
+        if QiyuLocale.current == .zhCn {
+            return zh[key] ?? key
+        }
+        return key
+    }
+
+    private static let zh: [String: String] = [
+        "Show Island": "显示灵动岛",
+        "Hide Island": "隐藏灵动岛",
+        "Settings…": "设置…",
+        "Theme Editor…": "主题编辑器…",
+        "Quit Qiyu Next": "退出 Qiyu Next",
+        "Follow System": "跟随系统",
+        "Always Reduce": "始终减少动态效果",
+        "Always Animate": "始终播放动画",
+        "Top": "顶部",
+        "Bottom": "底部",
+        "Left": "左侧",
+        "Right": "右侧",
+        "Music": "音乐",
+        "Focus": "专注",
+        "Tasks": "任务",
+        "Idle": "待机",
+        "Happy": "开心",
+        "Curious": "好奇",
+        "Sleepy": "困倦",
+        "Alert": "警觉",
+        "Adaptive": "自适应",
+        "Qiyu Settings": "Qiyu 设置",
+        "Theme": "主题",
+        "Edit…": "编辑…",
+        "Dock": "停靠",
+        "Scale": "缩放",
+        "Applies after restart": "重启后生效",
+        "Motion": "动态效果",
+        "Mascot": "吉祥物",
+        "Visibility": "可见性",
+        "Language": "语言",
+        "Applies after restart.": "重启后生效。",
+        "Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart.":
+            "主题、停靠、动态效果和吉祥物会立即保存。缩放和语言在重启后生效。",
+        "Close": "关闭",
+        "Theme Tokens": "主题令牌",
+        "Choose a built-in palette or tune every semantic color.": "选择内置色板，或调整每个语义颜色。",
+        "Preset": "预设",
+        "Name": "名称",
+        "Surface": "主表面",
+        "Raised Surface": "抬升表面",
+        "Rim": "边框",
+        "Primary Text": "主文本",
+        "Secondary Text": "次文本",
+        "Accent": "强调色",
+        "Success": "成功",
+        "Warning": "警告",
+        "Danger": "危险",
+        "Reset Preset": "重置预设",
+        "Cancel": "取消",
+        "Save": "保存",
+        "Custom": "自定义",
+        "Unable to validate the theme.": "无法校验主题。",
+        "Contrast and required tokens are valid.": "对比度和必需令牌均有效。",
+        "Welcome to Qiyu Next": "欢迎使用 Qiyu Next",
+        "A native desktop island for music, focus, tasks, and quick system controls.":
+            "一个用于音乐、专注、任务和快捷系统控制的原生桌面灵动岛。",
+        "Native on macOS and Windows": "macOS 与 Windows 原生体验",
+        "Shared visuals without a web view": "不使用 WebView 的共享视觉",
+        "Keyboard and accessibility friendly": "友好的键盘与无障碍体验",
+        "Permissions are requested only when a feature actually needs them.":
+            "只有功能真正需要时才会请求系统权限。",
+        "This build does not request Accessibility, Notifications, or Microphone access during onboarding.":
+            "当前版本不会在首次启动时请求辅助功能、通知或麦克风权限。",
+        "Continue": "继续",
+        "Open Settings": "打开设置",
+        "Qiyu Next Island": "Qiyu Next 灵动岛",
+        "Module navigation": "模块导航",
+        "Primary action": "主要操作",
+        "Selected": "已选中",
+        "Open settings": "打开设置",
+    ]
+}

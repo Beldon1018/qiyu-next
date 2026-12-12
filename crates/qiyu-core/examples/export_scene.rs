@@ -1,4 +1,4 @@
-use qiyu_core::{scene_for_dock_module, Dock, IslandMode, IslandModule};
+use qiyu_core::{scene_for_dock_module_localized, Dock, IslandMode, IslandModule, Locale};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -18,9 +18,20 @@ fn main() {
         _ => IslandModule::Music,
     };
     let primary_active = matches!(args.next().as_deref(), Some("active" | "1" | "true"));
+    let locale = if args.next().as_deref() == Some("zh-cn") {
+        Locale::ZhCn
+    } else {
+        Locale::En
+    };
     println!(
         "{}",
-        serde_json::to_string_pretty(&scene_for_dock_module(mode, dock, module, primary_active,))
-            .expect("scene serialization cannot fail")
+        serde_json::to_string_pretty(&scene_for_dock_module_localized(
+            mode,
+            dock,
+            module,
+            primary_active,
+            locale,
+        ))
+        .expect("scene serialization cannot fail")
     );
 }

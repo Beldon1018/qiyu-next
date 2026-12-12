@@ -30,6 +30,9 @@ core, new native shells, new design tokens, and a new release pipeline.
 - Click-to-keyboard mode with Tab, number keys, Space, and Escape handling
 - macOS status-bar and Windows notification-area menus for visibility, settings, theme editor, and quit
 - Independent settings window for theme, dock, scale, motion, mascot, and island visibility
+- First-run onboarding with explicit permission policy and no empty system prompts
+- Shared English and Simplified Chinese localization for island scenes and native windows
+- VoiceOver/Narrator semantics for module navigation and the current primary action
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -132,6 +135,9 @@ The macOS static shell smoke is:
 ./scripts/macos-frame-baseline.sh
 ./scripts/macos-theme-editor-capture.sh
 ./scripts/macos-settings-capture.sh
+./scripts/macos-onboarding-capture.sh
+./scripts/macos-localization-capture.sh
+./scripts/macos-localization-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -163,6 +169,9 @@ Module and keyboard behavior is documented in
 [`docs/NAVIGATION.md`](docs/NAVIGATION.md).
 Shell controls and persisted settings are documented in
 [`docs/SETTINGS.md`](docs/SETTINGS.md).
+See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
+[`docs/LOCALIZATION.md`](docs/LOCALIZATION.md), and
+[`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.
 
 ## License
 

@@ -25,12 +25,12 @@ enum QiyuMascotExpression: UInt32, CaseIterable {
 
     var title: String {
         switch self {
-        case .idle: return "Idle"
-        case .happy: return "Happy"
-        case .curious: return "Curious"
-        case .sleepy: return "Sleepy"
-        case .alert: return "Alert"
-        case .focus: return "Focus"
+        case .idle: return L10n.text("Idle")
+        case .happy: return L10n.text("Happy")
+        case .curious: return L10n.text("Curious")
+        case .sleepy: return L10n.text("Sleepy")
+        case .alert: return L10n.text("Alert")
+        case .focus: return L10n.text("Focus")
         }
     }
 }
@@ -45,7 +45,7 @@ enum QiyuMascotPreference: String, CaseIterable {
     case focus
 
     var title: String {
-        self == .adaptive ? "Adaptive" : expression?.title ?? "Adaptive"
+        self == .adaptive ? L10n.text("Adaptive") : expression?.title ?? L10n.text("Adaptive")
     }
 
     var expression: QiyuMascotExpression? {

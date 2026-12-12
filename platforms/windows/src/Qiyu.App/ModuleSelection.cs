@@ -30,4 +30,6 @@ internal static class ModuleSelection
         var offset = forward ? 1 : all.Length - 1;
         return all[(index + offset) % all.Length];
     }
+
+    public static string Title(this QiyuModule module) => L10n.T(module.ToString());
 }

@@ -38,3 +38,11 @@ The general settings window has a structural capture smoke:
 ```bash
 ./scripts/macos-settings-capture.sh
 ```
+
+First-run and Chinese-localization captures:
+
+```bash
+./scripts/macos-onboarding-capture.sh
+./scripts/macos-localization-capture.sh
+./scripts/macos-localization-regression.sh
+```

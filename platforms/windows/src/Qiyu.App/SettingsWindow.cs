@@ -12,6 +12,7 @@ internal sealed class SettingsWindow : Window
     private readonly Action<double> _onScale;
     private readonly Action<QiyuReduceMotionMode> _onMotion;
     private readonly Action<QiyuMascotPreference> _onMascot;
+    private readonly Action<QiyuLanguageMode> _onLanguage;
     private readonly Action<bool> _onVisibility;
     private readonly Action _onEditTheme;
     private readonly ComboBox _themeBox = new();
@@ -19,7 +20,8 @@ internal sealed class SettingsWindow : Window
     private readonly ComboBox _scaleBox = new();
     private readonly ComboBox _motionBox = new();
     private readonly ComboBox _mascotBox = new();
-    private readonly CheckBox _visibility = new() { Content = "Show Island" };
+    private readonly ComboBox _languageBox = new();
+    private readonly CheckBox _visibility = new() { Content = L10n.T("Show Island") };
     private readonly double[] _scales = [0.8, 1.0, 1.2, 1.4];
     private bool _loading;
 
@@ -29,12 +31,14 @@ internal sealed class SettingsWindow : Window
         double scale,
         QiyuReduceMotionMode motion,
         QiyuMascotPreference mascot,
+        QiyuLanguageMode language,
         bool visible,
         Action<QiyuActiveTheme> onTheme,
         Action<uint> onDock,
         Action<double> onScale,
         Action<QiyuReduceMotionMode> onMotion,
         Action<QiyuMascotPreference> onMascot,
+        Action<QiyuLanguageMode> onLanguage,
         Action<bool> onVisibility,
         Action onEditTheme)
     {
@@ -43,12 +47,13 @@ internal sealed class SettingsWindow : Window
         _onScale = onScale;
         _onMotion = onMotion;
         _onMascot = onMascot;
+        _onLanguage = onLanguage;
         _onVisibility = onVisibility;
         _onEditTheme = onEditTheme;
         _themes = ThemeStore.BuiltIns.ToList();
         if (ThemeStore.CustomTheme() is { } custom) _themes.Add(custom);
 
-        Title = "Qiyu Settings";
+        Title = L10n.T("Qiyu Settings");
         Width = 580;
         Height = 520;
         ResizeMode = ResizeMode.NoResize;
@@ -56,7 +61,7 @@ internal sealed class SettingsWindow : Window
         ShowInTaskbar = true;
         Topmost = true;
         FontFamily = QiyuFonts.Family;
-        BuildInterface(currentTheme, currentDock, scale, motion, mascot, visible);
+        BuildInterface(currentTheme, currentDock, scale, motion, mascot, language, visible);
     }
 
     private void BuildInterface(
@@ -65,13 +70,14 @@ internal sealed class SettingsWindow : Window
         double scale,
         QiyuReduceMotionMode motion,
         QiyuMascotPreference mascot,
+        QiyuLanguageMode language,
         bool visible)
     {
         _loading = true;
         var root = new StackPanel { Margin = new Thickness(30) };
         AddBlock(root, new TextBlock
         {
-            Text = "Qiyu Settings",
+            Text = L10n.T("Qiyu Settings"),
             FontSize = 24,
             FontWeight = FontWeights.SemiBold
         });
@@ -80,30 +86,30 @@ internal sealed class SettingsWindow : Window
         _themeBox.SelectedIndex = Math.Max(0, _themes.FindIndex(theme => theme.Id == currentTheme.Id));
         _themeBox.Width = 220;
         _themeBox.SelectionChanged += (_, _) => ThemeChanged();
-        var editTheme = new Button { Content = "Edit…", Width = 76, Margin = new Thickness(10, 0, 0, 0) };
+        var editTheme = new Button { Content = L10n.T("Edit…"), Width = 76, Margin = new Thickness(10, 0, 0, 0) };
         editTheme.Click += (_, _) => _onEditTheme();
-        AddBlock(root, Row("Theme", _themeBox, editTheme));
+        AddBlock(root, Row(L10n.T("Theme"), _themeBox, editTheme));
 
-        _dockBox.ItemsSource = new[] { "Top", "Bottom", "Left", "Right" };
+        _dockBox.ItemsSource = new[] { L10n.T("Top"), L10n.T("Bottom"), L10n.T("Left"), L10n.T("Right") };
         _dockBox.SelectedIndex = (int)Math.Clamp(currentDock, 0, 3);
         _dockBox.Width = 150;
         _dockBox.SelectionChanged += (_, _) => DockChanged();
-        AddBlock(root, Row("Dock", _dockBox));
+        AddBlock(root, Row(L10n.T("Dock"), _dockBox));
 
         _scaleBox.ItemsSource = _scales.Select(value => $"{value * 100:0}%").ToArray();
         _scaleBox.SelectedIndex = Enumerable.Range(0, _scales.Length)
             .MinBy(index => Math.Abs(_scales[index] - scale));
         _scaleBox.Width = 150;
         _scaleBox.SelectionChanged += (_, _) => ScaleChanged();
-        AddBlock(root, Row("Scale", _scaleBox, new TextBlock
+        AddBlock(root, Row(L10n.T("Scale"), _scaleBox, new TextBlock
         {
-            Text = "Applies after restart",
+            Text = L10n.T("Applies after restart"),
             Foreground = Brushes.Gray,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(10, 0, 0, 0)
         }));
 
-        _motionBox.ItemsSource = new[] { "Follow System", "Always Reduce", "Always Animate" };
+        _motionBox.ItemsSource = new[] { L10n.T("Follow System"), L10n.T("Always Reduce"), L10n.T("Always Animate") };
         _motionBox.SelectedIndex = motion switch
         {
             QiyuReduceMotionMode.On => 1,
@@ -112,22 +118,38 @@ internal sealed class SettingsWindow : Window
         };
         _motionBox.Width = 180;
         _motionBox.SelectionChanged += (_, _) => MotionChanged();
-        AddBlock(root, Row("Motion", _motionBox));
+        AddBlock(root, Row(L10n.T("Motion"), _motionBox));
 
         _mascotBox.ItemsSource = Enum.GetValues<QiyuMascotPreference>().Select(Display).ToArray();
         _mascotBox.SelectedIndex = Array.IndexOf(Enum.GetValues<QiyuMascotPreference>(), mascot);
         _mascotBox.Width = 180;
         _mascotBox.SelectionChanged += (_, _) => MascotChanged();
-        AddBlock(root, Row("Mascot", _mascotBox));
+        AddBlock(root, Row(L10n.T("Mascot"), _mascotBox));
+
+        _languageBox.ItemsSource = new[]
+        {
+            L10n.T("Follow System"),
+            "English",
+            "简体中文"
+        };
+        _languageBox.SelectedIndex = language switch
+        {
+            QiyuLanguageMode.English => 1,
+            QiyuLanguageMode.SimplifiedChinese => 2,
+            _ => 0
+        };
+        _languageBox.Width = 180;
+        _languageBox.SelectionChanged += (_, _) => LanguageChanged();
+        AddBlock(root, Row(L10n.T("Language"), _languageBox));
 
         _visibility.IsChecked = visible;
         _visibility.Checked += (_, _) => VisibilityChanged();
         _visibility.Unchecked += (_, _) => VisibilityChanged();
-        AddBlock(root, Row("Visibility", _visibility));
+        AddBlock(root, Row(L10n.T("Visibility"), _visibility));
 
         AddBlock(root, new TextBlock
         {
-            Text = "Theme, dock, motion, and mascot changes apply immediately. Scale is saved for the next launch.",
+            Text = L10n.T("Theme, dock, motion, mascot, and language changes are saved. Scale and language apply after restart."),
             TextWrapping = TextWrapping.Wrap,
             Foreground = Brushes.Gray,
             Width = 500
@@ -135,7 +157,7 @@ internal sealed class SettingsWindow : Window
 
         var close = new Button
         {
-            Content = "Close",
+            Content = L10n.T("Close"),
             Width = 88,
             HorizontalAlignment = HorizontalAlignment.Right,
             IsDefault = true
@@ -218,6 +240,19 @@ internal sealed class SettingsWindow : Window
         _onMascot(preference);
     }
 
+    private void LanguageChanged()
+    {
+        if (_loading || _languageBox.SelectedIndex < 0) return;
+        var mode = _languageBox.SelectedIndex switch
+        {
+            1 => QiyuLanguageMode.English,
+            2 => QiyuLanguageMode.SimplifiedChinese,
+            _ => QiyuLanguageMode.System
+        };
+        QiyuSettingsStore.Language = mode;
+        _onLanguage(mode);
+    }
+
     private void VisibilityChanged()
     {
         if (_loading) return;
@@ -228,7 +263,7 @@ internal sealed class SettingsWindow : Window
     {
         return preference switch
         {
-            QiyuMascotPreference.Adaptive => "Adaptive",
+            QiyuMascotPreference.Adaptive => L10n.T("Adaptive"),
             _ => preference.ToString()
         };
     }

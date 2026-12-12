@@ -17,13 +17,22 @@ internal sealed class TrayController : IDisposable
     {
         _onToggleVisibility = onToggleVisibility;
         var menu = new Forms.ContextMenuStrip();
-        _visibilityItem = new Forms.ToolStripMenuItem("Hide Island", null, (_, _) => onToggleVisibility());
+        _visibilityItem = new Forms.ToolStripMenuItem(
+            L10n.T("Hide Island"),
+            null,
+            (_, _) => onToggleVisibility());
         menu.Items.Add(_visibilityItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(new Forms.ToolStripMenuItem("Settings…", null, (_, _) => onSettings()));
-        menu.Items.Add(new Forms.ToolStripMenuItem("Theme Editor…", null, (_, _) => onThemeEditor()));
+        menu.Items.Add(new Forms.ToolStripMenuItem(L10n.T("Settings…"), null, (_, _) => onSettings()));
+        menu.Items.Add(new Forms.ToolStripMenuItem(
+            L10n.T("Theme Editor…"),
+            null,
+            (_, _) => onThemeEditor()));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(new Forms.ToolStripMenuItem("Quit Qiyu Next", null, (_, _) => onExit()));
+        menu.Items.Add(new Forms.ToolStripMenuItem(
+            L10n.T("Quit Qiyu Next"),
+            null,
+            (_, _) => onExit()));
 
         _notifyIcon = new Forms.NotifyIcon
         {
@@ -37,7 +46,7 @@ internal sealed class TrayController : IDisposable
 
     public void UpdateVisibility(bool visible)
     {
-        _visibilityItem.Text = visible ? "Hide Island" : "Show Island";
+        _visibilityItem.Text = L10n.T(visible ? "Hide Island" : "Show Island");
     }
 
     public void Dispose()

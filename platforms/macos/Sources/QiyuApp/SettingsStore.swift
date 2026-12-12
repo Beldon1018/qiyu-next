@@ -7,9 +7,9 @@ enum QiyuReduceMotionMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .automatic: return "Follow System"
-        case .on: return "Always Reduce"
-        case .off: return "Always Animate"
+        case .automatic: return L10n.text("Follow System")
+        case .on: return L10n.text("Always Reduce")
+        case .off: return L10n.text("Always Animate")
         }
     }
 }
@@ -19,6 +19,8 @@ enum QiyuSettingsStore {
     private static let scaleKey = "qiyu.settings.scale"
     private static let reduceMotionKey = "qiyu.settings.reduceMotion"
     private static let mascotKey = "qiyu.settings.mascot"
+    private static let languageKey = "qiyu.settings.language"
+    private static let onboardingKey = "qiyu.onboarding.completed"
 
     static var dock: QiyuDock {
         get {
@@ -30,7 +32,15 @@ enum QiyuSettingsStore {
             default: return .top
             }
         }
-        set { UserDefaults.standard.set(newValue.title.lowercased(), forKey: dockKey) }
+        set {
+            let raw = switch newValue {
+            case .top: "top"
+            case .bottom: "bottom"
+            case .left: "left"
+            case .right: "right"
+            }
+            UserDefaults.standard.set(raw, forKey: dockKey)
+        }
     }
 
     static var scale: CGFloat {
@@ -68,22 +78,45 @@ enum QiyuSettingsStore {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: mascotKey) }
     }
 
+    static var language: QiyuLanguageMode {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: languageKey),
+                  let mode = QiyuLanguageMode(rawValue: raw) else {
+                return .system
+            }
+            return mode
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: languageKey) }
+    }
+
+    static var onboardingCompleted: Bool {
+        get { UserDefaults.standard.bool(forKey: onboardingKey) }
+        set { UserDefaults.standard.set(newValue, forKey: onboardingKey) }
+    }
+
     static func smokeTest() -> Bool {
         let originalDock = dock
         let originalScale = scale
         let originalMotion = reduceMotionMode
         let originalMascot = mascot
+        let originalLanguage = language
+        let originalOnboarding = onboardingCompleted
         defer {
             dock = originalDock
             scale = originalScale
             reduceMotionMode = originalMotion
             mascot = originalMascot
+            language = originalLanguage
+            onboardingCompleted = originalOnboarding
         }
         dock = .left
         scale = 1.2
         reduceMotionMode = .on
         mascot = .focus
+        language = .simplifiedChinese
+        onboardingCompleted = true
         return dock == .left && abs(scale - 1.2) < 0.0001 &&
-            reduceMotionMode == .on && mascot == .focus
+            reduceMotionMode == .on && mascot == .focus &&
+            language == .simplifiedChinese && onboardingCompleted
     }
 }

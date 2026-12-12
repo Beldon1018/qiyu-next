@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var fullscreenMonitor: FullscreenMonitor?
     private var themeEditor: ThemeEditorWindow?
     private var settingsWindow: SettingsWindow?
+    private var onboardingWindow: OnboardingWindow?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
     private var fullscreenActive = false
@@ -34,6 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onQuit: { NSApplication.shared.terminate(nil) }
             )
             statusBar?.updateVisibility(userVisibleIsland)
+            if !QiyuSettingsStore.onboardingCompleted {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                    self?.showOnboarding()
+                }
+            }
         }
         installPointerMonitors()
         let fullscreen = FullscreenMonitor()
@@ -57,8 +63,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     )
                 } ?? false
                 let statusOK = StatusBarController.smokeTest()
+                let onboardingOK = OnboardingWindow.smokeTest()
                 let storeOK = QiyuSettingsStore.smokeTest()
-                let ok = panelOK && editorOK && settingsOK && statusOK && storeOK
+                let ok = panelOK && editorOK && settingsOK && statusOK &&
+                    onboardingOK && storeOK
+                if !ok {
+                    print(
+                        "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
+                        "settings=\(settingsOK) status=\(statusOK) " +
+                        "onboarding=\(onboardingOK) store=\(storeOK)"
+                    )
+                }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
                 NSApplication.shared.terminate(nil)
             }
@@ -128,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fullscreenMonitor?.stop()
         statusBar = nil
         settingsWindow = nil
+        onboardingWindow = nil
     }
 
     private func openThemeEditor() {
@@ -159,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             scale: QiyuScale.current,
             reduceMotionMode: QiyuSettingsStore.reduceMotionMode,
             mascot: QiyuSettingsStore.mascot,
+            language: QiyuSettingsStore.language,
             visible: userVisibleIsland,
             onTheme: { [weak panel] theme in panel?.applyTheme(theme) },
             onDock: { [weak panel] dock in
@@ -171,12 +188,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 QiyuSettingsStore.mascot = preference
                 panel?.applyMascotPreference(preference.expression)
             },
+            onLanguage: { _ in },
             onVisibility: { [weak self] visible in self?.setIslandVisible(visible) },
             onEditTheme: { [weak self] in self?.openThemeEditor() }
         )
         settings.onClosed = { [weak self] in self?.settingsWindow = nil }
         settingsWindow = settings
         settings.present()
+    }
+
+    private func showOnboarding() {
+        if let onboardingWindow {
+            onboardingWindow.present()
+            return
+        }
+        let onboarding = OnboardingWindow(
+            onContinue: {
+                QiyuSettingsStore.onboardingCompleted = true
+            },
+            onOpenSettings: { [weak self] in self?.openSettings() }
+        )
+        onboarding.onClosed = { [weak self] in self?.onboardingWindow = nil }
+        onboardingWindow = onboarding
+        onboarding.present()
     }
 
     private func toggleIslandVisibility() {

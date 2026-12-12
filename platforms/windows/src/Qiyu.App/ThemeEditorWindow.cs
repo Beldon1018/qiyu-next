@@ -13,7 +13,7 @@ internal sealed class ThemeEditorWindow : Window
     private readonly ComboBox _presetBox = new();
     private readonly TextBox _nameBox = new();
     private readonly TextBlock _status = new();
-    private readonly Button _saveButton = new() { Content = "Save", IsDefault = true };
+    private readonly Button _saveButton = new() { Content = L10n.T("Save"), IsDefault = true };
     private readonly Dictionary<QiyuThemeRole, TextBox> _colorBoxes = new();
     private readonly Dictionary<QiyuThemeRole, Border> _swatches = new();
     private string _selectedPresetId;
@@ -34,7 +34,7 @@ internal sealed class ThemeEditorWindow : Window
         _selectedPresetId = current.IsCustom ? "custom" : current.Id;
         _isCustomEdited = current.IsCustom;
 
-        Title = "Qiyu Theme Editor";
+        Title = L10n.T("Theme Editor…");
         Width = 620;
         Height = 700;
         ResizeMode = ResizeMode.NoResize;
@@ -62,26 +62,29 @@ internal sealed class ThemeEditorWindow : Window
         var root = new StackPanel { Margin = new Thickness(28) };
         AddBlock(root, new TextBlock
         {
-            Text = "Theme Tokens",
+            Text = L10n.T("Theme Tokens"),
             FontSize = 24,
             FontWeight = FontWeights.SemiBold
         });
         AddBlock(root, new TextBlock
         {
-            Text = "Choose a built-in palette or tune every semantic color.",
+            Text = L10n.T("Choose a built-in palette or tune every semantic color."),
             Foreground = Brushes.Gray
         });
 
-        _presetBox.ItemsSource = ThemeStore.BuiltIns.Select(theme => theme.Name).Append("Custom").ToArray();
+        _presetBox.ItemsSource = ThemeStore.BuiltIns
+            .Select(theme => theme.Name)
+            .Append(L10n.T("Custom"))
+            .ToArray();
         _presetBox.Width = 240;
         _presetBox.HorizontalAlignment = HorizontalAlignment.Left;
         _presetBox.SelectionChanged += (_, _) => PresetChanged();
-        AddBlock(root, FormRow("Preset", _presetBox));
+        AddBlock(root, FormRow(L10n.T("Preset"), _presetBox));
 
         _nameBox.Width = 330;
         _nameBox.HorizontalAlignment = HorizontalAlignment.Left;
         _nameBox.TextChanged += (_, _) => MarkCustom();
-        AddBlock(root, FormRow("Name", _nameBox));
+        AddBlock(root, FormRow(L10n.T("Name"), _nameBox));
 
         var colors = new Grid();
         colors.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
@@ -130,9 +133,20 @@ internal sealed class ThemeEditorWindow : Window
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right
         };
-        var reset = new Button { Content = "Reset Preset", Width = 110, Margin = new Thickness(0, 0, 8, 0) };
+        var reset = new Button
+        {
+            Content = L10n.T("Reset Preset"),
+            Width = 110,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
         reset.Click += (_, _) => ResetPreset();
-        var cancel = new Button { Content = "Cancel", Width = 88, IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button
+        {
+            Content = L10n.T("Cancel"),
+            Width = 88,
+            IsCancel = true,
+            Margin = new Thickness(0, 0, 8, 0)
+        };
         cancel.Click += (_, _) => Close();
         _saveButton.Width = 88;
         _saveButton.Click += (_, _) => Save();
@@ -236,7 +250,7 @@ internal sealed class ThemeEditorWindow : Window
         var validation = ThemeBridge.Validate(definition);
         if (validation is null)
         {
-            _status.Text = "Unable to validate the theme.";
+            _status.Text = L10n.T("Unable to validate the theme.");
             _status.Foreground = Brushes.Red;
             _saveButton.IsEnabled = false;
             return;
@@ -254,7 +268,7 @@ internal sealed class ThemeEditorWindow : Window
         }
         else
         {
-            _status.Text = "Contrast and required tokens are valid.";
+            _status.Text = L10n.T("Contrast and required tokens are valid.");
             _status.Foreground = Brushes.Gray;
         }
         var palette = QiyuPaletteExtensions.FromDefinition(definition);

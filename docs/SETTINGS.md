@@ -23,11 +23,11 @@ The independent settings window provides:
 - 80%, 100%, 120%, or 140% canvas scale
 - motion mode: follow system, always reduce, or always animate
 - mascot mode: adaptive or a pinned expression
+- language: follow system, English, or Simplified Chinese
 - island visibility
 
-Theme, dock, motion, mascot, and visibility changes apply immediately. Scale is
-stored and applied on the next launch because it changes the native canvas and
-window geometry.
+Theme, dock, motion, mascot, and visibility changes apply immediately. Scale and
+language are stored and applied on the next launch.
 
 ## Persistence
 

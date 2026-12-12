@@ -23,6 +23,9 @@ fi
 if [[ -z "${QIYU_SCALE:-}" ]]; then
   export QIYU_SCALE=1
 fi
+if [[ -z "${QIYU_LOCALE:-}" ]]; then
+  export QIYU_LOCALE=en
+fi
 QIYU_VISUAL_DIR="$OUT" platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext >/tmp/qiyu-visual.log 2>&1 &
 pid=$!
 for _ in {1..100}; do

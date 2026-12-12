@@ -37,3 +37,6 @@ compare them with:
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
+
+`localization/zh-cn` contains the Chinese island plus structural onboarding,
+settings, and theme-editor captures.

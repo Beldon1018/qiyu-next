@@ -6,15 +6,17 @@ enum SceneBridge {
         _ mode: QiyuMode,
         dock: QiyuDock = .top,
         module: QiyuModule = .music,
-        primaryActive: Bool = false
+        primaryActive: Bool = false,
+        locale: QiyuLocale? = nil
     ) -> QiyuScene {
-        guard let raw = qiyu_scene_for_dock_module_json(
+        guard let raw = qiyu_scene_for_dock_module_localized_json(
             mode.rawValue,
             dock.rawValue,
             module.rawValue,
-            primaryActive ? 1 : 0
+            primaryActive ? 1 : 0,
+            (locale ?? .current).rawValue
         ) else {
-            fatalError("qiyu_scene_for_dock_module_json returned null")
+            fatalError("qiyu_scene_for_dock_module_localized_json returned null")
         }
         defer { qiyu_string_free(raw) }
         let json = String(cString: raw)
