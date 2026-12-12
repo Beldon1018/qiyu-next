@@ -4,7 +4,14 @@ internal sealed record QiyuScene(
     double Width,
     double Height,
     string Mode,
-    List<QiyuElement> Elements);
+    List<QiyuElement> Elements,
+    QiyuPageInsets? PageInsets = null);
+
+internal readonly record struct QiyuPageInsets(double Top, double Bottom)
+{
+    internal QiyuPageInsets Interpolate(QiyuPageInsets end, double progress) => new(
+        Top + (end.Top - Top) * progress, Bottom + (end.Bottom - Bottom) * progress);
+}
 
 internal sealed record QiyuElement(
     string Id,

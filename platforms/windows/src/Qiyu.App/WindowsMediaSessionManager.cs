@@ -20,7 +20,8 @@ internal sealed record QiyuMediaSession(
     string? ArtworkRef,
     double? SystemVolume = null,
     bool? SystemMuted = null,
-    string? LyricLine = null)
+    string? LyricLine = null,
+    bool HasTimedLyrics = false)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -152,11 +153,13 @@ internal sealed class WindowsMediaSessionManager : IDisposable
                artworkRef,
                LyricLine: null);
             var audio = _systemAudio.State();
+            var line = _lyrics.ActiveLine(baseMedia, out var hasTimedLyrics);
             var media = baseMedia with
             {
                 SystemVolume = audio?.Volume,
                 SystemMuted = audio?.Muted,
-                LyricLine = _lyrics.ActiveLine(baseMedia)
+                LyricLine = line,
+                HasTimedLyrics = hasTimedLyrics
             };
             var artworkKey = $"{properties.Title}\n{properties.Artist}";
             if (artworkKey != _artworkKey)

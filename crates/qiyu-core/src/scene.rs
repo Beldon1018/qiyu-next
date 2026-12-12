@@ -80,6 +80,14 @@ impl IslandModule {
     }
 }
 
+/// Logical space removed from the maximum expanded placement. Renderers
+/// shift the whole page down by `top` and trim the outline by both values.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PageInsets {
+    pub top: f32,
+    pub bottom: f32,
+}
+
 /// A primitive scene consumed by the macOS and Windows renderers.
 ///
 /// The native shells decide how to draw these primitives, but they never decide
@@ -91,6 +99,8 @@ pub struct Scene {
     pub width: f32,
     pub height: f32,
     pub mode: IslandMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_insets: Option<PageInsets>,
     pub elements: Vec<Element>,
 }
 

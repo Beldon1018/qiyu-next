@@ -45,8 +45,9 @@ internal sealed class LyricsService : IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("QiyuNext/0.1 (LRCLIB lyrics adapter)");
     }
 
-    public string? ActiveLine(QiyuMediaSession session)
+    public string? ActiveLine(QiyuMediaSession session, out bool hasTimedLyrics)
     {
+        hasTimedLyrics = false;
         if (string.IsNullOrWhiteSpace(session.Title) ||
             string.IsNullOrWhiteSpace(session.Artist))
         {
@@ -80,6 +81,7 @@ internal sealed class LyricsService : IDisposable
                     shouldFetch = true;
                 }
             }
+            hasTimedLyrics = _currentLines.Count != 0;
             var index = _currentLines.FindLastIndex(line => line.TimeMs <= session.PositionMs);
             result = index >= 0 ? _currentLines[index].Text.Trim() : null;
             if (result?.Length == 0) result = null;

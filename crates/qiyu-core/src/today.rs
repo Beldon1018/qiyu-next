@@ -118,7 +118,7 @@ pub fn today_scene_for_dock(dock: Dock, locale: Locale, snapshot: &DailySnapshot
             ),
             CAPTION_SIZE,
         ));
-        let step = (w + 6.) / 5.;
+        let step = (w + 6.) / weather.hourly.len().clamp(1, 5) as f32;
         for (i, hour) in weather.hourly.iter().take(5).enumerate() {
             let left = x + step * i as f32;
             let width = step - 6.;
@@ -174,18 +174,23 @@ pub fn today_scene_for_dock(dock: Dock, locale: Locale, snapshot: &DailySnapshot
             "today-weather-empty",
             "text.secondary",
             x,
-            y + 66.,
+            y + 48.,
             w,
             localized(locale, "Weather unavailable"),
             BODY_SIZE,
         ));
     }
+    let calendar_y = y + match &snapshot.weather {
+        Some(weather) if !weather.hourly.is_empty() => 174.,
+        Some(_) => 104.,
+        None => 90.,
+    };
     e.push(
         ui::label(
             "today-calendar-heading",
             "text.primary",
             x,
-            y + 174.,
+            calendar_y,
             w,
             localized(locale, "Upcoming"),
             BODY_SIZE,
@@ -202,14 +207,14 @@ pub fn today_scene_for_dock(dock: Dock, locale: Locale, snapshot: &DailySnapshot
             "today-calendar-empty",
             "text.secondary",
             x,
-            y + 209.,
+            calendar_y + 28.,
             w,
             localized(locale, msg),
             13.,
         ));
     } else {
         for (i, entry) in snapshot.calendar.entries.iter().take(3).enumerate() {
-            let top = y + 201. + i as f32 * 25.;
+            let top = calendar_y + 27. + i as f32 * 25.;
             e.push(Element::rect(
                 &format!("today-event-dot-{i}"),
                 if entry.all_day { "warning" } else { "accent" },
@@ -239,7 +244,7 @@ pub fn today_scene_for_dock(dock: Dock, locale: Locale, snapshot: &DailySnapshot
             ));
         }
     }
-    ui::layer(e)
+    ui::page(dock, e)
 }
 
 pub fn today_scene_for_dock_json(

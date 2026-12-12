@@ -86,6 +86,7 @@ pub fn notification_scene_for_dock(
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         mode: IslandMode::Collapsed,
+        page_insets: None,
         elements: Vec::new(),
     };
     let items = normalize_notifications(snapshot.items.clone());
@@ -96,8 +97,10 @@ pub fn notification_scene_for_dock(
     let Some(item) = visible.first() else {
         return scene;
     };
-    let card = notification_card_rect(dock);
     let (title, body) = preview_text(item, snapshot.preview_mode, locale);
+    let compact = body.is_empty();
+    let card = card_rect(dock, if compact { 64. } else { CARD_HEIGHT });
+    let badge_top = (card.height - 42.) / 2.;
     let unread = visible.len();
 
     let x = card.x;
@@ -124,7 +127,7 @@ pub fn notification_scene_for_dock(
         "notification-badge",
         role,
         x + 16.,
-        y + 21.,
+        y + badge_top,
         42.,
         42.,
         13.,
@@ -134,7 +137,7 @@ pub fn notification_scene_for_dock(
             "notification-badge-text",
             "surface",
             x + 16.,
-            y + 30.,
+            y + badge_top + 9.,
             42.,
             24.,
             &app_initial(&item.app_name),
@@ -148,7 +151,7 @@ pub fn notification_scene_for_dock(
             "notification-icon",
             "notification-icon",
             x + 16.,
-            y + 21.,
+            y + badge_top,
             42.,
             42.,
             13.,
@@ -160,7 +163,7 @@ pub fn notification_scene_for_dock(
             role,
             x + 72.,
             y + 10.,
-            card.width - 120.,
+            card.width - if compact && unread > 1 { 148. } else { 120. },
             &item.app_name,
             12.,
         )
@@ -172,35 +175,39 @@ pub fn notification_scene_for_dock(
             "text.primary",
             x + 72.,
             y + 28.,
-            card.width - 120.,
-            &title,
+            card.width - if compact && unread > 1 { 148. } else { 120. },
+            title,
             16.,
         )
         .semibold(),
     );
-    e.push(crate::ui::label(
-        "notification-body",
-        "text.secondary",
-        x + 72.,
-        y + 53.,
-        card.width - 120.,
-        &body,
-        13.,
-    ));
+    if !compact {
+        e.push(crate::ui::label(
+            "notification-body",
+            "text.secondary",
+            x + 72.,
+            y + 53.,
+            card.width - 120.,
+            body,
+            13.,
+        ));
+    }
     if unread > 1 {
+        let count_x = x + card.width - if compact { 69. } else { 38. };
+        let count_y = y + if compact { 21. } else { 45. };
         e.push(Element::circle(
             "notification-count-bg",
             role,
-            x + card.width - 38.,
-            y + 45.,
+            count_x,
+            count_y,
             22.,
         ));
         e.push(
             Element::text(
                 "notification-count",
                 "surface",
-                x + card.width - 38.,
-                y + 48.,
+                count_x,
+                count_y + 3.,
                 22.,
                 18.,
                 &unread.to_string(),
@@ -210,7 +217,12 @@ pub fn notification_scene_for_dock(
             .semibold(),
         );
     }
-    crate::ui::cross(e, "notification-dismiss-hit", x + card.width - 42., y + 9.);
+    crate::ui::cross(
+        e,
+        "notification-dismiss-hit",
+        x + card.width - 42.,
+        y + if compact { 17. } else { 9. },
+    );
     scene
 }
 
@@ -224,6 +236,10 @@ pub fn notification_scene_for_dock_json(
 }
 
 pub fn notification_card_rect(dock: Dock) -> Rect {
+    card_rect(dock, CARD_HEIGHT)
+}
+
+fn card_rect(dock: Dock, height: f32) -> Rect {
     let island = panel_placement(
         Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT),
         dock,
@@ -237,35 +253,33 @@ pub fn notification_card_rect(dock: Dock) -> Rect {
         ),
         Dock::Bottom => (
             (CANVAS_WIDTH - CARD_WIDTH) / 2.0,
-            island.y - CARD_HEIGHT - CARD_GAP,
+            island.y - height - CARD_GAP,
         ),
         Dock::Left => (
             island.x + island.width + CARD_GAP,
-            (CANVAS_HEIGHT - CARD_HEIGHT) / 2.0,
+            (CANVAS_HEIGHT - height) / 2.0,
         ),
         Dock::Right => (
             island.x - CARD_WIDTH - CARD_GAP,
-            (CANVAS_HEIGHT - CARD_HEIGHT) / 2.0,
+            (CANVAS_HEIGHT - height) / 2.0,
         ),
     };
-    Rect::new(x, y, CARD_WIDTH, CARD_HEIGHT)
+    Rect::new(x, y, CARD_WIDTH, height)
 }
 
 fn preview_text(
     item: &NotificationItem,
     mode: NotificationPreviewMode,
     locale: Locale,
-) -> (String, String) {
+) -> (&str, &str) {
+    let title = item.title.trim();
+    let body = item.body.trim();
+    let fallback = localized(locale, "New message");
     match mode {
-        NotificationPreviewMode::Full => (item.title.clone(), item.body.clone()),
-        NotificationPreviewMode::TitleOnly => (
-            item.title.clone(),
-            localized(locale, "Message hidden").to_owned(),
-        ),
-        NotificationPreviewMode::Hidden => (
-            localized(locale, "New message").to_owned(),
-            localized(locale, "Open app to view").to_owned(),
-        ),
+        NotificationPreviewMode::Hidden => (fallback, ""),
+        NotificationPreviewMode::TitleOnly => (if title.is_empty() { fallback } else { title }, ""),
+        NotificationPreviewMode::Full if title.is_empty() && !body.is_empty() => (body, ""),
+        NotificationPreviewMode::Full => (if title.is_empty() { fallback } else { title }, body),
     }
 }
 
@@ -283,12 +297,8 @@ fn app_initial(app_name: &str) -> String {
 
 fn localized(locale: Locale, key: &'static str) -> &'static str {
     match (locale, key) {
-        (Locale::ZhCn, "Message hidden") => "消息内容已隐藏",
-        (_, "Message hidden") => "Message hidden",
         (Locale::ZhCn, "New message") => "新消息",
         (_, "New message") => "New message",
-        (Locale::ZhCn, "Open app to view") => "打开应用查看",
-        (_, "Open app to view") => "Open app to view",
         _ => key,
     }
 }
@@ -345,13 +355,8 @@ mod tests {
             .iter()
             .find(|element| element.id == "notification-title")
             .unwrap();
-        let body = scene
-            .elements
-            .iter()
-            .find(|element| element.id == "notification-body")
-            .unwrap();
         assert_eq!(title.text.as_deref(), Some("新消息"));
-        assert_eq!(body.text.as_deref(), Some("打开应用查看"));
+        assert!(!scene.elements.iter().any(|e| e.id == "notification-body"));
         assert!(!scene.elements.iter().any(|element| {
             element.text.as_deref() == Some("Alice") || element.text.as_deref() == Some("Hello")
         }));

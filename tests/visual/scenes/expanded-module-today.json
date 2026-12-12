@@ -2,6 +2,10 @@
   "width": 760.0,
   "height": 480.0,
   "mode": "expanded",
+  "pageInsets": {
+    "top": 0.0,
+    "bottom": 141.0
+  },
   "elements": [
     {
       "id": "surface",
@@ -700,7 +704,7 @@
       "x": 182.0,
       "y": 60.0,
       "width": 396.0,
-      "height": 290.0,
+      "height": 149.0,
       "radius": 0.0,
       "opacity": 0.0,
       "strokeWidth": 0.0,
@@ -729,7 +733,7 @@
       "kind": "text",
       "role": "text.secondary",
       "x": 203.0,
-      "y": 126.0,
+      "y": 108.0,
       "width": 354.0,
       "height": 20.0,
       "radius": 0.0,
@@ -744,7 +748,7 @@
       "kind": "text",
       "role": "text.primary",
       "x": 203.0,
-      "y": 234.0,
+      "y": 150.0,
       "width": 354.0,
       "height": 20.0,
       "radius": 0.0,
@@ -760,7 +764,7 @@
       "kind": "text",
       "role": "text.secondary",
       "x": 203.0,
-      "y": 269.0,
+      "y": 178.0,
       "width": 354.0,
       "height": 19.0,
       "radius": 0.0,

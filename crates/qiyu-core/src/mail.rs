@@ -108,7 +108,7 @@ pub fn mail_scene_for_dock(dock: Dock, locale: Locale, snapshot: &MailSnapshot) 
     let code = snapshot
         .verification_code
         .as_deref()
-        .filter(|_| snapshot.state == MailState::Ready);
+        .filter(|code| snapshot.state == MailState::Ready && !code.trim().is_empty());
     if let Some(code) = code {
         e.push(
             Element::rect("mail-code-panel", "accent", x, y + 70., w, 65., 16.).with_opacity(0.12),
@@ -171,6 +171,9 @@ pub fn mail_scene_for_dock(dock: Dock, locale: Locale, snapshot: &MailSnapshot) 
             MailState::Ready => None,
         };
     if let Some(value) = state {
+        if code.is_none() {
+            e.push(ui::rule("mail-empty-rule", x, y + 70., w));
+        }
         e.push(Element::text(
             "mail-state",
             if snapshot.state == MailState::Error {
@@ -179,7 +182,7 @@ pub fn mail_scene_for_dock(dock: Dock, locale: Locale, snapshot: &MailSnapshot) 
                 "text.secondary"
             },
             x,
-            y + if code.is_some() { 173. } else { 138. },
+            y + if code.is_some() { 153. } else { 89. },
             w,
             24.,
             value,
@@ -243,7 +246,7 @@ pub fn mail_scene_for_dock(dock: Dock, locale: Locale, snapshot: &MailSnapshot) 
             ));
         }
     }
-    ui::layer(e)
+    ui::page(dock, e)
 }
 
 pub fn extract_verification_code(text: &str) -> Option<String> {

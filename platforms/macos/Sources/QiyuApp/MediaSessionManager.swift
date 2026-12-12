@@ -17,6 +17,7 @@ struct QiyuMediaSession: Codable, Equatable {
     let lyricLine: String?
     let systemVolume: Double?
     let systemMuted: Bool?
+    var hasTimedLyrics: Bool? = nil
 
     var jsonString: String? {
         guard let data = try? JSONEncoder().encode(self) else { return nil }
@@ -38,12 +39,14 @@ struct QiyuMediaSession: Codable, Equatable {
             artworkRef: artworkRef,
             lyricLine: lyricLine,
             systemVolume: systemVolume,
-            systemMuted: systemMuted
+            systemMuted: systemMuted,
+            hasTimedLyrics: hasTimedLyrics
         )
     }
 
     func replacingPresentation(
         lyricLine: String?,
+        hasTimedLyrics: Bool,
         systemVolume: Double?,
         systemMuted: Bool?
     ) -> QiyuMediaSession {
@@ -61,7 +64,8 @@ struct QiyuMediaSession: Codable, Equatable {
             artworkRef: artworkRef,
             lyricLine: lyricLine,
             systemVolume: systemVolume,
-            systemMuted: systemMuted
+            systemMuted: systemMuted,
+            hasTimedLyrics: hasTimedLyrics
         )
     }
 }
@@ -379,8 +383,10 @@ final class MediaSessionManager {
     private func publish(_ session: QiyuMediaSession?, image overrideImage: NSImage?) {
         let displaySession = session.map { session in
             let audio = systemAudio.state()
+            let line = lyricsService.line(for: session)
             return session.replacingPresentation(
-                lyricLine: lyricsService.line(for: session),
+                lyricLine: line,
+                hasTimedLyrics: lyricsService.hasTimeline(for: session),
                 systemVolume: audio?.volume,
                 systemMuted: audio?.muted
             )

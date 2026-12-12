@@ -36,6 +36,10 @@ final class LyricsService {
         activeTask?.cancel()
     }
 
+    func hasTimeline(for session: QiyuMediaSession) -> Bool {
+        currentKey == Self.key(for: session) && !currentLines.isEmpty
+    }
+
     func line(for session: QiyuMediaSession) -> String? {
         guard !session.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !session.artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

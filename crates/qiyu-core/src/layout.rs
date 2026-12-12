@@ -1,6 +1,6 @@
 use crate::localization::{text, Locale};
 use crate::module_preferences::{module_key, ModulePreferences};
-use crate::placement::{panel_placement, Dock};
+use crate::placement::Dock;
 use crate::scene::{Align, Element, IslandMode, IslandModule, Rect, Scene};
 
 use crate::tokens::*;
@@ -60,11 +60,11 @@ pub fn scene_for_module_configured_localized(
 ) -> Scene {
     match mode {
         IslandMode::Collapsed => glance_scene(Dock::Top, locale, &Glance::default()),
-        IslandMode::Expanded => expanded(module, primary_active, locale, preferences),
+        IslandMode::Expanded => expanded(Dock::Top, module, primary_active, locale, preferences),
     }
 }
 
-/// Translates the canonical scene so the island body sits on another dock.
+/// Lays out the island body and the active page for the selected dock.
 /// Side docks use a vertical capsule and a horizontal expanded view.
 pub fn scene_for_dock(mode: IslandMode, dock: Dock) -> Scene {
     scene_for_dock_module(mode, dock, IslandModule::Music, false)
@@ -107,18 +107,7 @@ pub fn scene_for_dock_module_configured_localized(
     if mode == IslandMode::Collapsed {
         return glance_scene(dock, locale, &Glance::default());
     }
-    let mut scene =
-        scene_for_module_configured_localized(mode, module, primary_active, locale, preferences);
-    let base = island_rect(mode);
-    let target =
-        panel_placement(Rect::new(0.0, 0.0, CANVAS_WIDTH, CANVAS_HEIGHT), dock, mode).island;
-    let dx = target.x - base.x;
-    let dy = target.y - base.y;
-    for element in &mut scene.elements {
-        element.x += dx;
-        element.y += dy;
-    }
-    scene
+    expanded(dock, module, primary_active, locale, preferences)
 }
 
 /// The native clock and current activity are sampled outside the renderer.
@@ -361,17 +350,16 @@ pub fn glance_scene(dock: Dock, locale: Locale, data: &Glance) -> Scene {
 }
 
 fn expanded(
+    dock: Dock,
     module: IslandModule,
     primary_active: bool,
     locale: Locale,
     preferences: &ModulePreferences,
 ) -> Scene {
     let selected = preferences.selected_module(module);
-    let mut scene = deck(Dock::Top, selected, locale, preferences);
+    let scene = deck(dock, selected, locale, preferences);
     let content = match selected {
-        IslandModule::Music => {
-            crate::media::player(Dock::Top, locale, &crate::MediaSession::default())
-        }
+        IslandModule::Music => crate::media::player(dock, locale, &crate::MediaSession::default()),
         IslandModule::Focus => {
             let state = crate::ProductivitySnapshot {
                 focus: crate::FocusState {
@@ -385,13 +373,13 @@ fn expanded(
                 },
                 ..Default::default()
             };
-            crate::focus_scene_for_dock(Dock::Top, locale, &state)
+            crate::focus_scene_for_dock(dock, locale, &state)
         }
-        IslandModule::Tasks => crate::tasks_scene_for_dock(Dock::Top, locale, &Default::default()),
-        IslandModule::Today => crate::today_scene_for_dock(Dock::Top, locale, &Default::default()),
-        IslandModule::Shelf => crate::shelf_scene_for_dock(Dock::Top, locale, &Default::default()),
+        IslandModule::Tasks => crate::tasks_scene_for_dock(dock, locale, &Default::default()),
+        IslandModule::Today => crate::today_scene_for_dock(dock, locale, &Default::default()),
+        IslandModule::Shelf => crate::shelf_scene_for_dock(dock, locale, &Default::default()),
         IslandModule::Mail => crate::mail_scene_for_dock(
-            Dock::Top,
+            dock,
             locale,
             &crate::MailSnapshot {
                 state: crate::MailState::NeedsSetup,
@@ -399,8 +387,7 @@ fn expanded(
             },
         ),
     };
-    scene.elements.extend(content.elements);
-    scene
+    ui::compose(scene, content)
 }
 
 /// Base layer for every module. The first `main-card` begins the replaceable content.

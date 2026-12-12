@@ -63,6 +63,14 @@ When reduced motion is enabled:
 
 `QIYU_REDUCE_MOTION=0|1` is available for deterministic smoke tests.
 
+## Content height
+
+Page changes and row insertions or removals use the module crossfade timer to
+interpolate the outline trims. A second resize starts from the displayed
+shape. Reduced motion resolves the new size immediately. Repeated snapshots of
+the same height leave the timer alone. A timed lyric track keeps its line slot
+during the intro and instrumental gaps.
+
 ## Verification
 
 ```bash

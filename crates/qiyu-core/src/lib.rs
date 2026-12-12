@@ -56,7 +56,7 @@ pub use productivity::{
     focus_scene_for_dock, tasks_scene_for_dock, FocusPhase, FocusState, ProductivitySnapshot,
     TaskItem,
 };
-pub use scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
+pub use scene::{Align, Element, ElementKind, IslandMode, IslandModule, PageInsets, Rect, Scene};
 pub use shelf::{shelf_scene_for_dock, ClipboardItem, ShelfSnapshot};
 pub use telemetry::{
     telemetry_scene_for_dock, telemetry_scene_for_dock_json, temporal_scene_for_dock,

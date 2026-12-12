@@ -16,6 +16,7 @@ final class IslandPanel: NSPanel {
     private var activeScreen: NSScreen?
     private var screenTimer: Timer?
     private var isDragging = false
+    private var lastPointerBounds: NSRect?
     private var keyboardFocused = false
     private var freePlacement = false
     private let pinnedScreenIndex: Int? = {
@@ -61,7 +62,14 @@ final class IslandPanel: NSPanel {
         container.addSubview(islandView)
         contentView = container
         islandView.onVisualUpdate = { [weak self] rect, radius in
-            self?.backdrop.updateMask(rect: rect, radius: radius)
+            guard let self else { return }
+            self.backdrop.updateMask(rect: rect, radius: radius)
+            // A shorter page can uncover a stationary pointer without a mouse move.
+            guard self.lastPointerBounds != rect, !self.isDragging,
+                  !LocalStorage.isolated, self.isVisible else { return }
+            self.lastPointerBounds = rect
+            let inside = self.islandView.containsScreenPoint(NSEvent.mouseLocation, in: self, includeNotification: true)
+            if self.ignoresMouseEvents == inside { self.ignoresMouseEvents = !inside }
         }
         islandView.onDragBegan = { [weak self] in self?.beginDrag() }
         islandView.onDragMoved = { [weak self] delta in self?.drag(by: delta) }
@@ -204,6 +212,7 @@ final class IslandPanel: NSPanel {
     }
 
     func applyNotificationSnapshot(_ snapshot: QiyuNotificationSnapshot?) {
+        lastPointerBounds = nil
         islandView.applyNotificationSnapshot(snapshot)
     }
 
@@ -603,6 +612,7 @@ final class IslandPanel: NSPanel {
         }
         guard !islandView.isAnimating else { return fail("animation timer still active") }
 
+        guard islandView.runAdaptiveLayoutSmokeTest() else { return fail("adaptive placement, resizing or hit targets") }
         guard islandView.runDeckSmokeTest() else { return fail("deck settings, navigation or playback hit targets") }
         guard islandView.runNotificationSmokeTest() else {
             return fail("notification banner hit-testing failed")
@@ -718,6 +728,16 @@ final class IslandView: NSView {
     private var module: QiyuModule
     private var primaryState: [QiyuModule: Bool]
     private var moduleProgress: CGFloat = 1
+    private var resizeStart = QiyuPageInsets.zero
+    private var targetInsets: QiyuPageInsets {
+        if showingOverview { return .zero }
+        return (detailScene(for: module) ?? expandedScene).pageInsets ?? .zero
+    }
+    private var pageInsets: QiyuPageInsets {
+        resizeStart.interpolated(to: targetInsets, progress: moduleProgress)
+    }
+    private var pageOriginY: CGFloat { oledOffset.y + pageInsets.top }
+
     private var moduleAnimation: Timer?
     private var moduleAnimationStartedAt = Date()
     private var keepsExpandedForKeyboard = false
@@ -927,7 +947,7 @@ final class IslandView: NSView {
         }
         let local = NSRect(
             x: CGFloat(element.x) * scale + oledOffset.x * scale,
-            y: CGFloat(element.y) * scale + oledOffset.y * scale,
+            y: (CGFloat(element.y) + pageOriginY) * scale,
             width: max(1, CGFloat(element.width) * scale),
             height: max(minimumHeight, CGFloat(element.height) * scale)
         )
@@ -952,7 +972,7 @@ final class IslandView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        return islandOutline.contains(local) || notificationHitRect.contains(local) ? self : nil
+        return islandOutline.contains(local) || notificationContains(local) ? self : nil
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -982,7 +1002,7 @@ final class IslandView: NSView {
         let local = convert(event.locationInWindow, from: nil)
         requestExpanded(islandOutline.contains(local))
         guard progress > 0.9 else { return }
-        let scenePoint = NSPoint(x: local.x / scale - oledOffset.x, y: local.y / scale - oledOffset.y)
+        let scenePoint = NSPoint(x: local.x / scale - oledOffset.x, y: local.y / scale - pageOriginY)
         let controls = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
         let hovered = controls.first { item in
             item.id != "main-card" && (!showingOverview || item.id.hasPrefix("nav-hit-") ||
@@ -1018,7 +1038,7 @@ final class IslandView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let local = convert(event.locationInWindow, from: nil)
-        if notificationHitRect.contains(local) {
+        if notificationContains(local) {
             notificationClickArmed = true
             return
         }
@@ -1113,37 +1133,59 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
-    func applyProductivitySnapshot(_ snapshot: QiyuProductivitySnapshot?) {
-        productivitySnapshot = snapshot
-        refreshGlance()
-        if let json = snapshot?.jsonString {
-            tasksScene = SceneBridge.tasksScene(dock: dock, snapshotJSON: json)
-            focusScene = SceneBridge.focusScene(dock: dock, snapshotJSON: json)
-        } else {
-            tasksScene = nil
-            focusScene = nil
+    // Reuse the module crossfade for row insertions and removals. Retarget
+    // from the current interpolated outline, even during a rapid second edit.
+    private func updateDetail(_ update: () -> Void) {
+        let old = detailScene(for: module)
+        let oldTarget = targetInsets
+        let start = pageInsets
+        update()
+        if oldTarget != targetInsets && progress > 0.9 && !reduceMotion && !fixtureMode {
+            clearHover()
+            resizeStart = start
+            outgoingOverview = false
+            outgoingModuleScene = expandedScene
+            outgoingDetailScene = old
+            moduleProgress = 0
+            startModuleAnimation()
         }
         needsDisplay = true
+    }
+
+    func applyProductivitySnapshot(_ snapshot: QiyuProductivitySnapshot?) {
+        updateDetail {
+            productivitySnapshot = snapshot
+            refreshGlance()
+            if let json = snapshot?.jsonString {
+                tasksScene = SceneBridge.tasksScene(dock: dock, snapshotJSON: json)
+                focusScene = SceneBridge.focusScene(dock: dock, snapshotJSON: json)
+            } else {
+                tasksScene = nil
+                focusScene = nil
+            }
+        }
     }
 
     func applyShelfSnapshot(_ snapshot: QiyuShelfSnapshot?) {
-        shelfSnapshot = snapshot
-        if let json = snapshot?.jsonString {
-            shelfScene = SceneBridge.shelfScene(dock: dock, snapshotJSON: json)
-        } else {
-            shelfScene = nil
+        updateDetail {
+            shelfSnapshot = snapshot
+            if let json = snapshot?.jsonString {
+                shelfScene = SceneBridge.shelfScene(dock: dock, snapshotJSON: json)
+            } else {
+                shelfScene = nil
+            }
         }
-        needsDisplay = true
     }
 
     func applyMailSnapshot(_ snapshot: QiyuMailSnapshot?) {
-        mailSnapshot = snapshot
-        if let json = snapshot?.jsonString {
-            mailScene = SceneBridge.mailScene(dock: dock, snapshotJSON: json)
-        } else {
-            mailScene = nil
+        updateDetail {
+            mailSnapshot = snapshot
+            if let json = snapshot?.jsonString {
+                mailScene = SceneBridge.mailScene(dock: dock, snapshotJSON: json)
+            } else {
+                mailScene = nil
+            }
         }
-        needsDisplay = true
     }
 
     func applyModulePreferences(_ preferences: QiyuModulePreferences) {
@@ -1173,6 +1215,7 @@ final class IslandView: NSView {
     private func showPage(_ newModule: QiyuModule, overview: Bool, animated: Bool) {
         guard (newModule != module || overview != showingOverview),
               modulePreferences.isEnabled(newModule) else { return }
+        resizeStart = pageInsets
         outgoingOverview = showingOverview
         showingOverview = overview
         if overview {
@@ -1235,6 +1278,7 @@ final class IslandView: NSView {
         let updated = !(primaryState[module] ?? false)
         primaryState[module] = updated
         let outgoing = expandedScene
+        resizeStart = pageInsets
         expandedScene = sceneForModule(module)
         if !reduceMotion, progress > 0.9 {
             outgoingOverview = false
@@ -1483,7 +1527,10 @@ final class IslandView: NSView {
         let metadataChanged = previous?.id != session?.id ||
             previous?.title != session?.title ||
             previous?.artist != session?.artist
-        if metadataChanged, !showingOverview, !reduceMotion, progress > 0.9 {
+        if metadataChanged || incoming.pageInsets != outgoing.pageInsets,
+           !showingOverview, !reduceMotion, !fixtureMode, progress > 0.9 {
+            resizeStart = pageInsets
+            clearHover()
             outgoingOverview = false
             outgoingModuleScene = outgoing
             outgoingDetailScene = nil
@@ -1541,19 +1588,85 @@ final class IslandView: NSView {
     }
 
     func applyDailySnapshot(_ snapshot: QiyuDailySnapshot?) {
-        dailySnapshot = snapshot
-        refreshGlance()
-        todayScene = snapshot.flatMap {
-            guard let json = $0.jsonString else { return nil }
-            return SceneBridge.todayScene(dock: dock, snapshotJSON: json)
+        updateDetail {
+            dailySnapshot = snapshot
+            refreshGlance()
+            todayScene = snapshot.flatMap {
+                guard let json = $0.jsonString else { return nil }
+                return SceneBridge.todayScene(dock: dock, snapshotJSON: json)
+            }
         }
-        needsDisplay = true
     }
 
     static let smokeMedia = QiyuMediaSession(id: "demo", source: "Sample", title: "Long title · 长歌名", artist: "Artist",
                                       album: "", durationMs: 1000, positionMs: 500, state: "playing",
                                       canPrevious: true, canNext: true, artworkRef: nil, lyricLine: nil,
                                       systemVolume: 0.5, systemMuted: false)
+
+    func runAdaptiveLayoutSmokeTest() -> Bool {
+        let saved = (dock, module, modulePreferences, mediaSession, oledOffset)
+        let savedToggle = onMediaToggle
+        var toggles = 0
+        onMediaToggle = { toggles += 1 }
+        defer {
+            onMediaToggle = savedToggle
+            setProgressForVisual(0)
+            setDock(saved.0)
+            applyModulePreferences(saved.2)
+            selectModule(saved.1, animated: false)
+            applyMediaSession(saved.3)
+            setOledOffset(saved.4)
+        }
+        applyModulePreferences(.standard)
+        selectModule(.music, animated: false)
+        setOledOffset(QiyuOffset(x: 1, y: -1))
+        for edge in QiyuDock.allCases {
+            func fail(_ message: String) -> Bool {
+                print("QIYU_ADAPTIVE_FAIL \(edge) \(message)")
+                return false
+            }
+            setProgressForVisual(0)
+            setDock(edge)
+            applyMediaSession(nil)
+            let capsule = currentIslandRect
+            setProgressForVisual(1)
+            let idle = currentIslandRect
+            // Placement crosses the ABI as f32, then AppKit interpolates in CGFloat.
+            guard idle.insetBy(dx: -0.001, dy: -0.001).contains(capsule),
+                  !islandOutline.contains(NSPoint(x: idle.midX, y: idle.maxY + 1))
+            else { return fail("bounds \(capsule) to \(idle)") }
+            applyMediaSession(Self.smokeMedia)
+            if !reduceMotion {
+                guard currentIslandRect == idle, isModuleAnimating else { return fail("transition start") }
+                moduleProgress = 0.45
+                let midway = currentIslandRect
+                toggleOverview()
+                guard currentIslandRect == midway else { return fail("resize interruption") }
+                toggleOverview(animated: false)
+            }
+            let playing = currentIslandRect
+            guard playing.height > idle.height else { return fail("player height") }
+            let anchor: (NSRect) -> CGFloat = { rect in
+                switch edge {
+                case .top: return rect.minY
+                case .bottom: return rect.maxY
+                case .left, .right: return rect.midY
+                }
+            }
+            guard abs(anchor(playing) - anchor(idle)) < 0.01,
+                  let track = expandedScene.elements.first(where: { $0.id == "media-progress-track" }),
+                  let window, let frame = accessibilityFrame(forSceneID: "media-toggle"),
+                  islandRectInScreen(window: window).contains(frame) else { return fail("anchor, track, or accessibility frame") }
+            let seekPoint = NSPoint(x: playing.midX,
+                y: playing.minY + (track.y - CGFloat(expandedPlacement.island.y) / scale + track.height / 2) * scale)
+            guard let position = mediaSeekPosition(at: seekPoint), abs(position - 500) < 0.1 else { return fail("seek at \(seekPoint)") }
+            let local = window.convertFromScreen(frame)
+            let before = toggles
+            handleNonDragClick(at: convert(NSPoint(x: local.midX, y: local.midY), from: nil))
+            guard toggles == before + 1 else { return fail("play button") }
+        }
+        return toggles == QiyuDock.allCases.count
+    }
 
     func runDeckSmokeTest() -> Bool {
         let previousPreferences = modulePreferences
@@ -1630,8 +1743,14 @@ final class IslandView: NSView {
             setProgressForVisual(0)
         }
         let surface = notificationHitRect
-        guard !surface.isEmpty else { return false }
-        handleNotificationClick(at: NSPoint(x: surface.midX, y: surface.midY))
+        guard !surface.isEmpty, !notificationContains(NSPoint(x: surface.minX + 1, y: surface.minY + 1)) else {
+            return false
+        }
+        applyNotificationSnapshot(QiyuNotificationSnapshot(items: snapshot.items, previewMode: .hidden, doNotDisturb: false))
+        let compact = notificationHitRect
+        guard compact.height < surface.height,
+              !notificationContains(NSPoint(x: surface.midX, y: surface.maxY - 1)) else { return false }
+        handleNotificationClick(at: NSPoint(x: compact.midX, y: compact.midY))
         guard let dismiss = notificationScene?.elements.first(where: {
             $0.id == "notification-dismiss-hit"
         }) else { return false }
@@ -1821,10 +1940,10 @@ final class IslandView: NSView {
             x: (CGFloat(element.x) + CGFloat(element.width) / 2) * scale +
                 oledOffset.x * scale,
             y: (CGFloat(element.y) + CGFloat(element.height) / 2) * scale +
-                oledOffset.y * scale
+                pageOriginY * scale
         )
         let sceneX = point.x / scale - oledOffset.x
-        let sceneY = point.y / scale - oledOffset.y
+        let sceneY = point.y / scale - pageOriginY
         guard elementContains(id: id, point: point, minimumSize: 1),
               sceneX >= element.x,
               sceneY >= element.y else {
@@ -1888,7 +2007,7 @@ final class IslandView: NSView {
             return nil
         }
         let sceneX = point.x / scale - oledOffset.x
-        let sceneY = point.y / scale - oledOffset.y
+        let sceneY = point.y / scale - pageOriginY
         if requiresHit {
             let hit = NSRect(
                 x: CGFloat(track.x) - 8,
@@ -1912,7 +2031,7 @@ final class IslandView: NSView {
     }
 
     private func handleNonDragClick(at point: NSPoint) {
-        if progress < 0.2, notificationHitRect.contains(point) {
+        if progress < 0.2, notificationContains(point) {
             handleNotificationClick(at: point)
             return
         }
@@ -2010,7 +2129,7 @@ final class IslandView: NSView {
     }
 
     private func handleNotificationClick(at point: NSPoint) {
-        guard progress < 0.2,
+        guard notificationContains(point),
               let scene = notificationScene,
               let dismiss = scene.elements.first(where: {
                   $0.id == "notification-dismiss-hit"
@@ -2030,6 +2149,15 @@ final class IslandView: NSView {
         } else {
             onNotificationOpen?()
         }
+    }
+
+    private func notificationContains(_ point: NSPoint) -> Bool {
+        let rect = notificationHitRect
+        guard rect.contains(point), let surface = notificationScene?.elements.first(where: {
+            $0.id == "notification-surface"
+        }) else { return false }
+        let radius = CGFloat(surface.radius) * scale
+        return NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).contains(point)
     }
 
     private var notificationHitRect: NSRect {
@@ -2058,7 +2186,7 @@ final class IslandView: NSView {
             element.id == id
         }) else { return false }
         let sceneX = point.x / scale - oledOffset.x
-        let sceneY = point.y / scale - oledOffset.y
+        let sceneY = point.y / scale - pageOriginY
         let width = max(minimumSize, CGFloat(element.width))
         let height = max(minimumSize, CGFloat(element.height))
         let rect = NSRect(
@@ -2326,7 +2454,10 @@ final class IslandView: NSView {
     var currentIslandRect: NSRect {
         let p = progress
         let collapsed = nsRect(collapsedPlacement.island)
-        let expanded = nsRect(expandedPlacement.island)
+        var expanded = nsRect(expandedPlacement.island)
+        let insets = pageInsets
+        expanded.origin.y += insets.top * scale
+        expanded.size.height -= (insets.top + insets.bottom) * scale
         return NSRect(
             x: collapsed.origin.x + (expanded.origin.x - collapsed.origin.x) * p + oledOffset.x * scale,
             y: collapsed.origin.y + (expanded.origin.y - collapsed.origin.y) * p + oledOffset.y * scale,
@@ -2360,7 +2491,7 @@ final class IslandView: NSView {
 
     func containsScreenPoint(_ point: NSPoint, in window: NSWindow, includeNotification: Bool = false) -> Bool {
         let local = NSPoint(x: point.x - window.frame.minX, y: window.frame.maxY - point.y)
-        return islandOutline.contains(local) || (includeNotification && notificationHitRect.contains(local))
+        return islandOutline.contains(local) || (includeNotification && notificationContains(local))
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -2393,6 +2524,7 @@ final class IslandView: NSView {
         let expanded = max(0, (progress - QiyuTokens.contentFadeStart) / (1 - QiyuTokens.contentFadeStart))
         if compact > 0 { draw(scene: collapsedScene, alpha: compact) }
         if expanded > 0 {
+            context.translateBy(x: 0, y: pageInsets.top)
             if let outgoingModuleScene, moduleProgress < 1 {
                 drawModule(outgoingModuleScene, detail: outgoingDetailScene, overview: outgoingOverview,
                            alpha: expanded * (1 - moduleProgress))

@@ -1,7 +1,7 @@
 //! Shared island metrics and vector primitives. All coordinates are logical points.
 use crate::layout::{CANVAS_HEIGHT, CANVAS_WIDTH};
 use crate::placement::{panel_placement, Dock};
-use crate::scene::{Align, Element, IslandMode, IslandModule, Rect, Scene};
+use crate::scene::{Align, Element, IslandMode, IslandModule, PageInsets, Rect, Scene};
 use crate::tokens::*;
 
 pub(crate) fn island(dock: Dock, mode: IslandMode) -> Rect {
@@ -48,8 +48,61 @@ pub(crate) fn layer(elements: Vec<Element>) -> Scene {
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,
         mode: IslandMode::Expanded,
+        page_insets: None,
         elements,
     }
+}
+
+/// Measure only the visible rows and their actual hit targets. The first
+/// `main-card` is a layer boundary, so its original height is excluded.
+pub(crate) fn page(dock: Dock, elements: Vec<Element>) -> Scene {
+    page_with_minimum(dock, elements, 0.)
+}
+
+pub(crate) fn page_with_minimum(dock: Dock, mut elements: Vec<Element>, min_content: f32) -> Scene {
+    debug_assert_eq!(elements[0].id, "main-card");
+    let card = main_card(dock);
+    let bottom = elements[1..]
+        .iter()
+        .map(|item| {
+            let path_max = item.points.iter().map(|p| p[1]).fold(0., f32::max);
+            item.y + item.height.max(path_max) + item.stroke_width / 2.
+        })
+        .fold(card.y + min_content, f32::max);
+    let measured = (CONTENT_TOP + bottom - card.y + 22.).ceil();
+    // The rounder expanded corners must still cover both tips of a vertical
+    // capsule. Otherwise hovering near a tip repeatedly opens and closes it.
+    let minimum = match dock {
+        Dock::Left | Dock::Right => {
+            COLLAPSED_WIDTH + 2. * (EXPANDED_RADIUS - COLLAPSED_RADIUS).max(0.)
+        }
+        _ => 154.,
+    };
+    let height = measured.clamp(minimum, EXPANDED_HEIGHT);
+    if height > measured {
+        for element in &mut elements[1..] {
+            element.y += (height - measured) / 2.;
+        }
+    }
+    elements[0].height = height - CONTENT_TOP - INSET;
+    let trim = EXPANDED_HEIGHT - height;
+    let top = match dock {
+        Dock::Top => 0.,
+        Dock::Bottom => trim,
+        Dock::Left | Dock::Right => trim / 2.,
+    };
+    let mut scene = layer(elements);
+    scene.page_insets = Some(PageInsets {
+        top,
+        bottom: trim - top,
+    });
+    scene
+}
+
+pub(crate) fn compose(mut deck: Scene, page: Scene) -> Scene {
+    deck.page_insets = page.page_insets;
+    deck.elements.extend(page.elements);
+    deck
 }
 
 pub(crate) fn panel(id: &str, r: Rect) -> Element {

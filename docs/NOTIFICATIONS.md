@@ -80,9 +80,10 @@ The settings window exposes:
 - App name only
 - Do not disturb
 
-`Full preview` shows title and body. `Title only` keeps the title and replaces the
-body with a hidden-message placeholder. `App name only` never renders the title
-or body. Do Not Disturb suppresses normal and low-priority cards while allowing
+`Full preview` uses an 84-point banner for a title and body. A single visible
+line uses 64 points. `Title only` omits the body. `App name only` uses a
+generic new-message label and omits both private fields. The banner follows
+the dock edge and only its rounded silhouette accepts clicks. Do Not Disturb suppresses normal and low-priority cards while allowing
 high-priority chat alerts. The source app name may remain visible as the
 persistent chat identity.
 

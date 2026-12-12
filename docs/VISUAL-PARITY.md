@@ -31,16 +31,31 @@ Both shells use the same logical canvas:
 ```text
 760 × 480 logical points
 collapsed island: top/bottom horizontal 248 × 44, left/right vertical 44 × 248
-expanded island: horizontal 416 × 352, anchored to the selected edge
+expanded island: 416 wide, up to 352 high, anchored to the selected edge
 ```
 
 ## Layout and rendering
 
 The top strip contains one to six tabs, the clock button and Settings. The
-selected module occupies the full 396 × 290 content area with no nested panel
-background. Clicking the clock swaps that area for a date and mascot header
+selected module uses a 396-point-wide content area. Rust measures the bottom of
+visible content and hit targets, including path extents. The first task or
+clipboard item replaces the empty hint without resizing the page. Clicking the
+clock swaps that area for a date and mascot header
 and two equal panels for system metrics and Bluetooth. `ui.rs` resolves these
 slots from the dock and generated geometry.
+
+`pageInsets` in a module scene gives the top and bottom trims in unscaled
+points relative to the maximum expanded placement. Use the active detail
+scene when it replaces fallback content. Missing insets and the overview
+use zero trims. Translate the controls by the top trim, including hit tests,
+seek tracks and accessibility frames. Compact content and notifications have
+their own coordinates. The native window keeps its fixed canvas size.
+
+Top and bottom docks hold their nearest edge fixed. Side docks split the trim
+equally and keep at least 272 points of height with the current tokens. That
+covers the entire 248-point vertical capsule including the extra space needed
+for both larger corner radii. The adaptive layout tests sample the capsule
+boundary throughout expansion.
 
 Both native renderers interpolate one surface, clip its contents to the rounded
 outline and keep the notification banner outside the clip. The first `main-card`

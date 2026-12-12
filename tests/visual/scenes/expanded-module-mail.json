@@ -2,6 +2,10 @@
   "width": 760.0,
   "height": 480.0,
   "mode": "expanded",
+  "pageInsets": {
+    "top": 0.0,
+    "bottom": 165.0
+  },
   "elements": [
     {
       "id": "surface",
@@ -700,7 +704,7 @@
       "x": 182.0,
       "y": 60.0,
       "width": 396.0,
-      "height": 290.0,
+      "height": 125.0,
       "radius": 0.0,
       "opacity": 0.0,
       "strokeWidth": 0.0,
@@ -771,11 +775,26 @@
       "align": "center"
     },
     {
+      "id": "mail-empty-rule",
+      "kind": "line",
+      "role": "rim",
+      "x": 204.0,
+      "y": 130.0,
+      "width": 352.0,
+      "height": 1.0,
+      "radius": 0.0,
+      "opacity": 0.7,
+      "strokeWidth": 1.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left"
+    },
+    {
       "id": "mail-state",
       "kind": "text",
       "role": "text.secondary",
       "x": 204.0,
-      "y": 198.0,
+      "y": 149.0,
       "width": 352.0,
       "height": 24.0,
       "radius": 0.0,

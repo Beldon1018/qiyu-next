@@ -2,6 +2,10 @@
   "width": 760.0,
   "height": 480.0,
   "mode": "expanded",
+  "pageInsets": {
+    "top": 0.0,
+    "bottom": 178.0
+  },
   "elements": [
     {
       "id": "surface",
@@ -700,7 +704,7 @@
       "x": 182.0,
       "y": 60.0,
       "width": 396.0,
-      "height": 290.0,
+      "height": 112.0,
       "radius": 0.0,
       "opacity": 0.0,
       "strokeWidth": 0.0,
@@ -805,16 +809,31 @@
       ]
     },
     {
+      "id": "task-empty-rule",
+      "kind": "line",
+      "role": "rim",
+      "x": 203.0,
+      "y": 117.0,
+      "width": 354.0,
+      "height": 1.0,
+      "radius": 0.0,
+      "opacity": 0.7,
+      "strokeWidth": 1.0,
+      "text": null,
+      "fontSize": 0.0,
+      "align": "left"
+    },
+    {
       "id": "tasks-empty-ring",
       "kind": "rect",
-      "role": "rim",
-      "x": 356.0,
-      "y": 166.0,
-      "width": 48.0,
-      "height": 48.0,
-      "radius": 24.0,
+      "role": "accent",
+      "x": 205.0,
+      "y": 130.0,
+      "width": 22.0,
+      "height": 22.0,
+      "radius": 11.0,
       "opacity": 1.0,
-      "strokeWidth": 2.0,
+      "strokeWidth": 1.5,
       "text": null,
       "fontSize": 0.0,
       "align": "left"
@@ -823,8 +842,8 @@
       "id": "tasks-empty-check",
       "kind": "path",
       "role": "accent",
-      "x": 380.0,
-      "y": 190.0,
+      "x": 216.0,
+      "y": 141.0,
       "width": 0.0,
       "height": 0.0,
       "radius": 0.0,
@@ -835,16 +854,16 @@
       "align": "left",
       "points": [
         [
-          -10.0,
+          -5.0,
           0.0
         ],
         [
-          -3.0,
-          7.0
+          -1.0,
+          4.0
         ],
         [
-          11.0,
-          -7.0
+          6.0,
+          -4.0
         ]
       ]
     },
@@ -852,16 +871,16 @@
       "id": "tasks-empty",
       "kind": "text",
       "role": "text.secondary",
-      "x": 203.0,
-      "y": 237.0,
-      "width": 354.0,
-      "height": 22.0,
+      "x": 241.0,
+      "y": 131.0,
+      "width": 316.0,
+      "height": 20.0,
       "radius": 0.0,
       "opacity": 1.0,
       "strokeWidth": 0.0,
       "text": "No tasks yet. Tap + to add one.",
       "fontSize": 14.0,
-      "align": "center"
+      "align": "left"
     }
   ]
 }

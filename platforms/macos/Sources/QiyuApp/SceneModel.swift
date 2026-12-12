@@ -1,6 +1,17 @@
 import Foundation
 
+struct QiyuPageInsets: Decodable, Equatable {
+    let top: CGFloat
+    let bottom: CGFloat
+    static let zero = QiyuPageInsets(top: 0, bottom: 0)
+
+    func interpolated(to end: Self, progress: CGFloat) -> Self {
+        Self(top: top + (end.top - top) * progress, bottom: bottom + (end.bottom - bottom) * progress)
+    }
+}
+
 struct QiyuScene: Decodable {
+    let pageInsets: QiyuPageInsets?
     let width: Double
     let height: Double
     let mode: String

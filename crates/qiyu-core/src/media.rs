@@ -39,6 +39,8 @@ pub struct MediaSession {
     #[serde(default)]
     pub lyric_line: Option<String>,
     #[serde(default)]
+    pub has_timed_lyrics: bool,
+    #[serde(default)]
     pub system_volume: Option<f64>,
     #[serde(default, deserialize_with = "deserialize_false_on_null")]
     pub system_muted: bool,
@@ -59,6 +61,7 @@ impl Default for MediaSession {
             can_next: false,
             artwork_ref: None,
             lyric_line: None,
+            has_timed_lyrics: false,
             system_volume: None,
             system_muted: false,
         }
@@ -96,11 +99,8 @@ pub fn media_scene_for_dock_configured(
             preferences,
         );
     }
-    let mut scene = crate::layout::deck(dock, IslandModule::Music, locale, preferences);
-    scene
-        .elements
-        .extend(player(dock, locale, session).elements);
-    scene
+    let scene = crate::layout::deck(dock, IslandModule::Music, locale, preferences);
+    ui::compose(scene, player(dock, locale, session))
 }
 
 /// A grooved record keeps the empty state and missing artwork independent of player data.
@@ -112,8 +112,12 @@ fn record(e: &mut Vec<Element>, cx: f32, cy: f32, d: f32) {
         cy - d / 2.,
         d,
     ));
+    let label_radius = d * 0.17;
     for index in 0..7 {
         let r = d / 2. - 4. - index as f32 * 4.;
+        if r <= label_radius + 1. {
+            break;
+        }
         e.push(
             ui::ring(
                 &format!("groove-{index}"),
@@ -129,9 +133,9 @@ fn record(e: &mut Vec<Element>, cx: f32, cy: f32, d: f32) {
     e.push(Element::circle(
         "record-center",
         "accent",
-        cx - 19.,
-        cy - 19.,
-        38.,
+        cx - label_radius,
+        cy - label_radius,
+        label_radius * 2.,
     ));
     e.push(Element::circle(
         "record-spindle",
@@ -149,56 +153,33 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
     let w = card.width - 44.;
     let mut e = vec![ui::panel("main-card", card)];
     if session.title.trim().is_empty() {
-        // Short, tapered sound waves frame the idle record without implying playback.
-        let heights = [3., 7., 5., 13., 19., 10., 6., 17., 31., 22., 11., 19., 8.];
-        for (i, h) in heights.into_iter().enumerate() {
-            let offset = 144. - i as f32 * 6.;
-            for (side, sign) in [("l", -1.), ("r", 1.)] {
-                e.push(
-                    Element::rect(
-                        &format!("wave-{side}-{i}"),
-                        "accent",
-                        cx + sign * offset - 1.5,
-                        y + 98. - h / 2.,
-                        3.,
-                        h,
-                        1.5,
-                    )
-                    .with_opacity(0.18 + 0.045 * i as f32),
-                );
-            }
-        }
-        record(&mut e, cx, y + 98., 112.);
+        record(&mut e, x + 60., y + 56., 76.);
         e.push(
-            Element::text(
+            ui::label(
                 "main-title",
                 "text.primary",
-                x + 16.,
-                y + 177.,
-                card.width - 32.,
-                30.,
+                x + 117.,
+                y + 28.,
+                card.width - 135.,
                 localized(locale, "No media playing"),
-                21.,
-                Align::Center,
+                20.,
             )
             .semibold(),
         );
-        e.push(Element::text(
+        e.push(ui::label(
             "music-empty",
             "text.secondary",
-            x + 12.,
-            y + 217.,
-            card.width - 24.,
-            30.,
+            x + 117.,
+            y + 63.,
+            card.width - 135.,
             if locale == Locale::ZhCn {
-                "在音乐应用里播放一首歌，就能在这里控制"
+                "在音乐应用里播放一首歌"
             } else {
-                "Start a song in your music app to control it here."
+                "Play a song in your music app."
             },
             13.,
-            Align::Center,
         ));
-        return ui::layer(e);
+        return ui::page(dock, e);
     }
     let playing = session.state == PlaybackState::Playing;
     record(&mut e, x + 81., y + 76., 112.);
@@ -280,11 +261,13 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             13.,
         ));
     }
-    if let Some(line) = session
+    // Keep the controls stationary during introductions and gaps between lines.
+    let lyric = session
         .lyric_line
         .as_deref()
-        .filter(|s| !s.trim().is_empty())
-    {
+        .filter(|s| !s.trim().is_empty());
+    let reserve_lyric = session.has_timed_lyrics || lyric.is_some();
+    if let Some(line) = lyric {
         e.push(Element::text(
             "media-lyric",
             "text.primary",
@@ -297,6 +280,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             Align::Center,
         ));
     }
+    let y = if reserve_lyric { y } else { y - 32. };
     let duration = session.duration_ms.max(0.);
     let position = if duration > 0. {
         session.position_ms.clamp(0., duration)
@@ -445,7 +429,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             .with_opacity(opacity),
         );
     }
-    ui::layer(e)
+    ui::page(dock, e)
 }
 
 pub fn media_scene_for_dock_json(
@@ -481,7 +465,7 @@ pub fn scene_control_frame(scene: &Scene, id: &str) -> Option<Rect> {
         .map(|element| {
             Rect::new(
                 element.x,
-                element.y,
+                element.y + scene.page_insets.unwrap_or_default().top,
                 element.width.max(24.0),
                 element.height.max(24.0),
             )
@@ -530,6 +514,7 @@ mod tests {
             can_next: true,
             artwork_ref: Some("media-artwork-v1".into()),
             lyric_line: Some("A shared signal in the night".into()),
+            has_timed_lyrics: true,
             system_volume: Some(0.62),
             system_muted: false,
         }

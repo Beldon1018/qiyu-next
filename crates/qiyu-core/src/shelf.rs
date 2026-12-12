@@ -71,53 +71,33 @@ pub fn shelf_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ShelfSnapshot
         );
     }
     if snapshot.items.is_empty() {
-        e.push(
-            Element::rect(
-                "shelf-back",
-                "rim",
-                card.center_x() - 23.,
-                y + 108.,
-                35.,
-                39.,
-                7.,
-            )
-            .with_stroke(2.),
-        );
+        e.push(ui::rule("shelf-empty-rule", x, y + 70., w));
+        e.push(Element::rect("shelf-back", "rim", x + 1., y + 79., 17., 20., 4.).with_stroke(1.5));
         e.push(Element::rect(
             "shelf-front",
-            "surface.raised",
-            card.center_x() - 14.,
-            y + 118.,
-            35.,
-            39.,
-            7.,
+            "surface",
+            x + 7.,
+            y + 85.,
+            17.,
+            20.,
+            4.,
         ));
         e.push(
-            Element::rect(
-                "shelf-copy-icon",
-                "accent",
-                card.center_x() - 14.,
-                y + 118.,
-                35.,
-                39.,
-                7.,
-            )
-            .with_stroke(2.),
+            Element::rect("shelf-copy-icon", "accent", x + 7., y + 85., 17., 20., 4.)
+                .with_stroke(1.5),
         );
-        e.push(Element::text(
+        e.push(ui::label(
             "shelf-empty",
             "text.secondary",
-            x,
-            y + 182.,
-            w,
-            21.,
+            x + 38.,
+            y + 82.,
+            w - 38.,
             if locale == Locale::ZhCn {
                 "复制的文字会保存在这里"
             } else {
                 "Copy text to start your local history."
             },
             BODY_SIZE,
-            Align::Center,
         ));
     }
     for (i, item) in snapshot.items.iter().take(5).enumerate() {
@@ -179,7 +159,8 @@ pub fn shelf_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ShelfSnapshot
         ));
         ui::cross(&mut e, &format!("shelf-delete-{i}"), x + w - 28., top + 6.);
     }
-    ui::layer(e)
+    // The empty hint occupies the same space as the first row.
+    ui::page_with_minimum(dock, e, 109.)
 }
 
 fn preview(text: &str) -> String {

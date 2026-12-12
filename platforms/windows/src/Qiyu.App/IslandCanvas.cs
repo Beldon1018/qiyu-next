@@ -59,6 +59,11 @@ public sealed class IslandCanvas : FrameworkElement
     private System.Windows.Threading.DispatcherTimer? _moduleTimer;
     private DateTime _moduleStarted;
     private double _moduleProgress = 1;
+    private QiyuPageInsets _resizeStart;
+    private QiyuPageInsets TargetInsets => ShowingOverview ? default :
+        (DetailScene(_module) ?? _expanded).PageInsets ?? default;
+    private QiyuPageInsets PageInsets => _resizeStart.Interpolate(TargetInsets, _moduleProgress);
+    private double PageOriginY => _oledOffset.Y + PageInsets.Top;
     private DateTime _mascotEpoch = DateTime.UtcNow;
     private bool _mascotPaused;
     private bool _reduceMotion = MotionPreferences.ReduceMotion;
@@ -102,6 +107,9 @@ public sealed class IslandCanvas : FrameworkElement
         {
             var collapsed = ToRect(_collapsedPlacement.Island);
             var expanded = ToRect(_expandedPlacement.Island);
+            var insets = PageInsets;
+            expanded.Y += insets.Top * _scale;
+            expanded.Height -= (insets.Top + insets.Bottom) * _scale;
             return new Rect(
                 Lerp(collapsed.X, expanded.X, _progress) + _oledOffset.X * _scale,
                 Lerp(collapsed.Y, expanded.Y, _progress) + _oledOffset.Y * _scale,
@@ -111,16 +119,17 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     public bool ContainsPoint(Point point) =>
-        MainIslandContainsPoint(point) ||
-        (_progress < 0.2 && NotificationRect.Contains(point));
+        MainIslandContainsPoint(point) || IsNotificationAction(point);
 
     private double CornerRadius => Lerp(QiyuTokens.CollapsedRadius, QiyuTokens.ExpandedRadius, _progress) * _scale;
 
-    internal bool MainIslandContainsPoint(Point point)
+    internal bool MainIslandContainsPoint(Point point) =>
+        RoundedContains(CurrentIslandRect, CornerRadius, point);
+
+    private static bool RoundedContains(Rect rect, double cornerRadius, Point point)
     {
-        var rect = CurrentIslandRect;
         if (!rect.Contains(point)) return false;
-        var radius = Math.Min(CornerRadius, Math.Min(rect.Width, rect.Height) / 2);
+        var radius = Math.Min(cornerRadius, Math.Min(rect.Width, rect.Height) / 2);
         var offsetX = Math.Max(0, Math.Abs(point.X - rect.X - rect.Width / 2) - (rect.Width / 2 - radius));
         var offsetY = Math.Max(0, Math.Abs(point.Y - rect.Y - rect.Height / 2) - (rect.Height / 2 - radius));
         return offsetX * offsetX + offsetY * offsetY <= radius * radius;
@@ -207,37 +216,65 @@ public sealed class IslandCanvas : FrameworkElement
         _temporalScene = SceneBridge.LoadTemporal(_dock, value);
     }
 
+    // Reuse the module timer for live row changes, retargeting from the current outline.
+    private void UpdateDetail(Action update)
+    {
+        var old = DetailScene(_module);
+        var oldTarget = TargetInsets;
+        var start = PageInsets;
+        update();
+        if (oldTarget != TargetInsets && _progress > 0.9 && !_reduceMotion)
+        {
+            UpdateHover(null);
+            _resizeStart = start;
+            _outgoingOverview = false;
+            _outgoingModule = _expanded;
+            _outgoingDetail = old;
+            _moduleProgress = 0;
+            StartModuleTimer();
+        }
+        InvalidateVisual();
+    }
+
     internal void ApplyDailySnapshot(QiyuDailySnapshot? snapshot)
     {
-        _dailySnapshot = snapshot;
-        RefreshGlance();
-        _todayScene = snapshot is null
-            ? null
-            : SceneBridge.LoadToday(_dock, snapshot);
-        InvalidateVisual();
+        UpdateDetail(() =>
+        {
+            _dailySnapshot = snapshot;
+            RefreshGlance();
+            _todayScene = snapshot is null
+                ? null
+                : SceneBridge.LoadToday(_dock, snapshot);
+        });
     }
 
     internal void ApplyProductivitySnapshot(QiyuProductivitySnapshot? snapshot)
     {
-        _productivitySnapshot = snapshot;
-        RefreshGlance();
-        _tasksScene = snapshot is null ? null : SceneBridge.LoadTasks(_dock, snapshot);
-        _focusScene = snapshot is null ? null : SceneBridge.LoadFocus(_dock, snapshot);
-        InvalidateVisual();
+        UpdateDetail(() =>
+        {
+            _productivitySnapshot = snapshot;
+            RefreshGlance();
+            _tasksScene = snapshot is null ? null : SceneBridge.LoadTasks(_dock, snapshot);
+            _focusScene = snapshot is null ? null : SceneBridge.LoadFocus(_dock, snapshot);
+        });
     }
 
     internal void ApplyShelfSnapshot(QiyuShelfSnapshot? snapshot)
     {
-        _shelfSnapshot = snapshot;
-        _shelfScene = snapshot is null ? null : SceneBridge.LoadShelf(_dock, snapshot);
-        InvalidateVisual();
+        UpdateDetail(() =>
+        {
+            _shelfSnapshot = snapshot;
+            _shelfScene = snapshot is null ? null : SceneBridge.LoadShelf(_dock, snapshot);
+        });
     }
 
     internal void ApplyMailSnapshot(QiyuMailSnapshot? snapshot)
     {
-        _mailSnapshot = snapshot;
-        _mailScene = snapshot is null ? null : SceneBridge.LoadMail(_dock, snapshot);
-        InvalidateVisual();
+        UpdateDetail(() =>
+        {
+            _mailSnapshot = snapshot;
+            _mailScene = snapshot is null ? null : SceneBridge.LoadMail(_dock, snapshot);
+        });
     }
 
     internal void ApplyModulePreferences(QiyuModulePreferences preferences)
@@ -404,6 +441,7 @@ public sealed class IslandCanvas : FrameworkElement
     private void ShowPage(QiyuModule module, bool overview, bool animated)
     {
         if ((_module == module && overview == ShowingOverview) || !_modulePreferences.IsEnabled(module)) return;
+        _resizeStart = PageInsets;
         _outgoingOverview = ShowingOverview;
         ShowingOverview = overview;
         if (overview)
@@ -481,6 +519,7 @@ public sealed class IslandCanvas : FrameworkElement
         var updated = !_primaryState.GetValueOrDefault(_module);
         _primaryState[_module] = updated;
         var outgoing = _expanded;
+        _resizeStart = PageInsets;
         _expanded = SceneForModule(_module);
         if (!_reduceMotion && _progress > 0.9)
         {
@@ -512,8 +551,11 @@ public sealed class IslandCanvas : FrameworkElement
         var metadataChanged = previous?.Id != session?.Id ||
             previous?.Title != session?.Title ||
             previous?.Artist != session?.Artist;
-        if (!ShowingOverview && metadataChanged && !_reduceMotion && _progress > 0.9)
+        if (!ShowingOverview && (metadataChanged || outgoing.PageInsets != incoming.PageInsets)
+            && !_reduceMotion && _progress > 0.9)
         {
+            _resizeStart = PageInsets;
+            UpdateHover(null);
             _outgoingOverview = false;
             _outgoingModule = outgoing;
             _outgoingDetail = null;
@@ -568,7 +610,7 @@ public sealed class IslandCanvas : FrameworkElement
                 item.Id != "main-card" && (!ShowingOverview || item.Id.StartsWith("nav-hit-", StringComparison.Ordinal)
                     || item.Id is "overview-hit" or "settings-hit") &&
                 (item.Opacity == 0 || item.Id.EndsWith("-hit", StringComparison.Ordinal) || item.Id == "media-toggle") &&
-                ElementScreenRect(item).Contains(position))?.Id;
+                ElementScreenRect(item, PageOriginY).Contains(position))?.Id;
         }
         if (hovered == _hoveredControl) return;
         _hoveredControl = hovered;
@@ -700,10 +742,13 @@ public sealed class IslandCanvas : FrameworkElement
     }
 
     internal bool IsNotificationAction(Point point) =>
-        _progress < 0.2 && NotificationRect.Contains(point);
+        _progress < 0.2 && _notificationScene?.Elements.FirstOrDefault(element =>
+            element.Id == "notification-surface") is { } surface &&
+        RoundedContains(ElementScreenRect(surface), surface.Radius * _scale, point);
 
     internal void HandleNotificationClick(Point point)
     {
+        if (!IsNotificationAction(point)) return;
         if (_notificationScene?.Elements.FirstOrDefault(element =>
                 element.Id == "notification-dismiss-hit") is { } dismiss &&
             ElementScreenRect(dismiss).Contains(point))
@@ -765,11 +810,11 @@ public sealed class IslandCanvas : FrameworkElement
         if (element is null) return null;
         var origin = PointToScreen(new Point(
             element.X * _scale + _oledOffset.X * _scale,
-            element.Y * _scale + _oledOffset.Y * _scale));
+            element.Y * _scale + PageOriginY * _scale));
         var extent = PointToScreen(new Point(
             (element.X + Math.Max(1, element.Width)) * _scale + _oledOffset.X * _scale,
             (element.Y + Math.Max(minimumHeight, element.Height)) * _scale +
-            _oledOffset.Y * _scale));
+            PageOriginY * _scale));
         return new Rect(origin, extent);
     }
 
@@ -813,11 +858,13 @@ public sealed class IslandCanvas : FrameworkElement
         if (compact > 0) DrawScene(dc, _collapsed, compact);
         if (expanded > 0)
         {
+            dc.PushTransform(new TranslateTransform(0, PageInsets.Top));
             if (_outgoingModule is not null && _moduleProgress < 1)
             {
                 DrawModule(dc, _outgoingModule, _outgoingDetail, _outgoingOverview, expanded * (1 - _moduleProgress));
             }
             DrawModule(dc, _expanded, DetailScene(_module), ShowingOverview, expanded * _moduleProgress);
+            dc.Pop();
         }
         dc.Pop();
         dc.Pop();
@@ -1031,7 +1078,7 @@ public sealed class IslandCanvas : FrameworkElement
             element.Id == "media-progress-track");
         if (track is null) return null;
         var x = track.X * _scale + _oledOffset.X * _scale;
-        var y = track.Y * _scale + _oledOffset.Y * _scale;
+        var y = track.Y * _scale + PageOriginY * _scale;
         var width = Math.Max(1, track.Width * _scale);
         var height = Math.Max(24, track.Height + 20) * _scale;
         if (requiresHit && !new Rect(x - 8 * _scale, y - 10 * _scale, width + 16 * _scale, height).Contains(point))
@@ -1052,24 +1099,14 @@ public sealed class IslandCanvas : FrameworkElement
         var height = Math.Max(minimumSize, element.Height) * _scale;
         var x = element.X * _scale + _oledOffset.X * _scale -
             (width - element.Width * _scale) / 2;
-        var y = element.Y * _scale + _oledOffset.Y * _scale -
+        var y = element.Y * _scale + PageOriginY * _scale -
             (height - element.Height * _scale) / 2;
         return new Rect(x, y, width, height).Contains(point);
     }
 
-    private Rect NotificationRect
-    {
-        get
-        {
-            var element = _notificationScene?.Elements.FirstOrDefault(candidate =>
-                candidate.Id == "notification-surface");
-            return element is null ? Rect.Empty : ElementScreenRect(element);
-        }
-    }
-
-    private Rect ElementScreenRect(QiyuElement element) => new(
-        element.X * _scale + _oledOffset.X * _scale,
-        element.Y * _scale + _oledOffset.Y * _scale,
+    private Rect ElementScreenRect(QiyuElement element, double? originY = null) => new(
+        (element.X + _oledOffset.X) * _scale,
+        (element.Y + (originY ?? _oledOffset.Y)) * _scale,
         element.Width * _scale,
         element.Height * _scale);
 

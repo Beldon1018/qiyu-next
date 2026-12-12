@@ -19,7 +19,8 @@ core, new native shells, new design tokens, and a new release pipeline.
 
 The compact island shows local time alongside music, focus or calendar activity.
 Hover to expand the island. Use the top strip to switch modules and the sliders
-button to open Settings. The expanded island shows one module at a time. Click the clock or press `0`
+button to open Settings. Each module fits its visible content. Empty views
+stay compact and lists grow as rows appear. Click the clock or press `0`
 in keyboard mode to see the date, system metrics and device battery levels
 together. Click the clock again to return to the previous module.
 

@@ -91,31 +91,30 @@ pub fn tasks_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
         &[[17., 10.], [17., 24.]],
     ));
     if snapshot.tasks.is_empty() {
+        e.push(ui::rule("task-empty-rule", x, y + 57., w));
         e.push(ui::ring(
             "tasks-empty-ring",
-            "rim",
-            card.center_x() - 24.,
-            y + 106.,
-            48.,
-            2.,
+            "accent",
+            x + 2.,
+            y + 70.,
+            22.,
+            1.5,
         ));
         e.push(ui::line(
             "tasks-empty-check",
             "accent",
-            card.center_x(),
-            y + 130.,
-            &[[-10., 0.], [-3., 7.], [11., -7.]],
+            x + 13.,
+            y + 81.,
+            &[[-5., 0.], [-1., 4.], [6., -4.]],
         ));
-        e.push(Element::text(
+        e.push(ui::label(
             "tasks-empty",
             "text.secondary",
-            x,
-            y + 177.,
-            w,
-            22.,
+            x + 38.,
+            y + 71.,
+            w - 38.,
             localized(locale, "No tasks yet. Tap + to add one."),
             BODY_SIZE,
-            Align::Center,
         ));
     }
     for (i, task) in snapshot.tasks.iter().take(5).enumerate() {
@@ -173,7 +172,8 @@ pub fn tasks_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
         }
         ui::cross(&mut e, &format!("task-delete-{i}"), x + w - 28., top + 7.);
     }
-    ui::layer(e)
+    // The empty hint occupies the same space as the first row.
+    ui::page_with_minimum(dock, e, 100.)
 }
 
 pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivitySnapshot) -> Scene {
@@ -196,8 +196,8 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
         0.
     };
     let mut e = vec![ui::panel("main-card", card)];
-    let cy = y + 108.;
-    let radius = 89.;
+    let cy = y + 94.;
+    let radius = 78.;
     let role = if focus.phase == FocusPhase::Break {
         "success"
     } else {
@@ -247,7 +247,7 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
             card.width - 20.,
             59.,
             &format_duration(focus.remaining_seconds),
-            43.,
+            40.,
             Align::Center,
         )
         .semibold(),
@@ -266,7 +266,7 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
         )
         .semibold(),
     );
-    let top = y + 222.;
+    let top = y + 193.;
     e.push(Element::rect(
         "focus-toggle-hit",
         "accent",
@@ -326,7 +326,7 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
         BODY_SIZE,
         Align::Center,
     ));
-    ui::layer(e)
+    ui::page(dock, e)
 }
 
 fn format_duration(seconds: u64) -> String {
@@ -452,7 +452,7 @@ mod tests {
         assert!(arc
             .points
             .iter()
-            .all(|[x, y]| (x.hypot(*y) - 89.).abs() < 0.01));
+            .all(|[x, y]| (x.hypot(*y) - 78.).abs() < 0.01));
         assert!(empty_scene
             .elements
             .iter()
