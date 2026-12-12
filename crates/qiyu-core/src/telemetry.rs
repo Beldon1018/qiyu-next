@@ -153,7 +153,7 @@ pub fn telemetry_scene_for_dock(dock: Dock, locale: Locale, snapshot: &Telemetry
     ui::layer(e)
 }
 
-pub fn temporal_scene_for_dock(dock: Dock, _locale: Locale, snapshot: &TelemetrySnapshot) -> Scene {
+pub fn temporal_scene_for_dock(dock: Dock, locale: Locale, snapshot: &TelemetrySnapshot) -> Scene {
     let r = ui::clock_card(dock);
     let mut e = vec![];
     let lunar = [&snapshot.lunar_label, &snapshot.solar_term]
@@ -162,29 +162,37 @@ pub fn temporal_scene_for_dock(dock: Dock, _locale: Locale, snapshot: &Telemetry
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-    if !snapshot.date_label.is_empty() {
-        e.push(
-            ui::label(
-                "temporal-line",
-                "text.primary",
-                r.x + 18.,
-                r.y + if lunar.is_empty() { 58. } else { 51. },
-                r.width - 36.,
-                &snapshot.date_label,
-                13.,
-            )
-            .semibold(),
-        );
-    }
+    let fallback = if locale == Locale::ZhCn {
+        "系统与设备"
+    } else {
+        "System & devices"
+    };
+    let title = if snapshot.date_label.is_empty() {
+        fallback
+    } else {
+        &snapshot.date_label
+    };
+    e.push(
+        ui::label(
+            "temporal-line",
+            "text.primary",
+            r.x + 18.,
+            r.y + if lunar.is_empty() { 26. } else { 14. },
+            r.width - 95.,
+            title,
+            23.,
+        )
+        .semibold(),
+    );
     if !lunar.is_empty() {
         e.push(ui::label(
             "temporal-lunar",
             "text.secondary",
             r.x + 18.,
-            r.y + 71.,
-            r.width - 36.,
+            r.y + 49.,
+            r.width - 95.,
             &lunar,
-            CAPTION_SIZE,
+            14.,
         ));
     }
     ui::layer(e)

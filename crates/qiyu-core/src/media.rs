@@ -107,7 +107,7 @@ pub fn media_scene_for_dock_configured(
 fn record(e: &mut Vec<Element>, cx: f32, cy: f32, d: f32) {
     e.push(Element::circle(
         "record",
-        "surface",
+        "surface.raised",
         cx - d / 2.,
         cy - d / 2.,
         d,
@@ -149,32 +149,26 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
     let w = card.width - 44.;
     let mut e = vec![ui::panel("main-card", card)];
     if session.title.trim().is_empty() {
-        for i in 0..9 {
-            let path = (0..=64)
-                .map(|n| {
-                    let t = n as f32 / 64.;
-                    [
-                        t * w,
-                        ((t * 2. + i as f32 * 0.045) * std::f32::consts::PI).sin()
-                            * (19. + i as f32 * 1.6)
-                            + i as f32 * 5.,
-                    ]
-                })
-                .collect();
-            e.push(
-                Element::path(
-                    &format!("wave-{i}"),
-                    "accent",
-                    x + 22.,
-                    y + 75.,
-                    path,
-                    1.15,
-                    false,
-                )
-                .with_opacity(0.20 + 0.06 * i as f32),
-            );
+        // Short, tapered sound waves frame the idle record without implying playback.
+        let heights = [3., 7., 5., 13., 19., 10., 6., 17., 31., 22., 11., 19., 8.];
+        for (i, h) in heights.into_iter().enumerate() {
+            let offset = 144. - i as f32 * 6.;
+            for (side, sign) in [("l", -1.), ("r", 1.)] {
+                e.push(
+                    Element::rect(
+                        &format!("wave-{side}-{i}"),
+                        "accent",
+                        cx + sign * offset - 1.5,
+                        y + 98. - h / 2.,
+                        3.,
+                        h,
+                        1.5,
+                    )
+                    .with_opacity(0.18 + 0.045 * i as f32),
+                );
+            }
         }
-        record(&mut e, cx, y + 95., 112.);
+        record(&mut e, cx, y + 98., 112.);
         e.push(
             Element::text(
                 "main-title",
@@ -197,7 +191,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             card.width - 24.,
             30.,
             if locale == Locale::ZhCn {
-                "在音乐应用中播放歌曲，即可在这里控制"
+                "在音乐应用里播放一首歌，就能在这里控制"
             } else {
                 "Start a song in your music app to control it here."
             },
@@ -207,20 +201,20 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
         return ui::layer(e);
     }
     let playing = session.state == PlaybackState::Playing;
-    record(&mut e, x + 76., y + 76., 108.);
+    record(&mut e, x + 81., y + 76., 112.);
     if let Some(reference) = session.artwork_ref.as_deref() {
         e.push(Element::image(
             "media-artwork",
             reference,
             x + 22.,
-            y + 22.,
-            108.,
-            108.,
-            17.,
+            y + 17.,
+            118.,
+            118.,
+            19.,
         ));
     }
-    let info = x + 149.;
-    let text_width = card.width - 171.;
+    let info = x + 161.;
+    let text_width = card.width - 183.;
     if playing {
         ui::bars(&mut e, "music-level", "accent", info, y + 34.);
     } else {
@@ -259,10 +253,10 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             "main-title",
             "text.primary",
             info,
-            y + 50.,
+            y + 49.,
             text_width,
             &session.title,
-            22.,
+            23.,
         )
         .semibold(),
     );
@@ -293,13 +287,13 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
     {
         e.push(Element::text(
             "media-lyric",
-            "text.secondary",
+            "text.primary",
             x + 20.,
-            y + 145.,
+            y + 153.,
             card.width - 40.,
             22.,
             line,
-            13.,
+            14.,
             Align::Center,
         ));
     }
@@ -318,7 +312,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
         "media-progress-track",
         "rim",
         x + 22.,
-        y + 178.,
+        y + 187.,
         w,
         5.,
         2.5,
@@ -327,7 +321,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
         "media-progress",
         "accent",
         x + 22.,
-        y + 178.,
+        y + 187.,
         fill,
         5.,
         2.5,
@@ -337,7 +331,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             "media-thumb",
             "accent",
             x + 17. + fill,
-            y + 175.5,
+            y + 184.5,
             10.,
         ));
     }
@@ -345,7 +339,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
         "media-time",
         "text.secondary",
         x + 22.,
-        y + 192.,
+        y + 200.,
         158.,
         &format!("{} / {}", format_time(position), format_time(duration)),
         CAPTION_SIZE,
@@ -353,13 +347,13 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
     if let Some(volume) = session.system_volume {
         let sx = x + card.width - 83.;
         e.push(
-            Element::rect("media-volume", "rim", sx - 6., y + 186., 71., 28., 14.).with_opacity(0.),
+            Element::rect("media-volume", "rim", sx - 6., y + 198., 71., 28., 14.).with_opacity(0.),
         );
         e.push(Element::path(
             "speaker",
             "text.secondary",
             sx,
-            y + 193.,
+            y + 201.,
             vec![
                 [1., 5.],
                 [5., 5.],
@@ -376,7 +370,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
                 "mute-mark",
                 "text.secondary",
                 sx,
-                y + 193.,
+                y + 201.,
                 &[[1., 1.], [16., 16.]],
             ));
             localized(locale, "Muted").to_string()
@@ -385,7 +379,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
                 "sound-mark",
                 "text.secondary",
                 sx,
-                y + 193.,
+                y + 201.,
                 &[[13., 4.], [15., 7.], [15., 9.], [13., 12.]],
             ));
             format!("{:.0}%", volume.clamp(0., 1.) * 100.)
@@ -394,7 +388,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             "media-volume-label",
             "text.secondary",
             sx + 19.,
-            y + 192.,
+            y + 200.,
             42.,
             20.,
             &label,
@@ -402,10 +396,10 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
             Align::Right,
         ));
     }
-    let cy = y + 242.;
+    let cy = y + 247.;
     e.push(Element::circle(
         "media-toggle",
-        "accent",
+        "text.primary",
         cx - 26.,
         cy - 26.,
         52.,
@@ -415,7 +409,7 @@ pub(crate) fn player(dock: Dock, locale: Locale, session: &MediaSession) -> Scen
         ("media-previous", -1., session.can_previous),
         ("media-next", 1., session.can_next),
     ] {
-        let mx = cx + sign * 72.;
+        let mx = cx + sign * 80.;
         if enabled {
             e.push(Element::rect(id, "rim", mx - 21., cy - 21., 42., 42., 21.).with_opacity(0.));
         }

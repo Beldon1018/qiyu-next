@@ -19,9 +19,9 @@ core, new native shells, new design tokens, and a new release pipeline.
 
 The compact island shows local time alongside music, focus or calendar activity.
 Hover to expand the island. Use the top strip to switch modules and the sliders
-button to open Settings. The right column shows time, date and either system
-metrics or device battery levels. Music and task views show an empty state
-until there is real content.
+button to open Settings. The expanded island shows one module at a time. Click the clock or press `0`
+in keyboard mode to see the date, system metrics and device battery levels
+together. Click the clock again to return to the previous module.
 
 ## Current foundation
 
@@ -146,6 +146,7 @@ Click the island once to engage keyboard mode:
 
 - `Tab` / `Shift+Tab` cycle modules
 - `1`–`6` select the first through sixth currently visible modules
+- `0` toggles System & devices
 - `Space` performs the current module's primary action when available
 - `Esc` releases keyboard focus and collapses the island
 

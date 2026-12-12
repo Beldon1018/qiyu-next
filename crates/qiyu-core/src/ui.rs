@@ -20,23 +20,27 @@ pub(crate) fn main_card(dock: Dock) -> Rect {
 
 pub(crate) fn clock_card(dock: Dock) -> Rect {
     let card = main_card(dock);
+    Rect::new(card.x, card.y, card.width, CLOCK_HEIGHT)
+}
+
+// Overview is an alternate page within the same island, not a separate window.
+pub(crate) fn status_card(dock: Dock) -> Rect {
+    let card = main_card(dock);
+    let offset = CLOCK_HEIGHT + COLUMN_GAP;
     Rect::new(
-        card.x + card.width + COLUMN_GAP,
-        card.y,
-        EXPANDED_WIDTH - 2. * INSET - PRIMARY_WIDTH - COLUMN_GAP,
-        CLOCK_HEIGHT,
+        card.x,
+        card.y + offset,
+        (card.width - COLUMN_GAP) / 2.,
+        card.height - offset,
     )
 }
 
-pub(crate) fn status_card(dock: Dock) -> Rect {
-    let clock = clock_card(dock);
-    let offset = clock.height + COLUMN_GAP;
-    Rect::new(
-        clock.x,
-        clock.y + offset,
-        clock.width,
-        main_card(dock).height - offset,
-    )
+pub(crate) fn device_card(dock: Dock) -> Rect {
+    let left = status_card(dock);
+    Rect {
+        x: left.x + left.width + COLUMN_GAP,
+        ..left
+    }
 }
 
 pub(crate) fn layer(elements: Vec<Element>) -> Scene {
@@ -49,6 +53,10 @@ pub(crate) fn layer(elements: Vec<Element>) -> Scene {
 }
 
 pub(crate) fn panel(id: &str, r: Rect) -> Element {
+    // A stable layer boundary in both renderers, with the island as its backdrop.
+    if id == "main-card" {
+        return Element::rect(id, "surface", r.x, r.y, r.width, r.height, 0.).with_opacity(0.);
+    }
     Element::rect(
         id,
         "surface.raised",

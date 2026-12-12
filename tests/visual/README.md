@@ -15,12 +15,12 @@ Required initial fixtures:
 
 Each fixture records the scene hash and the rendered PNG for macOS and Windows.
 The deterministic scene snapshots live in `tests/visual/scenes`. There are
-eight snapshots: collapsed/expanded for top, bottom, left, and right docks.
+14 snapshots covering all four docks, module pages and a Chinese layout.
 Regenerate them with `./scripts/export_scenes.sh`; `cargo test --workspace`
 fails when the shared scene contract drifts without a reviewed snapshot update.
 
-Rendered PNG comparisons are the next step. They must consume these snapshots
-rather than keeping separate layout definitions per platform.
+The macOS renderer also exports PNG fixtures. Set `QIYU_OVERVIEW=1` to
+capture the expanded System & devices page with its live layers.
 
 The macOS mascot expression matrix is stored in `tests/visual/golden/mascot`.
 It is generated and checked by `scripts/macos-mascot-matrix.sh` and

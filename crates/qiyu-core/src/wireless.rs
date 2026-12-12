@@ -53,18 +53,51 @@ pub struct WirelessSnapshot {
 }
 
 pub fn wireless_scene_for_dock(dock: Dock, locale: Locale, snapshot: &WirelessSnapshot) -> Scene {
-    let r = ui::status_card(dock);
+    let r = ui::device_card(dock);
     let (x, y, w) = (r.x + 17., r.y + 15., r.width - 34.);
     let mut e = vec![ui::panel("wireless-panel", r)];
     let connected = snapshot.devices.iter().filter(|d| d.connected);
     let count = connected.clone().count();
     let Some(device) = connected.max_by_key(|d| battery_part_count(d)) else {
-        e.push(ui::label(
+        let cx = r.center_x();
+        e.push(
+            Element::circle("wireless-disc", "accent", cx - 24., y + 32., 48.).with_opacity(0.10),
+        );
+        e.push(ui::line(
+            "wireless-symbol",
+            "accent",
+            cx - 6.,
+            y + 45.,
+            &[
+                [0., 5.],
+                [12., 16.],
+                [6., 21.],
+                [6., 0.],
+                [12., 5.],
+                [0., 16.],
+            ],
+        ));
+        e.push(
+            Element::text(
+                "wireless-heading",
+                "text.primary",
+                x,
+                y + 92.,
+                w,
+                22.,
+                localized(locale, "Wireless"),
+                15.,
+                Align::Center,
+            )
+            .semibold(),
+        );
+        e.push(Element::text(
             "wireless-empty",
             "text.secondary",
             x,
-            y,
+            y + 118.,
             w,
+            18.,
             localized(
                 locale,
                 if snapshot.bluetooth_available {
@@ -74,6 +107,7 @@ pub fn wireless_scene_for_dock(dock: Dock, locale: Locale, snapshot: &WirelessSn
                 },
             ),
             CAPTION_SIZE,
+            Align::Center,
         ));
         return ui::layer(e);
     };
@@ -219,7 +253,7 @@ fn localized(locale: Locale, key: &'static str) -> &'static str {
         (Locale::ZhCn, "Connected") => "已连接",
         (_, "Connected") => "Connected",
         (Locale::ZhCn, "No connected Bluetooth device") => "暂无已连接蓝牙设备",
-        (_, "No connected Bluetooth device") => "No connected Bluetooth device",
+        (_, "No connected Bluetooth device") => "No devices connected",
         (Locale::ZhCn, "Bluetooth unavailable") => "蓝牙不可用",
         (_, "Bluetooth unavailable") => "Bluetooth unavailable",
         (Locale::ZhCn, "Battery unavailable") => "暂无电量信息",

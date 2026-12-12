@@ -48,13 +48,13 @@ internal static class QiyuTokens {
     public const QiyuTheme DefaultTheme = QiyuTheme.Graphite;
     public const double CanvasWidth = 760;
     public const double CanvasHeight = 480;
-    public const double CollapsedWidth = 288;
+    public const double CollapsedWidth = 248;
     public const double CollapsedHeight = 44;
-    public const double ExpandedWidth = 600;
-    public const double ExpandedHeight = 370;
+    public const double ExpandedWidth = 416;
+    public const double ExpandedHeight = 352;
     public const double IslandTop = 8;
     public const double CollapsedRadius = 22;
-    public const double ExpandedRadius = 36;
+    public const double ExpandedRadius = 34;
     public const string FontFamilyName = "Inter";
     public const double ContentFadeStart = 0.36;
     public const double CompactFadeEnd = 0.3;

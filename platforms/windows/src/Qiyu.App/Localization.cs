@@ -98,6 +98,7 @@ internal static class L10n
         ["Sleepy"] = "困倦",
         ["Alert"] = "警觉",
         ["Adaptive"] = "自适应",
+        ["System & devices"] = "系统与设备",
         ["Qiyu Settings"] = "Qiyu 设置",
         ["Some changes may not be saved"] = "部分更改可能无法保存",
         ["Appearance"] = "外观与布局",

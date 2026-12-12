@@ -28,7 +28,8 @@ The Focus module provides a local Pomodoro-style cycle:
 
 - Default focus duration: 25 minutes.
 - Default break duration: 5 minutes.
-- Space or the center control starts and pauses the timer.
+- A circular progress indicator shows elapsed time around the countdown.
+- Space or the button below the countdown starts and pauses the timer.
 - Reset returns the module to a fresh 25-minute session.
 - Completing focus automatically starts a break.
 - Completing the break changes the module to the complete state.

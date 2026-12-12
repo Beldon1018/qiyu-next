@@ -13,8 +13,8 @@ optional percentage, and charging state. The renderer draws exactly the parts
 reported by the platform. It never synthesizes a missing charging case or hides
 one that is present.
 
-The expanded telemetry rail is replaced by a wireless panel whenever the
-wireless overlay is available. A connected device with separate left/right/case
+Click the clock in the expanded island to see wireless devices alongside
+system metrics. A connected device with separate left/right/case
 keys renders three rows; a device with only one battery key renders one row. If
 no device is connected, the panel says so instead of showing a stale Bluetooth
 name or fake telemetry.

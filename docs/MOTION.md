@@ -76,6 +76,7 @@ updates, and settled zero-redraw behavior. The reduced-motion smoke checks
 immediate endpoints and confirms that animation timers remain stopped.
 
 The frame baseline samples real run-loop timestamps and CPU render time for a
-0.9 second expand-plus-idle animation. The current local gate requires at least
+0.9 second expansion with an active media waveform. The smoke then clears
+playback and checks that continuous drawing stops on the idle page. The current local gate requires at least
 40 frames, p95 frame interval at or below 30 ms, and p95 render time at or below
 15 ms. The latest measured values are emitted as `QIYU_FRAME_BASELINE`.

@@ -24,13 +24,13 @@ enum QiyuTokens {
     static let defaultTheme: QiyuTheme = .graphite
     static let canvasWidth: CGFloat = 760
     static let canvasHeight: CGFloat = 480
-    static let collapsedWidth: CGFloat = 288
+    static let collapsedWidth: CGFloat = 248
     static let collapsedHeight: CGFloat = 44
-    static let expandedWidth: CGFloat = 600
-    static let expandedHeight: CGFloat = 370
+    static let expandedWidth: CGFloat = 416
+    static let expandedHeight: CGFloat = 352
     static let islandTop: CGFloat = 8
     static let collapsedRadius: CGFloat = 22
-    static let expandedRadius: CGFloat = 36
+    static let expandedRadius: CGFloat = 34
     static let fontFamily: String = "Inter"
     static let contentFadeStart: CGFloat = 0.36
     static let compactFadeEnd: CGFloat = 0.3

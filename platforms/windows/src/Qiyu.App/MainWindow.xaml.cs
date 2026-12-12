@@ -273,7 +273,7 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Island.CurrentModule != QiyuModule.Music || e.Delta == 0) return;
+        if (Island.ShowingOverview || Island.CurrentModule != QiyuModule.Music || e.Delta == 0) return;
         _mediaManager?.AdjustSystemVolume(e.Delta > 0 ? 0.04 : -0.04);
         e.Handled = true;
     }
@@ -348,6 +348,10 @@ public partial class MainWindow : Window
             case Key.Escape:
                 ReleaseKeyboardFocus();
                 break;
+            case Key.D0:
+            case Key.NumPad0:
+                Island.ToggleOverview();
+                break;
             case Key.Space:
                 Island.TogglePrimaryAction();
                 break;
@@ -355,10 +359,10 @@ public partial class MainWindow : Window
                 Island.CycleModule((Keyboard.Modifiers & ModifierKeys.Shift) == 0);
                 break;
             case Key.Left:
-                _ = _mediaManager?.SendAsync(QiyuMediaCommand.Previous);
+                if (!Island.ShowingOverview) _ = _mediaManager?.SendAsync(QiyuMediaCommand.Previous);
                 break;
             case Key.Right:
-                _ = _mediaManager?.SendAsync(QiyuMediaCommand.Next);
+                if (!Island.ShowingOverview) _ = _mediaManager?.SendAsync(QiyuMediaCommand.Next);
                 break;
             case Key.D1:
             case Key.NumPad1:

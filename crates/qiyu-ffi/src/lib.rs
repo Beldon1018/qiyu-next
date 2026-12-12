@@ -1012,7 +1012,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|element| element["text"] == "音乐"));
+            .any(|element| element["text"] == "暂无播放"));
     }
 
     #[test]
@@ -1317,7 +1317,7 @@ mod tests {
         let window_width = value["window"]["width"].as_f64().unwrap();
         let island_width = value["island"]["width"].as_f64().unwrap();
         assert!((window_width - 912.0).abs() < 0.01);
-        assert!((island_width - 720.0).abs() < 0.01);
+        assert!((island_width - 499.2).abs() < 0.01);
     }
 
     #[test]
@@ -1326,6 +1326,6 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(value["dock"], "top");
         assert_eq!(value["window"]["width"], 760.0);
-        assert_eq!(value["island"]["width"], 600.0);
+        assert_eq!(value["island"]["width"], 416.0);
     }
 }

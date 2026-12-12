@@ -30,16 +30,17 @@ Both shells use the same logical canvas:
 
 ```text
 760 × 480 logical points
-collapsed island: top/bottom horizontal 288 × 44, left/right vertical 44 × 288
-expanded island: horizontal 600 × 370, anchored to the selected edge
+collapsed island: top/bottom horizontal 248 × 44, left/right vertical 44 × 248
+expanded island: horizontal 416 × 352, anchored to the selected edge
 ```
 
 ## Layout and rendering
 
-The top strip contains one to six module tabs and a settings button. The main
-panel measures 376 × 290. The right column places the clock, date and mascot
-above system metrics or the connected device. `ui.rs` resolves all three slots
-from the dock and generated geometry.
+The top strip contains one to six tabs, the clock button and Settings. The
+selected module occupies the full 396 × 290 content area with no nested panel
+background. Clicking the clock swaps that area for a date and mascot header
+and two equal panels for system metrics and Bluetooth. `ui.rs` resolves these
+slots from the dock and generated geometry.
 
 Both native renderers interpolate one surface, clip its contents to the rounded
 outline and keep the notification banner outside the clip. The first `main-card`

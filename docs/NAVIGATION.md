@@ -11,7 +11,7 @@ The shared core owns six module scenes:
 - `Shelf`
 - `Mail`
 
-Each module has its own main card and can expose a primary action.
+Each module fills the shared content area and can expose a primary action.
 The state is retained when switching away and back. Module geometry and copy
 remain in `qiyu-core`; native shells only request the selected module scene and
 composite it.
@@ -19,7 +19,16 @@ composite it.
 Modules can be enabled, disabled, and reordered from **Settings → Modules & Services → Manage Modules…**.
 The shared core receives the complete order and filters disabled modules before
 drawing the top tab strip. Each tab has a hit region that includes its icon.
-The sliders button at the right opens Settings. At least one module stays enabled.
+With up to four modules the strip shows icons and labels. With five or six it
+shows icons with tooltips and accessible names. The sliders button opens
+Settings. At least one module stays enabled.
+
+Click the clock to show **System & devices**. It displays the date, mascot,
+performance and Bluetooth battery levels together. Click the clock again to
+return or select any tab to leave the overview. Collapsing the island returns
+to the selected module on the next expansion. The overview hides module controls
+from pointer, keyboard and accessibility actions. `QIYU_OVERVIEW=1` captures
+this view in macOS visual fixtures.
 
 `QIYU_MODULE=music|focus|tasks|today|shelf|mail` pins the initial module for visual
 fixtures. `QIYU_MODULES` and `QIYU_MODULE_ORDER` provide deterministic enabled
@@ -39,6 +48,7 @@ Clicking the island explicitly engages keyboard mode:
 - `Tab` cycles forward
 - `Shift+Tab` cycles backward
 - `1`–`6` select the first through sixth currently visible modules
+- `0` toggles System & devices
 - `Space` performs the current module's primary action
 - number-key selection follows visible module position, not a fixed hard-coded identity
 - `Esc` collapses the island and releases keyboard focus
@@ -55,6 +65,7 @@ temporarily removed for the same explicit keyboard session.
 The macOS smoke test covers:
 
 - module switch animation start and settle
+- clock and `0` toggling the overview and blocking hidden media controls
 - Space toggling primary state
 - state retention after switching modules
 - dynamic module filtering/order and number-key selection

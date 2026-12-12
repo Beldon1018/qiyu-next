@@ -490,6 +490,9 @@ final class IslandPanel: NSPanel {
             }
             islandView.setProgressForVisual(0)
 
+            // Measure the same expansion and sustained redraws against a live
+            // waveform. Static module pages no longer run a perpetual timer.
+            islandView.applyMediaSession(IslandView.smokeMedia)
             islandView.beginFrameProbe()
             islandView.setExpanded(true)
             pumpRunLoop(for: 0.9)
@@ -512,6 +515,9 @@ final class IslandPanel: NSPanel {
                 return fail("frame-time baseline regressed")
             }
 
+            islandView.applyMediaSession(nil)
+            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.08)
+            guard !islandView.isAnimating else { return fail("idle page kept redrawing") }
             islandView.selectModule(.focus)
             guard islandView.currentModule == .focus,
                   islandView.isModuleAnimating else {
@@ -636,6 +642,9 @@ final class IslandPanel: NSPanel {
             guard let collapsed = islandView.pngData(pixelScale: pixelScale) else { return false }
             try collapsed.write(to: directory.appendingPathComponent("collapsed.png"))
             islandView.setProgressForVisual(1)
+            if ProcessInfo.processInfo.environment["QIYU_OVERVIEW"] == "1" {
+                islandView.toggleOverview(animated: false)
+            }
             guard let expanded = islandView.pngData(pixelScale: pixelScale) else { return false }
             try expanded.write(to: directory.appendingPathComponent("expanded.png"))
             return true
@@ -754,9 +763,8 @@ final class IslandView: NSView {
     private var mailSnapshot: QiyuMailSnapshot?
     private var mailScene: QiyuScene?
     private var modulePreferences: QiyuModulePreferences
-    private var hasConnectedWirelessDevice: Bool {
-        wirelessSnapshot?.devices.contains(where: \.connected) == true
-    }
+    private var showingOverview = false
+    private var outgoingOverview = false
     private var frameProbeTimestamps: [TimeInterval] = []
     private var frameProbeRenderMs: [Double] = []
     private var frameProbeActive = false
@@ -845,7 +853,6 @@ final class IslandView: NSView {
         )
         super.init(frame: frame)
         refreshClock()
-        telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: "{}")
     }
 
     required init?(coder: NSCoder) {
@@ -876,17 +883,24 @@ final class IslandView: NSView {
             let item = IslandAccessibilityAction(
                 role: .button,
                 label: module.title,
-                help: currentModule == module ? L10n.text("Selected") : nil,
+                help: !showingOverview && currentModule == module ? L10n.text("Selected") : nil,
                 frame: frame
             ) { [weak self] in
                 self?.selectModule(module)
             }
             children.append(item)
         }
+        if let frame = accessibilityFrame(forSceneID: "overview-hit") {
+            children.append(IslandAccessibilityAction(role: .button, label: L10n.text("System & devices"),
+                help: showingOverview ? L10n.text("Selected") : nil, frame: frame) { [weak self] in
+                self?.toggleOverview()
+            })
+        }
         if let frame = accessibilityFrame(forSceneID: "settings-hit") {
             children.append(IslandAccessibilityAction(role: .button, label: L10n.text("Qiyu Settings"),
                                                       help: nil, frame: frame) { [weak self] in self?.onRequestSettings?() })
         }
+        if showingOverview { return children }
         let primary = ["media-toggle", "focus-toggle-hit", "task-add-hit", "shelf-copy-0", "mail-copy-code-hit", "mail-refresh-hit"]
         if let frame = primary.compactMap({ accessibilityFrame(forSceneID: $0) }).first {
             let item = IslandAccessibilityAction(
@@ -959,6 +973,7 @@ final class IslandView: NSView {
     func clearHover() {
         guard hoveredControl != nil else { return }
         hoveredControl = nil
+        toolTip = nil
         needsDisplay = true
     }
 
@@ -970,11 +985,18 @@ final class IslandView: NSView {
         let scenePoint = NSPoint(x: local.x / scale - oledOffset.x, y: local.y / scale - oledOffset.y)
         let controls = (detailScene(for: module)?.elements ?? []) + expandedScene.elements
         let hovered = controls.first { item in
-            (item.opacity == 0 || item.id.hasSuffix("-hit") || item.id == "media-toggle") &&
+            item.id != "main-card" && (!showingOverview || item.id.hasPrefix("nav-hit-") ||
+                item.id == "overview-hit" || item.id == "settings-hit") &&
+                (item.opacity == 0 || item.id.hasSuffix("-hit") || item.id == "media-toggle") &&
                 NSRect(x: item.x, y: item.y, width: item.width, height: item.height).contains(scenePoint)
         }?.id
         if hovered != hoveredControl {
             hoveredControl = hovered
+            switch hovered {
+            case "overview-hit": toolTip = L10n.text("System & devices") + "  (0)"
+            case "settings-hit": toolTip = L10n.text("Qiyu Settings")
+            default: toolTip = visibleModules.first { "nav-hit-" + $0.key == hovered }?.title
+            }
             needsDisplay = true
         }
     }
@@ -986,7 +1008,7 @@ final class IslandView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard module == .music, mediaSession != nil, progress > 0.8 else {
+        guard !showingOverview, module == .music, mediaSession != nil, progress > 0.8 else {
             super.scrollWheel(with: event)
             return
         }
@@ -1077,6 +1099,7 @@ final class IslandView: NSView {
     }
 
     func collapseForDrag() {
+        showingOverview = false
         cancelHoverIntent()
         animation?.invalidate()
         animation = nil
@@ -1140,11 +1163,27 @@ final class IslandView: NSView {
     }
 
     func selectModule(_ newModule: QiyuModule, animated: Bool = true) {
-        guard newModule != module, modulePreferences.isEnabled(newModule) else { return }
+        showPage(newModule, overview: false, animated: animated)
+    }
+
+    func toggleOverview(animated: Bool = true) {
+        showPage(module, overview: !showingOverview, animated: animated)
+    }
+
+    private func showPage(_ newModule: QiyuModule, overview: Bool, animated: Bool) {
+        guard (newModule != module || overview != showingOverview),
+              modulePreferences.isEnabled(newModule) else { return }
+        outgoingOverview = showingOverview
+        showingOverview = overview
+        if overview {
+            refreshOverview()
+            startMascotAnimation()
+        }
         let outgoing = expandedScene
         let outgoingDetail = detailScene(for: module)
         clearHover()
         module = newModule
+        if module == .music && mediaSession?.state == "playing" { startMascotAnimation() }
         let incoming = sceneForModule(module)
         if animated, !reduceMotion, progress > 0.9 {
             outgoingModuleScene = outgoing
@@ -1167,6 +1206,7 @@ final class IslandView: NSView {
     }
 
     func togglePrimaryAction() {
+        guard !showingOverview else { return }
         if module == .music {
             if mediaSession != nil { onMediaToggle?() }
             return
@@ -1197,6 +1237,7 @@ final class IslandView: NSView {
         let outgoing = expandedScene
         expandedScene = sceneForModule(module)
         if !reduceMotion, progress > 0.9 {
+            outgoingOverview = false
             outgoingModuleScene = outgoing
             moduleProgress = 0
             startModuleAnimation()
@@ -1210,6 +1251,9 @@ final class IslandView: NSView {
         modifiers: NSEvent.ModifierFlags = []
     ) -> Bool {
         switch keyCode {
+        case 29, 82:
+            toggleOverview()
+            return true
         case 53:
             onExitKeyboardFocus?()
             return true
@@ -1226,10 +1270,10 @@ final class IslandView: NSView {
             selectModule(visible[index])
             return true
         case 123:
-            onMediaPrevious?()
+            if !showingOverview { onMediaPrevious?() }
             return true
         case 124:
-            onMediaNext?()
+            if !showingOverview { onMediaNext?() }
             return true
         default:
             return false
@@ -1254,6 +1298,7 @@ final class IslandView: NSView {
         animation = nil
 
         if reduceMotion {
+            if !expanded { showingOverview = false }
             progress = target
             if expanded {
                 refreshMascot(seconds: 0)
@@ -1264,7 +1309,7 @@ final class IslandView: NSView {
             return
         }
 
-        if expanded {
+        if expanded || compactPlaying {
             startMascotAnimation()
         }
         let baseDuration = expanded ? QiyuTokens.expandMs : QiyuTokens.collapseMs
@@ -1298,6 +1343,7 @@ final class IslandView: NSView {
                 self.progress = target
                 timer.invalidate()
                 self.animation = nil
+                if target == 0 { self.showingOverview = false }
                 if target == 0 && !self.compactPlaying {
                     self.stopMascotAnimation()
                 }
@@ -1418,7 +1464,7 @@ final class IslandView: NSView {
         glance = value
         collapsedScene = scene
         compactPlaying = scene.elements.contains { $0.musicBar != nil }
-        if compactPlaying { startMascotAnimation() }
+        if compactPlaying && progress < 1 { startMascotAnimation() }
         else if progress == 0 && targetProgress == 0 { stopMascotAnimation() }
         needsDisplay = true
     }
@@ -1428,6 +1474,7 @@ final class IslandView: NSView {
         mediaSession = session
         refreshGlance()
         guard module == .music else { return }
+        if progress > 0.001 && session?.state == "playing" { startMascotAnimation() }
         if isSeekingMedia {
             return
         }
@@ -1436,7 +1483,8 @@ final class IslandView: NSView {
         let metadataChanged = previous?.id != session?.id ||
             previous?.title != session?.title ||
             previous?.artist != session?.artist
-        if metadataChanged, !reduceMotion, progress > 0.9 {
+        if metadataChanged, !showingOverview, !reduceMotion, progress > 0.9 {
+            outgoingOverview = false
             outgoingModuleScene = outgoing
             outgoingDetailScene = nil
             expandedScene = incoming
@@ -1468,24 +1516,28 @@ final class IslandView: NSView {
 
     func applyWirelessSnapshot(_ snapshot: QiyuWirelessSnapshot?) {
         wirelessSnapshot = snapshot
-        wirelessScene = snapshot.flatMap {
-            guard let json = $0.jsonString else { return nil }
-            return SceneBridge.wirelessScene(dock: dock, snapshotJSON: json)
-        }
+        guard showingOverview else { return }
+        wirelessScene = SceneBridge.wirelessScene(dock: dock, snapshotJSON: snapshot?.jsonString ?? "{}")
         needsDisplay = true
     }
 
     func applyTelemetrySnapshot(_ snapshot: QiyuTelemetrySnapshot?) {
         telemetrySnapshot = snapshot
         refreshGlance()
-        if let json = snapshot?.jsonString {
-            telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
-            temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
-        } else {
-            telemetryScene = nil
-            temporalScene = nil
-        }
+        guard showingOverview else { return }
+        refreshTelemetry()
         needsDisplay = true
+    }
+
+    private func refreshTelemetry() {
+        let json = telemetrySnapshot?.jsonString ?? "{}"
+        telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
+        temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
+    }
+
+    private func refreshOverview() {
+        refreshTelemetry()
+        wirelessScene = SceneBridge.wirelessScene(dock: dock, snapshotJSON: wirelessSnapshot?.jsonString ?? "{}")
     }
 
     func applyDailySnapshot(_ snapshot: QiyuDailySnapshot?) {
@@ -1497,6 +1549,11 @@ final class IslandView: NSView {
         }
         needsDisplay = true
     }
+
+    static let smokeMedia = QiyuMediaSession(id: "demo", source: "Sample", title: "Long title · 长歌名", artist: "Artist",
+                                      album: "", durationMs: 1000, positionMs: 500, state: "playing",
+                                      canPrevious: true, canNext: true, artworkRef: nil, lyricLine: nil,
+                                      systemVolume: 0.5, systemMuted: false)
 
     func runDeckSmokeTest() -> Bool {
         let previousPreferences = modulePreferences
@@ -1517,14 +1574,19 @@ final class IslandView: NSView {
             selectModule(previousModule, animated: false)
         }
         applyModulePreferences(.standard)
-        let sample = QiyuMediaSession(id: "demo", source: "Sample", title: "Long title · 长歌名", artist: "Artist",
-                                      album: "", durationMs: 1000, positionMs: 500, state: "playing",
-                                      canPrevious: true, canNext: true, artworkRef: nil, lyricLine: nil,
-                                      systemVolume: 0.5, systemMuted: false)
+        let sample = Self.smokeMedia
         applyMediaSession(sample)
         setProgressForVisual(1)
         guard clickSceneElement(id: "nav-hit-music", scene: expandedScene), module == .music,
               collapsedScene.elements.contains(where: { $0.id == "status" && $0.text == sample.title }) else { return false }
+        guard clickSceneElement(id: "overview-hit", scene: expandedScene), showingOverview,
+              clickSceneElement(id: "media-toggle", scene: expandedScene), invoked.isEmpty,
+              performKeyboardAction(keyCode: 49), performKeyboardAction(keyCode: 123),
+              performKeyboardAction(keyCode: 124), invoked.isEmpty,
+              mediaSeekPosition(at: .zero, requiresHit: false) == nil,
+              performKeyboardAction(keyCode: 29), !showingOverview,
+              clickSceneElement(id: "overview-hit", scene: expandedScene), showingOverview,
+              clickSceneElement(id: "nav-hit-music", scene: expandedScene), !showingOverview else { return false }
         for id in ["settings-hit", "media-toggle", "media-next", "media-previous", "media-volume"] {
             guard clickSceneElement(id: id, scene: expandedScene) else { return false }
         }
@@ -1817,7 +1879,7 @@ final class IslandView: NSView {
         at point: NSPoint,
         requiresHit: Bool = true
     ) -> Double? {
-        guard progress > 0.8, module == .music,
+        guard !showingOverview, progress > 0.8, module == .music,
               let session = mediaSession,
               session.durationMs > 0,
               let track = expandedScene.elements.first(where: {
@@ -1855,6 +1917,10 @@ final class IslandView: NSView {
             return
         }
         guard progress > 0.8 else { return }
+        if elementContains(id: "overview-hit", point: point, minimumSize: 32) {
+            toggleOverview()
+            return
+        }
         if elementContains(id: "settings-hit", point: point, minimumSize: 32) {
             onRequestSettings?()
             return
@@ -1865,6 +1931,7 @@ final class IslandView: NSView {
                 return
             }
         }
+        guard !showingOverview else { return }
         if module == .tasks, let snapshot = productivitySnapshot {
             if elementContains(id: "task-add-hit", point: point, minimumSize: 30) {
                 onAddTask?()
@@ -2068,7 +2135,7 @@ final class IslandView: NSView {
         dock = newDock
         glance = nil
         refreshGlance()
-        telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: "{}")
+        if showingOverview { refreshOverview() }
         stopModuleAnimation()
         outgoingModuleScene = nil
         outgoingDetailScene = nil
@@ -2080,13 +2147,6 @@ final class IslandView: NSView {
                 dock: dock,
                 snapshotJSON: json
             )
-        }
-        if let snapshot = wirelessSnapshot, let json = snapshot.jsonString {
-            wirelessScene = SceneBridge.wirelessScene(dock: dock, snapshotJSON: json)
-        }
-        if let snapshot = telemetrySnapshot, let json = snapshot.jsonString {
-            telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
-            temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
         }
         if let snapshot = dailySnapshot, let json = snapshot.jsonString {
             todayScene = SceneBridge.todayScene(dock: dock, snapshotJSON: json)
@@ -2216,6 +2276,11 @@ final class IslandView: NSView {
         moduleAnimation = nil
     }
 
+    private var needsWaveAnimation: Bool {
+        if progress < 1 && compactPlaying { return true }
+        return progress > 0 && module == .music && mediaSession?.state == "playing"
+    }
+
     private func startMascotAnimation() {
         guard !fixtureMode, !reduceMotion, !mascotPaused, !isDragging, mascotAnimation == nil else { return }
         mascotEpoch = Date()
@@ -2227,9 +2292,9 @@ final class IslandView: NSView {
                 timer.invalidate()
                 return
             }
-            if self.progress > 0.001 || self.targetProgress > 0.001 {
+            if self.showingOverview {
                 self.refreshMascot(seconds: Date().timeIntervalSince(self.mascotEpoch))
-            } else if !self.compactPlaying {
+            } else if !self.needsWaveAnimation {
                 self.stopMascotAnimation()
                 return
             }
@@ -2329,14 +2394,11 @@ final class IslandView: NSView {
         if compact > 0 { draw(scene: collapsedScene, alpha: compact) }
         if expanded > 0 {
             if let outgoingModuleScene, moduleProgress < 1 {
-                drawModule(outgoingModuleScene, detail: outgoingDetailScene, alpha: expanded * (1 - moduleProgress))
+                drawModule(outgoingModuleScene, detail: outgoingDetailScene, overview: outgoingOverview,
+                           alpha: expanded * (1 - moduleProgress))
             }
-            drawModule(expandedScene, detail: detailScene(for: module), alpha: expanded * moduleProgress)
-            if let rail = hasConnectedWirelessDevice ? wirelessScene : telemetryScene {
-                draw(scene: rail, alpha: expanded)
-            }
-            if let temporalScene { draw(scene: temporalScene, alpha: expanded) }
-            draw(scene: mascotScene, alpha: expanded)
+            drawModule(expandedScene, detail: detailScene(for: module), overview: showingOverview,
+                       alpha: expanded * moduleProgress)
         }
         context.restoreGState()
         if let notificationScene, progress < 0.2 {
@@ -2360,23 +2422,30 @@ final class IslandView: NSView {
         lerp(QiyuTokens.collapsedRadius * scale, QiyuTokens.expandedRadius * scale, progress)
     }
 
-    private func drawModule(_ scene: QiyuScene, detail: QiyuScene?, alpha: CGFloat) {
-        draw(scene: scene, alpha: alpha, chromeOnly: detail != nil)
-        if let detail { draw(scene: detail, alpha: alpha) }
+    private func drawModule(_ scene: QiyuScene, detail: QiyuScene?, overview: Bool, alpha: CGFloat) {
+        draw(scene: scene, alpha: alpha, chromeOnly: overview || detail != nil, overview: overview)
+        if overview {
+            for layer in [telemetryScene, wirelessScene, temporalScene, mascotScene].compactMap({ $0 }) {
+                draw(scene: layer, alpha: alpha)
+            }
+        } else if let detail {
+            draw(scene: detail, alpha: alpha)
+        }
     }
 
-    private func draw(scene: QiyuScene, alpha: CGFloat, chromeOnly: Bool = false) {
+    private func draw(scene: QiyuScene, alpha: CGFloat, chromeOnly: Bool = false, overview: Bool = false) {
         guard alpha > 0 else { return }
         for element in scene.elements {
             if chromeOnly && element.id == "main-card" { break }
-            if element.id == "surface" { continue }
+            if element.id == "surface" || (overview && element.id == "nav-selection") { continue }
             if element.id == hoveredControl && progress > 0.9 {
                 let bounds = NSRect(x: element.x, y: element.y, width: element.width, height: element.height)
                 theme.palette.textPrimary.withAlphaComponent(0.10 * alpha).setFill()
                 NSBezierPath(roundedRect: bounds, xRadius: element.radius, yRadius: element.radius).fill()
             }
             if element.opacity == 0 { continue }
-            let base = theme.color(element.role)
+            let role = overview && element.role == "accent" ? "text.secondary" : element.role
+            let base = theme.color(overview && element.id == "clock" ? "accent" : role)
             let tint = element.id == hoveredControl ? base.blended(withFraction: 0.16, of: theme.palette.textPrimary) ?? base : base
             let color = tint.withAlphaComponent(CGFloat(element.opacity) * alpha)
             switch element.kind {
@@ -2421,6 +2490,9 @@ final class IslandView: NSView {
                 path.move(to: NSPoint(x: element.x + first[0], y: element.y + first[1]))
                 for point in points.dropFirst() {
                     path.line(to: NSPoint(x: element.x + point[0], y: element.y + point[1]))
+                }
+                if overview && element.id == "clock-chevron" {
+                    path.transform(using: AffineTransform(m11: 1, m12: 0, m21: 0, m22: -1, tX: 0, tY: 2 * path.bounds.midY))
                 }
                 if element.closed == true { path.close() }
                 if element.strokeWidth > 0 {

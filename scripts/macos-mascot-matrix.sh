@@ -8,7 +8,7 @@ mkdir -p "$OUT"
 
 capture() {
   local expression="$1"
-  QIYU_SKIP_BUILD=1 QIYU_MASCOT="$expression" \
+  QIYU_SKIP_BUILD=1 QIYU_OVERVIEW=1 QIYU_MASCOT="$expression" \
     scripts/macos-visual-capture.sh "$OUT/$expression"
 }
 

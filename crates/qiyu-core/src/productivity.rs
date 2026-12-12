@@ -181,12 +181,12 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
     let (x, y, cx) = (card.x, card.y, card.center_x());
     let focus = &snapshot.focus;
     let running = matches!(focus.phase, FocusPhase::Focus | FocusPhase::Break);
-    let (phase, detail) = match focus.phase {
-        FocusPhase::Idle => ("Ready", "25 minute deep work block"),
-        FocusPhase::Focus => ("Focus", "Deep work block"),
-        FocusPhase::Break => ("Break", "Take a short break"),
-        FocusPhase::Paused => ("Paused", "Paused · space to resume"),
-        FocusPhase::Complete => ("Complete", "Session complete"),
+    let phase = match focus.phase {
+        FocusPhase::Idle => "Ready",
+        FocusPhase::Focus => "Focus",
+        FocusPhase::Break => "Break",
+        FocusPhase::Paused => "Paused",
+        FocusPhase::Complete => "Complete",
     };
     let ratio = if focus.total_seconds > 0 {
         1. - (focus.remaining_seconds as f32 / focus.total_seconds as f32).clamp(0., 1.)
@@ -195,84 +195,78 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
     } else {
         0.
     };
-    let mut e = vec![
-        ui::panel("main-card", card),
-        ui::heading("focus-heading", card, localized(locale, "Focus session")),
-    ];
-    e.push(
-        Element::text(
-            "focus-phase",
-            "accent",
-            x + 223.,
-            y + 21.,
-            131.,
-            19.,
-            localized(locale, phase),
-            13.,
-            Align::Right,
-        )
-        .semibold(),
-    );
+    let mut e = vec![ui::panel("main-card", card)];
+    let cy = y + 108.;
+    let radius = 89.;
+    let role = if focus.phase == FocusPhase::Break {
+        "success"
+    } else {
+        "accent"
+    };
+    e.push(ui::ring(
+        "focus-progress-track",
+        "rim",
+        cx - radius,
+        cy - radius,
+        radius * 2.,
+        6.,
+    ));
+    let point = |t: f32| {
+        let angle = t * std::f32::consts::TAU;
+        [radius * angle.sin(), -radius * angle.cos()]
+    };
+    if ratio > 0. {
+        let steps = (ratio * 144.).ceil() as u32;
+        let points = (0..=steps)
+            .map(|i| point(ratio * i as f32 / steps as f32))
+            .collect();
+        e.push(Element::path(
+            "focus-progress-fill",
+            role,
+            cx,
+            cy,
+            points,
+            6.,
+            false,
+        ));
+    }
+    let [dx, dy] = point(ratio);
+    e.push(Element::circle(
+        "focus-end",
+        role,
+        cx + dx - 5.,
+        cy + dy - 5.,
+        10.,
+    ));
     e.push(
         Element::text(
             "focus-time-large",
             "text.primary",
             x + 10.,
-            y + 52.,
+            cy - 39.,
             card.width - 20.,
-            86.,
+            59.,
             &format_duration(focus.remaining_seconds),
-            66.,
+            43.,
             Align::Center,
         )
         .semibold(),
     );
-    e.push(Element::text(
-        "focus-subtitle",
-        "text.secondary",
-        x + 12.,
-        y + 142.,
-        card.width - 24.,
-        20.,
-        localized(locale, detail),
-        BODY_SIZE,
-        Align::Center,
-    ));
-    e.push(Element::rect(
-        "focus-progress-track",
-        "rim",
-        cx - 150.,
-        y + 188.,
-        300.,
-        4.,
-        2.,
-    ));
-    e.push(Element::rect(
-        "focus-progress-fill",
-        "accent",
-        cx - 150.,
-        y + 188.,
-        300. * ratio,
-        4.,
-        2.,
-    ));
-    for i in 0..=30 {
-        let h = if i % 5 == 0 { 9. } else { 4. };
-        e.push(Element::rect(
-            &format!("focus-tick-{i}"),
-            if i as f32 <= ratio * 30. {
-                "accent"
-            } else {
-                "rim"
-            },
-            cx - 151. + i as f32 * 10.,
-            y + 181. - h,
-            2.,
-            h,
-            1.,
-        ));
-    }
-    let top = y + 216.;
+    e.push(
+        Element::text(
+            "focus-phase",
+            role,
+            x + 10.,
+            cy + 22.,
+            card.width - 20.,
+            22.,
+            localized(locale, phase),
+            14.,
+            Align::Center,
+        )
+        .semibold(),
+    );
+    let top = y + 222.;
     e.push(Element::rect(
         "focus-toggle-hit",
         "accent",
@@ -314,7 +308,7 @@ pub fn focus_scene_for_dock(dock: Dock, locale: Locale, snapshot: &ProductivityS
     );
     e.push(Element::rect(
         "focus-reset-hit",
-        "rim",
+        "surface.raised",
         cx + 30.,
         top,
         74.,
@@ -349,8 +343,6 @@ fn localized(locale: Locale, key: &'static str) -> &'static str {
         (_, "No tasks yet. Tap + to add one.") => "No tasks yet. Tap + to add one.",
         (Locale::ZhCn, "Click a task to complete · + to add") => "点击任务完成 · + 添加",
         (_, "Click a task to complete · + to add") => "Click a task to complete · + to add",
-        (Locale::ZhCn, "Focus session") => "专注时段",
-        (_, "Focus session") => "Focus session",
         (Locale::ZhCn, "Ready") => "准备开始",
         (_, "Ready") => "Ready",
         (Locale::ZhCn, "Focus") => "专注",
@@ -361,20 +353,8 @@ fn localized(locale: Locale, key: &'static str) -> &'static str {
         (_, "Paused") => "Paused",
         (Locale::ZhCn, "Complete") => "已完成",
         (_, "Complete") => "Complete",
-        (Locale::ZhCn, "Deep work block") => "深度工作时段",
-        (_, "Deep work block") => "Deep work block",
-        (Locale::ZhCn, "Take a short break") => "休息一下",
-        (_, "Take a short break") => "Take a short break",
-        (Locale::ZhCn, "Paused · space to resume") => "已暂停 · 空格继续",
-        (_, "Paused · space to resume") => "Paused · space to resume",
-        (Locale::ZhCn, "Session complete") => "本次专注已完成",
-        (_, "Session complete") => "Session complete",
-        (Locale::ZhCn, "25 minute deep work block") => "25 分钟深度工作",
-        (_, "25 minute deep work block") => "25 minute deep work block",
         (Locale::ZhCn, "Reset") => "重置",
         (_, "Reset") => "Reset",
-        (Locale::ZhCn, "Space to start / pause") => "空格开始 / 暂停",
-        (_, "Space to start / pause") => "Space to start / pause",
         _ => key,
     }
 }
@@ -419,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn tasks_scene_caps_rows_and_keeps_delete_actions_clear_of_mascot() {
+    fn tasks_scene_caps_rows_and_keeps_delete_actions_inside_the_island() {
         let mut snapshot = tasks();
         snapshot.tasks = (0..8)
             .map(|index| TaskItem {
@@ -437,7 +417,8 @@ mod tests {
             .iter()
             .find(|e| e.id == "task-delete-4")
             .unwrap();
-        assert!(delete.x + delete.width < 500.0);
+        let main = ui::main_card(Dock::Top);
+        assert!(delete.x + delete.width <= main.x + main.width);
     }
 
     #[test]
@@ -460,20 +441,22 @@ mod tests {
         };
         let full_scene = focus_scene_for_dock(Dock::Top, Locale::En, &full);
         let empty_scene = focus_scene_for_dock(Dock::Top, Locale::En, &empty);
-        let full_width = full_scene
+        let arc = full_scene
             .elements
             .iter()
             .find(|e| e.id == "focus-progress-fill")
-            .unwrap()
-            .width;
-        let empty_width = empty_scene
+            .unwrap();
+        let start = arc.points.first().unwrap();
+        let end = arc.points.last().unwrap();
+        assert!((start[0] - end[0]).abs() < 0.01 && (start[1] - end[1]).abs() < 0.01);
+        assert!(arc
+            .points
+            .iter()
+            .all(|[x, y]| (x.hypot(*y) - 89.).abs() < 0.01));
+        assert!(empty_scene
             .elements
             .iter()
-            .find(|e| e.id == "focus-progress-fill")
-            .unwrap()
-            .width;
-        assert!((full_width - 300.0).abs() < 0.01);
-        assert!(empty_width.abs() < 0.01);
+            .all(|e| e.id != "focus-progress-fill"));
     }
 
     #[test]
