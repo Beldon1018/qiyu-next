@@ -43,6 +43,18 @@ internal static class SceneBridge
         [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_telemetry_scene_for_dock_json(
+        uint dock,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr qiyu_temporal_scene_for_dock_json(
+        uint dock,
+        uint locale,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string snapshotJson);
+
+    [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr qiyu_mascot_scene_json(uint dock, uint expression, double seconds);
 
     [DllImport("qiyu_ffi", CallingConvention = CallingConvention.Cdecl)]
@@ -138,6 +150,46 @@ internal static class SceneBridge
     public static QiyuScene? LoadWireless(uint dock, QiyuWirelessSnapshot snapshot)
     {
         var pointer = qiyu_wireless_scene_for_dock_json(
+            dock,
+            (uint)QiyuLocalization.Current,
+            snapshot.ToJson());
+        if (pointer == IntPtr.Zero) return null;
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer);
+            return json is null
+                ? null
+                : JsonSerializer.Deserialize<QiyuScene>(json, JsonOptions);
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static QiyuScene? LoadTelemetry(uint dock, QiyuTelemetrySnapshot snapshot)
+    {
+        var pointer = qiyu_telemetry_scene_for_dock_json(
+            dock,
+            (uint)QiyuLocalization.Current,
+            snapshot.ToJson());
+        if (pointer == IntPtr.Zero) return null;
+        try
+        {
+            var json = Marshal.PtrToStringUTF8(pointer);
+            return json is null
+                ? null
+                : JsonSerializer.Deserialize<QiyuScene>(json, JsonOptions);
+        }
+        finally
+        {
+            qiyu_string_free(pointer);
+        }
+    }
+
+    public static QiyuScene? LoadTemporal(uint dock, QiyuTelemetrySnapshot snapshot)
+    {
+        var pointer = qiyu_temporal_scene_for_dock_json(
             dock,
             (uint)QiyuLocalization.Current,
             snapshot.ToJson());

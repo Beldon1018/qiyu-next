@@ -56,6 +56,14 @@ and charging-case battery values:
 ./scripts/macos-wireless-regression.sh
 ```
 
+The telemetry fixture renders live system values plus the date/lunar/solar-term
+header:
+
+```bash
+./scripts/macos-telemetry-fixture.sh
+./scripts/macos-telemetry-regression.sh
+```
+
 The general settings window has a structural capture smoke:
 
 ```bash

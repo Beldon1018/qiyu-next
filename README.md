@@ -30,6 +30,7 @@ core, new native shells, new design tokens, and a new release pipeline.
 - CoreAudio/SMTC-adjacent system volume and mute controls from the music card
 - Persistent WeChat/QQ/WeCom notification queue with privacy previews and do-not-disturb filtering
 - macOS/Windows Bluetooth device snapshots with dynamic left/right/case battery components
+- Real CPU, GPU, memory, network, temperature telemetry and offline date/lunar/solar-term labels
 - Shared motion contract with hover intent, spring/eased transitions, retargetable interruptions, and reduced motion
 - Custom semantic theme editor with live preview, shared validation, contrast warnings, and persistence
 - Module-aware Music/Focus/Tasks scenes with retained per-module state and shared switch animation
@@ -153,6 +154,8 @@ The macOS static shell smoke is:
 ./scripts/macos-notification-regression.sh
 ./scripts/macos-wireless-fixture.sh
 ./scripts/macos-wireless-regression.sh
+./scripts/macos-telemetry-fixture.sh
+./scripts/macos-telemetry-regression.sh
 ./scripts/macos-module-matrix.sh
 ./scripts/macos-module-regression.sh
 ```
@@ -195,6 +198,8 @@ Notification sources, permissions, privacy previews, and queue behavior are
 documented in [`docs/NOTIFICATIONS.md`](docs/NOTIFICATIONS.md).
 Wireless device sources, dynamic battery parts, and platform capabilities are
 documented in [`docs/WIRELESS.md`](docs/WIRELESS.md).
+System telemetry and calendar behavior is documented in
+[`docs/TELEMETRY.md`](docs/TELEMETRY.md).
 
 ## License
 

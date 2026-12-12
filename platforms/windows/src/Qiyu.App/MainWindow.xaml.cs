@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private WindowsMediaSessionManager? _mediaManager;
     private WindowsNotificationManager? _notificationManager;
     private WindowsBluetoothManager? _bluetoothManager;
+    private WindowsSystemTelemetryManager? _telemetryManager;
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
@@ -74,6 +75,12 @@ public partial class MainWindow : Window
             new List<QiyuWirelessDevice>(),
             true));
         _bluetoothManager.Start();
+        _telemetryManager = new WindowsSystemTelemetryManager();
+        _telemetryManager.Changed += snapshot =>
+        {
+            Dispatcher.BeginInvoke(new Action(() => Island.ApplyTelemetrySnapshot(snapshot)));
+        };
+        _telemetryManager.Start();
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -573,6 +580,8 @@ public partial class MainWindow : Window
         _notificationManager = null;
         _bluetoothManager?.Dispose();
         _bluetoothManager = null;
+        _telemetryManager?.Dispose();
+        _telemetryManager = null;
     }
 
     private void RefreshMonitorIfNeeded()

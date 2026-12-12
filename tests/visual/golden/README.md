@@ -60,5 +60,13 @@ album art, lyrics, and system-volume state:
 ./scripts/macos-wireless-regression.sh
 ```
 
+`telemetry/` contains the live system telemetry rail and date/lunar/solar-term
+header:
+
+```bash
+./scripts/macos-telemetry-fixture.sh
+./scripts/macos-telemetry-regression.sh
+```
+
 `localization/zh-cn` contains the Chinese island plus structural onboarding,
 settings, theme-editor, and About captures.

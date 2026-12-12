@@ -22,6 +22,9 @@ public sealed class IslandCanvas : FrameworkElement
     private QiyuScene? _notificationScene;
     private QiyuWirelessSnapshot? _wirelessSnapshot;
     private QiyuScene? _wirelessScene;
+    private QiyuTelemetrySnapshot? _telemetrySnapshot;
+    private QiyuScene? _telemetryScene;
+    private QiyuScene? _temporalScene;
     private QiyuScene? _outgoingModule;
     private QiyuModule _module = ModuleSelection.Value;
     private readonly Dictionary<QiyuModule, bool> _primaryState =
@@ -113,6 +116,18 @@ public sealed class IslandCanvas : FrameworkElement
         _wirelessScene = snapshot is null
             ? null
             : SceneBridge.LoadWireless(_dock, snapshot);
+        InvalidateVisual();
+    }
+
+    internal void ApplyTelemetrySnapshot(QiyuTelemetrySnapshot? snapshot)
+    {
+        _telemetrySnapshot = snapshot;
+        _telemetryScene = snapshot is null
+            ? null
+            : SceneBridge.LoadTelemetry(_dock, snapshot);
+        _temporalScene = snapshot is null
+            ? null
+            : SceneBridge.LoadTemporal(_dock, snapshot);
         InvalidateVisual();
     }
 
@@ -545,11 +560,24 @@ public sealed class IslandCanvas : FrameworkElement
                     _mediaArtwork,
                     _notificationArtwork);
             }
-            if (_wirelessScene is not null)
+            var railScene = _wirelessSnapshot?.Devices.Any(device => device.Connected) == true
+                ? _wirelessScene
+                : _telemetryScene;
+            if (railScene is not null)
             {
                 DrawScene(
                     drawingContext,
-                    _wirelessScene,
+                    railScene,
+                    _progress,
+                    _palette,
+                    _mediaArtwork,
+                    _notificationArtwork);
+            }
+            if (_temporalScene is not null)
+            {
+                DrawScene(
+                    drawingContext,
+                    _temporalScene,
                     _progress,
                     _palette,
                     _mediaArtwork,
@@ -577,6 +605,12 @@ public sealed class IslandCanvas : FrameworkElement
         _wirelessScene = _wirelessSnapshot is null
             ? null
             : SceneBridge.LoadWireless(dock, _wirelessSnapshot);
+        _telemetryScene = _telemetrySnapshot is null
+            ? null
+            : SceneBridge.LoadTelemetry(dock, _telemetrySnapshot);
+        _temporalScene = _telemetrySnapshot is null
+            ? null
+            : SceneBridge.LoadTemporal(dock, _telemetrySnapshot);
         RefreshMascot(0);
         _collapsedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 0, _scale);
         _expandedPlacement = PanelBridge.Load(0, 0, QiyuTokens.CanvasWidth * _scale, QiyuTokens.CanvasHeight * _scale, dock, 1, _scale);

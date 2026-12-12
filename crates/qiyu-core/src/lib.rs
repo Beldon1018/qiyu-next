@@ -13,6 +13,7 @@ pub mod notification;
 pub mod oled;
 pub mod placement;
 pub mod scene;
+pub mod telemetry;
 pub mod theme;
 pub mod version;
 pub mod wireless;
@@ -40,6 +41,10 @@ pub use placement::{
     Dock, PanelPlacement, SNAP_THRESHOLD,
 };
 pub use scene::{Align, Element, ElementKind, IslandMode, IslandModule, Rect, Scene};
+pub use telemetry::{
+    telemetry_scene_for_dock, telemetry_scene_for_dock_json, temporal_scene_for_dock,
+    temporal_scene_for_dock_json, TelemetrySnapshot,
+};
 pub use theme::{
     validate_theme, validate_theme_json, ThemeDefinition, ThemeValidation, THEME_ROLES,
 };

@@ -299,6 +299,64 @@ pub unsafe extern "C" fn qiyu_wireless_scene_for_dock_json(
         .into_raw()
 }
 
+/// Returns the live-system telemetry overlay for a dock and snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_telemetry_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::telemetry_scene_for_dock_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        snapshot_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(serde_json::to_string(&scene).expect("telemetry scene serialization cannot fail"))
+        .expect("telemetry scene JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Returns the date/lunar/solar-term header overlay for a dock and snapshot.
+///
+/// # Safety
+///
+/// `snapshot_json` must point to a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_temporal_scene_for_dock_json(
+    dock_value: u32,
+    locale_value: u32,
+    snapshot_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(snapshot_json) = std::ffi::CStr::from_ptr(snapshot_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let Ok(scene) = qiyu_core::temporal_scene_for_dock_json(
+        dock(dock_value),
+        Locale::from_code(locale_value),
+        snapshot_json,
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(serde_json::to_string(&scene).expect("temporal scene serialization cannot fail"))
+        .expect("temporal scene JSON cannot contain NUL")
+        .into_raw()
+}
+
 fn dock_number(dock: Dock) -> u32 {
     match dock {
         Dock::Top => 0,
@@ -670,6 +728,33 @@ mod tests {
             .unwrap()
             .iter()
             .any(|element| element["id"] == "wireless-battery-label-2"));
+    }
+
+    #[test]
+    fn telemetry_and_temporal_json_use_live_values() {
+        let snapshot = CString::new(
+            "{\"cpuPercent\":18.0,\"gpuPercent\":42.0,\"memoryUsedBytes\":8589934592,\"memoryTotalBytes\":17179869184,\"networkRxBps\":2097152,\"networkTxBps\":1024,\"temperatureC\":52.0,\"dateLabel\":\"Dec 12\",\"lunarLabel\":\"Winter\",\"solarTerm\":\"Solstice\"}",
+        )
+        .unwrap();
+        let telemetry = unsafe { qiyu_telemetry_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        assert!(!telemetry.is_null());
+        let raw = unsafe { CString::from_raw(telemetry) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "telemetry-value-0"));
+
+        let temporal = unsafe { qiyu_temporal_scene_for_dock_json(0, 0, snapshot.as_ptr()) };
+        assert!(!temporal.is_null());
+        let raw = unsafe { CString::from_raw(temporal) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert!(value["elements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|element| element["id"] == "temporal-line"));
     }
 
     #[test]

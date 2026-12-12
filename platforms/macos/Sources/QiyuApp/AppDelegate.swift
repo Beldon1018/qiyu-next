@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mediaManager: MediaSessionManager?
     private var notificationManager: NotificationCenterManager?
     private var bluetoothManager: BluetoothDeviceManager?
+    private var telemetryManager: SystemTelemetryManager?
     private var lyricsSmoke: LyricsService?
     private var statusBar: StatusBarController?
     private var userVisibleIsland = true
@@ -73,6 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             bluetooth.start()
         }
         bluetoothManager = bluetooth
+        let telemetry = SystemTelemetryManager()
+        telemetry.onChange = { [weak panel] snapshot in
+            panel?.applyTelemetrySnapshot(snapshot)
+        }
+        if !headless {
+            telemetry.start()
+        }
+        telemetryManager = telemetry
         if let fixture = ProcessInfo.processInfo.environment["QIYU_MEDIA_FIXTURE_JSON"],
            let data = fixture.data(using: .utf8),
            let session = try? JSONDecoder().decode(QiyuMediaSession.self, from: data) {
@@ -99,6 +108,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                from: data
            ) {
             panel.applyWirelessSnapshot(snapshot)
+        }
+        if let fixture = ProcessInfo.processInfo.environment["QIYU_TELEMETRY_FIXTURE_JSON"],
+           let data = fixture.data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(
+               QiyuTelemetrySnapshot.self,
+               from: data
+           ) {
+            panel.applyTelemetrySnapshot(snapshot)
         }
         reconcileIslandVisibility()
         if !headless {
@@ -228,6 +245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notificationManager = nil
         bluetoothManager?.stop()
         bluetoothManager = nil
+        telemetryManager?.stop()
+        telemetryManager = nil
         statusBar = nil
         settingsWindow = nil
         onboardingWindow = nil

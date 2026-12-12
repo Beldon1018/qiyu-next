@@ -57,6 +57,10 @@ char *qiyu_notification_scene_for_dock_json(uint32_t dock, uint32_t locale,
                                              const char *snapshot_json);
 char *qiyu_wireless_scene_for_dock_json(uint32_t dock, uint32_t locale,
                                         const char *snapshot_json);
+char *qiyu_telemetry_scene_for_dock_json(uint32_t dock, uint32_t locale,
+                                         const char *snapshot_json);
+char *qiyu_temporal_scene_for_dock_json(uint32_t dock, uint32_t locale,
+                                        const char *snapshot_json);
 char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height,
                       uint32_t dock, uint32_t mode);
 uint32_t qiyu_nearest_dock(float work_x, float work_y, float work_width, float work_height,

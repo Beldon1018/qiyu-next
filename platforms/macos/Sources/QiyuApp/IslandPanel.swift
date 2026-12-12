@@ -210,6 +210,10 @@ final class IslandPanel: NSPanel {
         islandView.applyWirelessSnapshot(snapshot)
     }
 
+    func applyTelemetrySnapshot(_ snapshot: QiyuTelemetrySnapshot?) {
+        islandView.applyTelemetrySnapshot(snapshot)
+    }
+
     var onNotificationOpen: (() -> Void)? {
         get { islandView.onNotificationOpen }
         set { islandView.onNotificationOpen = newValue }
@@ -613,6 +617,12 @@ final class IslandView: NSView {
     private var notificationClickArmed = false
     private var wirelessSnapshot: QiyuWirelessSnapshot?
     private var wirelessScene: QiyuScene?
+    private var telemetrySnapshot: QiyuTelemetrySnapshot?
+    private var telemetryScene: QiyuScene?
+    private var temporalScene: QiyuScene?
+    private var hasConnectedWirelessDevice: Bool {
+        wirelessSnapshot?.devices.contains(where: \.connected) == true
+    }
     private var frameProbeTimestamps: [TimeInterval] = []
     private var frameProbeRenderMs: [Double] = []
     private var frameProbeActive = false
@@ -1174,6 +1184,18 @@ final class IslandView: NSView {
         needsDisplay = true
     }
 
+    func applyTelemetrySnapshot(_ snapshot: QiyuTelemetrySnapshot?) {
+        telemetrySnapshot = snapshot
+        if let json = snapshot?.jsonString {
+            telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
+            temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
+        } else {
+            telemetryScene = nil
+            temporalScene = nil
+        }
+        needsDisplay = true
+    }
+
     func runNotificationSmokeTest() -> Bool {
         let snapshot = QiyuNotificationSnapshot(
             items: [
@@ -1439,6 +1461,10 @@ final class IslandView: NSView {
         if let snapshot = wirelessSnapshot, let json = snapshot.jsonString {
             wirelessScene = SceneBridge.wirelessScene(dock: dock, snapshotJSON: json)
         }
+        if let snapshot = telemetrySnapshot, let json = snapshot.jsonString {
+            telemetryScene = SceneBridge.telemetryScene(dock: dock, snapshotJSON: json)
+            temporalScene = SceneBridge.temporalScene(dock: dock, snapshotJSON: json)
+        }
         collapsedPlacement = PanelBridge.placement(
             workX: 0,
             workY: 0,
@@ -1666,8 +1692,12 @@ final class IslandView: NSView {
             } else {
                 draw(scene: expandedScene, alpha: progress)
             }
-            if let wirelessScene {
-                draw(scene: wirelessScene, alpha: progress)
+            let railScene = hasConnectedWirelessDevice ? wirelessScene : telemetryScene
+            if let railScene {
+                draw(scene: railScene, alpha: progress)
+            }
+            if let temporalScene {
+                draw(scene: temporalScene, alpha: progress)
             }
             draw(scene: mascotScene, alpha: progress)
         }
