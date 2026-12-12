@@ -30,7 +30,6 @@ internal sealed class LyricsService : IDisposable
 
     private readonly object _gate = new();
     private readonly HttpClient _http = new();
-    private readonly string _cacheDirectory;
     private readonly TimeSpan _cacheLifetime = TimeSpan.FromDays(30);
     private readonly TimeSpan _retryLifetime = TimeSpan.FromSeconds(60);
     private readonly Dictionary<string, DateTime> _retryAfter = new();
@@ -43,9 +42,6 @@ internal sealed class LyricsService : IDisposable
 
     public LyricsService()
     {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        _cacheDirectory = Path.Combine(local, "QiyuNext", "Cache", "Lyrics");
-        Directory.CreateDirectory(_cacheDirectory);
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("QiyuNext/0.1 (LRCLIB lyrics adapter)");
     }
 
@@ -209,38 +205,37 @@ internal sealed class LyricsService : IDisposable
         return results.MinBy(result => Math.Abs((result.Duration ?? 0) - duration));
     }
 
-    private string CachePath(string key)
-    {
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
-        return Path.Combine(_cacheDirectory, $"{hash}.json");
-    }
+    private static string Digest(string key) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    private CacheEntry? ReadCache(string key)
+    private static CacheEntry? ReadCache(string key)
     {
         try
         {
-            var path = CachePath(key);
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize<CacheEntry>(File.ReadAllText(path), JsonOptions)
-                : null;
+            var digest = Digest(key);
+            var result = LocalStorage.Request<CacheEntry>(LocalStorage.Root, new { op = "readLyrics", digest });
+            if (result.Error is not null || result.Value is not null) return result.Value;
+            var path = Path.Combine(LocalStorage.Root, "Cache", "Lyrics", digest + ".json");
+            var legacy = JsonSerializer.Deserialize<CacheEntry>(File.ReadAllText(path), JsonOptions);
+            return legacy is not null && WriteCache(key, legacy) ? legacy : null;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             return null;
         }
     }
 
-    private void WriteCache(string key, CacheEntry entry)
+    private static bool WriteCache(string key, CacheEntry entry)
     {
         try
         {
-            File.WriteAllText(
-                CachePath(key),
-                JsonSerializer.Serialize(entry, JsonOptions));
+            return LocalStorage.Request<CacheEntry>(LocalStorage.Root,
+                new { op = "putLyrics", digest = Digest(key), value = entry }).Error is null;
         }
-        catch
+        catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
-            // Lyrics are optional; cache failures must not affect playback.
+            // An unavailable cache must not affect playback.
+            return false;
         }
     }
 

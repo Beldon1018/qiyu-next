@@ -11,6 +11,31 @@ use qiyu_core::{
     IslandModule, Locale, MascotExpression, ModulePreferences, Rect, ThemeValidation,
 };
 
+/// Runs a storage request in the shell's application data directory.
+///
+/// # Safety
+/// Both arguments must be valid NUL-terminated UTF-8 or null. Release the
+/// returned string once with `qiyu_string_free`.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_storage_json(
+    root: *const c_char,
+    request: *const c_char,
+) -> *mut c_char {
+    if root.is_null() || request.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (Ok(root), Ok(request)) = (
+        std::ffi::CStr::from_ptr(root).to_str(),
+        std::ffi::CStr::from_ptr(request).to_str(),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let response = qiyu_storage::request_json(std::path::Path::new(root), request);
+    CString::new(response)
+        .expect("JSON has no raw NUL bytes")
+        .into_raw()
+}
+
 fn dock(value: u32) -> Dock {
     match value {
         1 => Dock::Bottom,
@@ -896,6 +921,22 @@ pub extern "C" fn qiyu_abi_version() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_rejects_bad_pointers_and_returns_owned_error_json() {
+        let root = c"relative";
+        let request = c"{}";
+        unsafe {
+            assert!(qiyu_storage_json(std::ptr::null(), request.as_ptr()).is_null());
+            assert!(qiyu_storage_json(root.as_ptr(), std::ptr::null()).is_null());
+            assert!(qiyu_storage_json(root.as_ptr(), c"\xff".as_ptr()).is_null());
+            let pointer = qiyu_storage_json(root.as_ptr(), request.as_ptr());
+            assert!(!pointer.is_null());
+            let result = std::ffi::CStr::from_ptr(pointer).to_str().unwrap();
+            assert_eq!(result, r#"{"error":"invalid"}"#);
+            qiyu_string_free(pointer);
+        }
+    }
 
     #[test]
     fn scene_json_round_trips() {

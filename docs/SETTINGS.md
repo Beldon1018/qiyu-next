@@ -46,11 +46,10 @@ apply immediately. Scale and language are stored and applied on the next launch.
 
 ## Persistence
 
-macOS stores these general settings in `UserDefaults`. Windows stores them in:
-
-```text
-%LOCALAPPDATA%\QiyuNext\settings.json
-```
+Both shells save preferences in [local SQLite storage](STORAGE.md). First use
+imports allowlisted macOS preferences or Windows `settings.json`. The shared
+model fills in missing defaults. Settings displays a warning when changes may
+remain in memory only.
 
 Theme selection remains in the theme store described in `THEMES.md`. Existing
 `QIYU_DOCK`, `QIYU_SCALE`, `QIYU_REDUCE_MOTION`, and `QIYU_MASCOT` environment

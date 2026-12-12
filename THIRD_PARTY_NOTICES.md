@@ -18,3 +18,12 @@ The font is bundled as an application resource on both macOS and Windows.
 
 These crates implement the separate `qiyu-mail` connector. They are not linked
 into the platform-independent `qiyu-core` domain crate.
+
+## Rust local storage
+
+- `rusqlite` 0.32.1 — MIT
+- `libsqlite3-sys` 0.30.1 — MIT
+- SQLite 3.46.0 — public domain, bundled on Windows
+
+`qiyu-storage` uses the system SQLite library on macOS and Linux. The Windows
+build links SQLite into the native Rust library.

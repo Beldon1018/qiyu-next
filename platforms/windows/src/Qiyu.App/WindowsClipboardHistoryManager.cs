@@ -28,16 +28,11 @@ internal sealed class WindowsClipboardHistoryManager : IDisposable
         public List<QiyuClipboardItem> Items { get; set; } = new();
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
+    private readonly StoredDocument<PersistedState> _document;
 
     [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();
 
-    private readonly string _path;
     private readonly int _maximumItems = 100;
     private readonly int _maximumTextLength = 20_000;
     private List<QiyuClipboardItem> _items = new();
@@ -50,11 +45,10 @@ internal sealed class WindowsClipboardHistoryManager : IDisposable
 
     public WindowsClipboardHistoryManager(string? persistencePath = null)
     {
-        _path = persistencePath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "QiyuNext",
-            "clipboard.json");
-        Load();
+        _document = new("clipboard", new PersistedState(),
+            persistencePath is null ? null : Path.GetDirectoryName(persistencePath));
+        _items = _document.Value.Items;
+        NormalizeOrder();
     }
 
     public void Start()
@@ -254,34 +248,6 @@ internal sealed class WindowsClipboardHistoryManager : IDisposable
         _timer = null;
     }
 
-    private void Load()
-    {
-        try
-        {
-            if (!File.Exists(_path)) return;
-            var persisted = JsonSerializer.Deserialize<PersistedState>(
-                File.ReadAllText(_path),
-                JsonOptions);
-            if (persisted is not null) _items = persisted.Items;
-            NormalizeOrder();
-        }
-        catch
-        {
-            _items = new List<QiyuClipboardItem>();
-        }
-    }
+    private void Persist() => _document.Save(new PersistedState { Items = _items });
 
-    private void Persist()
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(_path);
-            if (directory is not null) Directory.CreateDirectory(directory);
-            File.WriteAllText(_path, JsonSerializer.Serialize(new PersistedState { Items = _items }, JsonOptions));
-        }
-        catch
-        {
-            // Clipboard persistence must never block normal copy/paste.
-        }
-    }
 }

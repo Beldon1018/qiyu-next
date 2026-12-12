@@ -63,7 +63,7 @@ final class ProductivityManager {
         var reminded: Bool
     }
 
-    private let path: URL
+    private let document: StoredDocument<Persisted>
     private var state = Persisted.empty
     private var timer: Timer?
     private var lastPublished: QiyuProductivitySnapshot?
@@ -76,14 +76,14 @@ final class ProductivityManager {
     var onReminder: ((String, String) -> Void)?
 
     init(persistenceURL: URL? = nil) {
-        path = persistenceURL ?? FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/QiyuNext/productivity.json")
+        document = StoredDocument("productivity", root: persistenceURL?.deletingLastPathComponent() ?? LocalStorage.root,
+                                  fallback: Persisted.empty)
         let environment = ProcessInfo.processInfo.environment
         workSeconds = Self.positiveSeconds(environment["QIYU_FOCUS_WORK_SECONDS"], fallback: 25 * 60)
         breakSeconds = Self.positiveSeconds(environment["QIYU_FOCUS_BREAK_SECONDS"], fallback: 5 * 60)
         waterInterval = Self.positiveSeconds(environment["QIYU_WATER_INTERVAL_SECONDS"], fallback: 60 * 60)
         standInterval = Self.positiveSeconds(environment["QIYU_STAND_INTERVAL_SECONDS"], fallback: 45 * 60)
-        load()
+        state = document.value
         state.waterEnabled = QiyuSettingsStore.waterRemindersEnabled
         state.standEnabled = QiyuSettingsStore.standRemindersEnabled
         if state.focusPhase == "idle" {
@@ -306,26 +306,8 @@ final class ProductivityManager {
         return formatter.string(from: date)
     }
 
-    private func load() {
-        guard let data = try? Data(contentsOf: path),
-              let decoded = try? JSONDecoder().decode(Persisted.self, from: data) else {
-            state = Persisted.empty
-            return
-        }
-        state = decoded
-    }
-
     private func persist() {
-        do {
-            try FileManager.default.createDirectory(
-                at: path.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            let data = try JSONEncoder().encode(state)
-            try data.write(to: path, options: .atomic)
-        } catch {
-            // Persistence is best-effort; the live session remains usable in memory.
-        }
+        document.update { $0 = state }
     }
 
     static func smokeTest() -> Bool {
@@ -348,7 +330,7 @@ final class ProductivityManager {
         let focus = manager.currentSnapshot().focus
         guard focus.phase == "break",
               reminders.contains(where: { $0.0 == L10n.text("Task reminder") }),
-              FileManager.default.fileExists(atPath: file.path) else {
+              FileManager.default.fileExists(atPath: directory.appendingPathComponent("qiyu.sqlite3").path) else {
             return false
         }
         manager.toggleTask(id: task.id)

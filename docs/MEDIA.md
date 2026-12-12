@@ -110,10 +110,9 @@ card shows one current lyric line above the progress track. Instrumental,
 plain-only, unavailable, or unmatched lyrics leave the line empty rather than
 inventing a timeline.
 
-Lyrics are cached separately on each platform for 30 days:
-
-- macOS: `~/Library/Caches/QiyuNext/Lyrics/`
-- Windows: `%LOCALAPPDATA%\QiyuNext\Cache\Lyrics\`
+Both shells use the [SQLite lyrics cache](STORAGE.md#lyrics-cache). A track's
+legacy JSON is imported on demand. Tracks refresh after 30 days and expire after
+90 days. The cache retains up to 512 entries within 16 MiB of encoded payloads.
 
 Failed requests retry after 60 seconds. A cached timeline is still usable when a
 refresh fails. The LRCLIB source is recorded in the cache metadata and is named

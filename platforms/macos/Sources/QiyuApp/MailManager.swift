@@ -96,7 +96,7 @@ final class MailManager {
     var onReminder: ((String, String) -> Void)?
 
     init() {
-        lastNotifiedCode = UserDefaults.standard.string(forKey: notifiedCodeKey)
+        if !LocalStorage.isolated { lastNotifiedCode = UserDefaults.standard.string(forKey: notifiedCodeKey) }
     }
 
     var currentCode: String? {

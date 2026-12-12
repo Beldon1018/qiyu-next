@@ -258,8 +258,23 @@ internal sealed class SettingsWindow : Window
             Text = L10n.T("Qiyu Settings"), FontSize = 23, FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 17)
         };
-        DockPanel.SetDock(title, Dock.Top);
-        root.Children.Add(title);
+        var storageWarning = new TextBlock
+        {
+            Text = L10n.T("Some changes may not be saved"), Foreground = Brushes.Firebrick,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 0, 0, 17), FontSize = 12
+        };
+        void RefreshWarning() => storageWarning.Visibility = LocalStorage.HasFailures
+            ? Visibility.Visible : Visibility.Collapsed;
+        void ScheduleRefresh() => Dispatcher.InvokeAsync(RefreshWarning);
+        LocalStorage.StatusChanged += ScheduleRefresh;
+        Closed += (_, _) => LocalStorage.StatusChanged -= ScheduleRefresh;
+        RefreshWarning();
+        var header = new Grid();
+        header.Children.Add(title);
+        header.Children.Add(storageWarning);
+        DockPanel.SetDock(header, Dock.Top);
+        root.Children.Add(header);
         var actions = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 14, 0, 0) };
         var about = new Button { Content = L10n.T("About & Diagnostics…"), Padding = new Thickness(12, 4, 12, 4) };
         about.Click += (_, _) => _onAbout();

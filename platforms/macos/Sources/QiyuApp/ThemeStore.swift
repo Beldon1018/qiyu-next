@@ -49,8 +49,23 @@ struct QiyuActiveTheme {
 }
 
 enum QiyuThemeStore {
-    private static let selectedKey = "qiyu.theme.selected"
-    private static let customKey = "qiyu.theme.custom"
+    struct Selection: Codable {
+        var selected = QiyuTokens.defaultTheme.rawValue
+        var custom: QiyuThemeDefinition?
+    }
+
+    static func legacyTheme(_ defaults: UserDefaults) throws -> Any {
+        var selection = Selection()
+        selection.selected = defaults.string(forKey: "qiyu.theme.selected") ?? selection.selected
+        if let data = defaults.data(forKey: "qiyu.theme.custom") {
+            selection.custom = try JSONDecoder().decode(QiyuThemeDefinition.self, from: data)
+        }
+        return try LocalStorage.object(selection)
+    }
+
+    private static let store = StoredDocument("theme", fallback: Selection()) {
+        LocalStorage.isolated ? nil : try legacyTheme(.standard)
+    }
 
     static let builtInThemes: [QiyuActiveTheme] = QiyuTheme.allCases.map { theme in
         QiyuActiveTheme(
@@ -67,7 +82,7 @@ enum QiyuThemeStore {
            let builtIn = builtInThemes.first(where: { $0.id == requested }) {
             return builtIn
         }
-        let selected = UserDefaults.standard.string(forKey: selectedKey) ?? QiyuTokens.defaultTheme.rawValue
+        let selected = store.value.selected
         if selected == "custom", let custom = customTheme() {
             return custom
         }
@@ -75,8 +90,7 @@ enum QiyuThemeStore {
     }
 
     static func customTheme() -> QiyuActiveTheme? {
-        guard let data = UserDefaults.standard.data(forKey: customKey),
-              let definition = try? JSONDecoder().decode(QiyuThemeDefinition.self, from: data),
+        guard let definition = store.value.custom,
               ThemeBridge.validate(definition)?.valid == true,
               let palette = QiyuPalette(definition: definition) else {
             return nil
@@ -92,12 +106,8 @@ enum QiyuThemeStore {
 
     static func saveCustom(name: String, colors: [String: String]) -> QiyuActiveTheme? {
         let definition = QiyuThemeDefinition(name: name, colors: colors)
-        guard let palette = QiyuPalette(definition: definition),
-              let data = try? JSONEncoder().encode(definition) else {
-            return nil
-        }
-        UserDefaults.standard.set(data, forKey: customKey)
-        UserDefaults.standard.set("custom", forKey: selectedKey)
+        guard let palette = QiyuPalette(definition: definition) else { return nil }
+        store.update { $0 = Selection(selected: "custom", custom: definition) }
         return QiyuActiveTheme(
             id: "custom",
             name: definition.name,
@@ -108,7 +118,7 @@ enum QiyuThemeStore {
     }
 
     static func select(_ theme: QiyuActiveTheme) {
-        UserDefaults.standard.set(theme.isCustom ? "custom" : theme.id, forKey: selectedKey)
+        store.update { $0.selected = theme.isCustom ? "custom" : theme.id }
     }
 }
 

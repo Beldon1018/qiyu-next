@@ -15,30 +15,49 @@ enum QiyuReduceMotionMode: String, CaseIterable {
 }
 
 enum QiyuSettingsStore {
-    private static let dockKey = "qiyu.settings.dock"
-    private static let scaleKey = "qiyu.settings.scale"
-    private static let reduceMotionKey = "qiyu.settings.reduceMotion"
-    private static let mascotKey = "qiyu.settings.mascot"
-    private static let languageKey = "qiyu.settings.language"
-    private static let onboardingKey = "qiyu.onboarding.completed"
-    private static let notificationPreviewKey = "qiyu.settings.notificationPreview"
-    private static let notificationDndKey = "qiyu.settings.notificationDnd"
-    private static let notificationEnabledKey = "qiyu.settings.notificationEnabled"
-    private static let weatherCityKey = "qiyu.settings.weatherCity"
-    private static let calendarEnabledKey = "qiyu.settings.calendarEnabled"
-    private static let waterRemindersKey = "qiyu.settings.waterReminders"
-    private static let standRemindersKey = "qiyu.settings.standReminders"
-    private static let moduleOrderKey = "qiyu.settings.moduleOrder"
-    private static let moduleEnabledKey = "qiyu.settings.moduleEnabled"
-    private static let mailHostKey = "qiyu.settings.mailHost"
-    private static let mailPortKey = "qiyu.settings.mailPort"
-    private static let mailUsernameKey = "qiyu.settings.mailUsername"
-    private static let mailMailboxKey = "qiyu.settings.mailMailbox"
+    // Missing fields are filled by the shared settings model on first import.
+    struct Settings: Codable {
+        var dock: String?
+        var scale: Double?
+        var reduceMotion: String?
+        var mascot: String?
+        var language: String?
+        var onboardingCompleted: Bool?
+        var notificationPreview: String?
+        var notificationDnd: Bool?
+        var notificationEnabled: Bool?
+        var weatherCity: String?
+        var calendarEnabled: Bool?
+        var waterRemindersEnabled: Bool?
+        var standRemindersEnabled: Bool?
+        var moduleOrder: [String]?
+        var moduleEnabled: [String]?
+        var mailHost: String?
+        var mailPort: UInt16?
+        var mailUsername: String?
+        var mailMailbox: String?
+    }
+
+    static func legacySettings(_ defaults: UserDefaults) -> [String: Any] {
+        var result: [String: Any] = [:]
+        for field in ["dock", "scale", "reduceMotion", "mascot", "language", "notificationPreview",
+                      "notificationDnd", "notificationEnabled", "weatherCity", "calendarEnabled",
+                      "moduleOrder", "moduleEnabled", "mailHost", "mailPort", "mailUsername", "mailMailbox"] {
+            result[field] = defaults.object(forKey: "qiyu.settings.\(field)")
+        }
+        result["onboardingCompleted"] = defaults.object(forKey: "qiyu.onboarding.completed")
+        result["waterRemindersEnabled"] = defaults.object(forKey: "qiyu.settings.waterReminders")
+        result["standRemindersEnabled"] = defaults.object(forKey: "qiyu.settings.standReminders")
+        return result
+    }
+
+    private static let store = StoredDocument("settings", fallback: Settings()) {
+        LocalStorage.isolated ? nil : legacySettings(.standard)
+    }
 
     static var dock: QiyuDock {
         get {
-            let raw = UserDefaults.standard.string(forKey: dockKey)?.lowercased() ?? "top"
-            switch raw {
+            switch store.value.dock?.lowercased() {
             case "bottom": return .bottom
             case "left": return .left
             case "right": return .right
@@ -52,136 +71,99 @@ enum QiyuSettingsStore {
             case .left: "left"
             case .right: "right"
             }
-            UserDefaults.standard.set(raw, forKey: dockKey)
+            store.update { $0.dock = raw }
         }
     }
 
     static var scale: CGFloat {
-        get {
-            let stored = UserDefaults.standard.object(forKey: scaleKey) as? Double ?? 1.0
-            return CGFloat(min(1.4, max(0.8, stored)))
-        }
-        set {
-            UserDefaults.standard.set(
-                min(1.4, max(0.8, Double(newValue))),
-                forKey: scaleKey
-            )
-        }
+        get { CGFloat(store.value.scale ?? 1) }
+        set { store.update { $0.scale = min(1.4, max(0.8, Double(newValue))) } }
     }
 
     static var reduceMotionMode: QiyuReduceMotionMode {
-        get {
-            guard let raw = UserDefaults.standard.string(forKey: reduceMotionKey),
-                  let mode = QiyuReduceMotionMode(rawValue: raw) else {
-                return .automatic
-            }
-            return mode
-        }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: reduceMotionKey) }
+        get { QiyuReduceMotionMode(rawValue: store.value.reduceMotion ?? "") ?? .automatic }
+        set { store.update { $0.reduceMotion = newValue.rawValue } }
     }
 
     static var mascot: QiyuMascotPreference {
-        get {
-            guard let raw = UserDefaults.standard.string(forKey: mascotKey),
-                  let preference = QiyuMascotPreference(rawValue: raw) else {
-                return .adaptive
-            }
-            return preference
-        }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: mascotKey) }
+        get { QiyuMascotPreference(rawValue: store.value.mascot ?? "") ?? .adaptive }
+        set { store.update { $0.mascot = newValue.rawValue } }
     }
 
     static var language: QiyuLanguageMode {
-        get {
-            guard let raw = UserDefaults.standard.string(forKey: languageKey),
-                  let mode = QiyuLanguageMode(rawValue: raw) else {
-                return .system
-            }
-            return mode
-        }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: languageKey) }
+        get { QiyuLanguageMode(rawValue: store.value.language ?? "") ?? .system }
+        set { store.update { $0.language = newValue.rawValue } }
     }
 
     static var onboardingCompleted: Bool {
-        get { UserDefaults.standard.bool(forKey: onboardingKey) }
-        set { UserDefaults.standard.set(newValue, forKey: onboardingKey) }
+        get { store.value.onboardingCompleted ?? false }
+        set { store.update { $0.onboardingCompleted = newValue } }
     }
 
     static var notificationSettings: QiyuNotificationSettings {
         get {
-            let preview = QiyuNotificationPreviewMode(
-                rawValue: UserDefaults.standard.string(forKey: notificationPreviewKey) ?? ""
-            ) ?? .full
+            let value = store.value
             return QiyuNotificationSettings(
-                enabled: UserDefaults.standard.object(forKey: notificationEnabledKey) == nil
-                    ? false
-                    : UserDefaults.standard.bool(forKey: notificationEnabledKey),
-                previewMode: preview,
-                doNotDisturb: UserDefaults.standard.bool(forKey: notificationDndKey)
+                enabled: value.notificationEnabled ?? false,
+                previewMode: QiyuNotificationPreviewMode(rawValue: value.notificationPreview ?? "") ?? .full,
+                doNotDisturb: value.notificationDnd ?? false
             )
         }
         set {
-            UserDefaults.standard.set(newValue.enabled, forKey: notificationEnabledKey)
-            UserDefaults.standard.set(newValue.previewMode.rawValue, forKey: notificationPreviewKey)
-            UserDefaults.standard.set(newValue.doNotDisturb, forKey: notificationDndKey)
+            store.update {
+                $0.notificationEnabled = newValue.enabled
+                $0.notificationPreview = newValue.previewMode.rawValue
+                $0.notificationDnd = newValue.doNotDisturb
+            }
         }
     }
 
     static var weatherCity: String {
-        get {
-            let value = UserDefaults.standard.string(forKey: weatherCityKey) ?? "上海"
-            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "上海"
-                : value
-        }
+        get { store.value.weatherCity ?? "上海" }
         set {
             let value = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            UserDefaults.standard.set(value.isEmpty ? "上海" : value, forKey: weatherCityKey)
+            store.update { $0.weatherCity = value.isEmpty ? "上海" : value }
         }
     }
 
     static var calendarEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: calendarEnabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: calendarEnabledKey) }
+        get { store.value.calendarEnabled ?? false }
+        set { store.update { $0.calendarEnabled = newValue } }
     }
 
     static var waterRemindersEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: waterRemindersKey) }
-        set { UserDefaults.standard.set(newValue, forKey: waterRemindersKey) }
+        get { store.value.waterRemindersEnabled ?? false }
+        set { store.update { $0.waterRemindersEnabled = newValue } }
     }
 
     static var standRemindersEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: standRemindersKey) }
-        set { UserDefaults.standard.set(newValue, forKey: standRemindersKey) }
+        get { store.value.standRemindersEnabled ?? false }
+        set { store.update { $0.standRemindersEnabled = newValue } }
     }
 
     static var mailAccount: QiyuMailAccountSettings {
         get {
-            let host = UserDefaults.standard.string(forKey: mailHostKey) ?? ""
-            let portValue = UserDefaults.standard.integer(forKey: mailPortKey)
-            let port = portValue > 0 ? UInt16(clamping: portValue) : 993
-            let username = UserDefaults.standard.string(forKey: mailUsernameKey) ?? ""
-            let mailbox = UserDefaults.standard.string(forKey: mailMailboxKey) ?? "INBOX"
+            let value = store.value
             return QiyuMailAccountSettings(
-                host: host,
-                port: port,
-                username: username,
-                mailbox: mailbox.isEmpty ? "INBOX" : mailbox
+                host: value.mailHost ?? "", port: value.mailPort ?? 993,
+                username: value.mailUsername ?? "", mailbox: value.mailMailbox ?? "INBOX"
             )
         }
         set {
-            UserDefaults.standard.set(newValue.host, forKey: mailHostKey)
-            UserDefaults.standard.set(Int(newValue.port), forKey: mailPortKey)
-            UserDefaults.standard.set(newValue.username, forKey: mailUsernameKey)
-            UserDefaults.standard.set(newValue.mailbox, forKey: mailMailboxKey)
+            store.update {
+                $0.mailHost = newValue.host
+                $0.mailPort = newValue.port
+                $0.mailUsername = newValue.username
+                $0.mailMailbox = newValue.mailbox
+            }
         }
     }
 
     static var modulePreferences: QiyuModulePreferences {
         get {
-            let defaults = UserDefaults.standard
-            let order = defaults.stringArray(forKey: moduleOrderKey) ?? []
-            let enabled = Set(defaults.stringArray(forKey: moduleEnabledKey) ?? [])
+            let defaults = store.value
+            let order = defaults.moduleOrder ?? []
+            let enabled = Set(defaults.moduleEnabled ?? [])
             let defaultPreferences = QiyuModulePreferences.standard
             let base: QiyuModulePreferences
             if order.isEmpty && enabled.isEmpty {
@@ -208,15 +190,15 @@ enum QiyuSettingsStore {
         }
         set {
             let value = newValue.normalized()
-            UserDefaults.standard.set(value.modules.map(\.module.key), forKey: moduleOrderKey)
-            UserDefaults.standard.set(
-                value.modules.filter(\.enabled).map(\.module.key),
-                forKey: moduleEnabledKey
-            )
+            store.update {
+                $0.moduleOrder = value.modules.map(\.module.key)
+                $0.moduleEnabled = value.modules.filter(\.enabled).map(\.module.key)
+            }
         }
     }
 
     static func smokeTest() -> Bool {
+        guard LocalStorage.isolated else { return false }
         let originalDock = dock
         let originalScale = scale
         let originalMotion = reduceMotionMode
@@ -272,7 +254,9 @@ enum QiyuSettingsStore {
             username: "me@example.com",
             mailbox: "INBOX"
         )
-        return dock == .left && abs(scale - 1.2) < 0.0001 &&
+        let restored = StoredDocument("settings", fallback: Settings()).value
+        return restored.dock == "left" && restored.calendarEnabled == true &&
+            restored.mailUsername == "me@example.com" && dock == .left && abs(scale - 1.2) < 0.0001 &&
             reduceMotionMode == .on && mascot == .focus &&
             language == .simplifiedChinese && onboardingCompleted &&
             notificationSettings.enabled &&

@@ -1,6 +1,3 @@
-using System.IO;
-using System.Text.Json;
-
 namespace Qiyu.Next;
 
 internal enum QiyuReduceMotionMode
@@ -21,70 +18,10 @@ internal enum QiyuMascotPreference
     Focus
 }
 
-internal sealed record QiyuSettingsData(
-    string Dock,
-    double Scale,
-    string ReduceMotion,
-    string Mascot,
-    string Language,
-    bool OnboardingCompleted,
-    bool NotificationEnabled = false,
-    string NotificationPreview = "full",
-    bool NotificationDnd = false,
-    string WeatherCity = "上海",
-    bool CalendarEnabled = false,
-    bool WaterRemindersEnabled = false,
-    bool StandRemindersEnabled = false,
-    List<string>? ModuleOrder = null,
-    List<string>? ModuleEnabled = null,
-    string MailHost = "",
-    ushort MailPort = 993,
-    string MailUsername = "",
-    string MailMailbox = "INBOX");
-
 internal static class QiyuSettingsStore
 {
-    private static readonly string SettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "QiyuNext",
-        "settings.json");
-
-    private static QiyuSettingsData Data
-    {
-        get
-        {
-            try
-            {
-                if (File.Exists(SettingsPath))
-                {
-                    var loaded = JsonSerializer.Deserialize<QiyuSettingsData>(
-                        File.ReadAllText(SettingsPath));
-                    if (loaded is not null)
-                    {
-                        return loaded with
-                        {
-                            Dock = loaded.Dock ?? "top",
-                            ReduceMotion = loaded.ReduceMotion ?? "automatic",
-                            Mascot = loaded.Mascot ?? "adaptive",
-                            Language = loaded.Language ?? "system",
-                            NotificationPreview = loaded.NotificationPreview ?? "full",
-                            WeatherCity = loaded.WeatherCity ?? "上海",
-                            MailHost = loaded.MailHost ?? "",
-                            MailUsername = loaded.MailUsername ?? "",
-                            MailMailbox = string.IsNullOrWhiteSpace(loaded.MailMailbox)
-                                ? "INBOX"
-                                : loaded.MailMailbox
-                        };
-                    }
-                }
-            }
-            catch
-            {
-                // Corrupt settings fall back to deterministic defaults.
-            }
-            return Defaults;
-        }
-    }
+    private static readonly StoredDocument<QiyuSettingsData> Store = new("settings", Defaults);
+    private static QiyuSettingsData Data => Store.Value;
 
     private static QiyuSettingsData Defaults =>
         new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false, false, false,
@@ -261,10 +198,5 @@ internal static class QiyuSettingsStore
         }
     }
 
-    private static void Save(QiyuSettingsData data)
-    {
-        var directory = Path.GetDirectoryName(SettingsPath);
-        if (directory is not null) Directory.CreateDirectory(directory);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(data));
-    }
+    private static void Save(QiyuSettingsData data) => Store.Save(data);
 }

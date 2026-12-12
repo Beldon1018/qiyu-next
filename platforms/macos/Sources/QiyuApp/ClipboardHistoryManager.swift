@@ -22,7 +22,7 @@ final class ClipboardHistoryManager {
         var items: [QiyuClipboardItem]
     }
 
-    private let path: URL
+    private let document: StoredDocument<Persisted>
     private var items: [QiyuClipboardItem] = []
     private var timer: Timer?
     private var monitoringEnabled = false
@@ -33,9 +33,10 @@ final class ClipboardHistoryManager {
     var onChange: ((QiyuShelfSnapshot) -> Void)?
 
     init(persistenceURL: URL? = nil) {
-        path = persistenceURL ?? FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/QiyuNext/clipboard.json")
-        load()
+        document = StoredDocument("clipboard", root: persistenceURL?.deletingLastPathComponent() ?? LocalStorage.root,
+                                  fallback: Persisted(items: []))
+        items = document.value.items
+        normalizeOrder()
     }
 
     func start() {
@@ -169,26 +170,8 @@ final class ClipboardHistoryManager {
         timer = nil
     }
 
-    private func load() {
-        guard let data = try? Data(contentsOf: path),
-              let persisted = try? JSONDecoder().decode(Persisted.self, from: data) else {
-            return
-        }
-        items = persisted.items
-        normalizeOrder()
-    }
-
     private func persist() {
-        do {
-            try FileManager.default.createDirectory(
-                at: path.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            let data = try JSONEncoder().encode(Persisted(items: items))
-            try data.write(to: path, options: .atomic)
-        } catch {
-            // Clipboard persistence is best-effort and must never block copying.
-        }
+        document.update { $0 = Persisted(items: items) }
     }
 
     static func smokeTest() -> Bool {

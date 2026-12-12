@@ -50,13 +50,9 @@ The shells use native notification surfaces:
 
 ## Persistence and privacy
 
-Data stays on the local machine:
-
-- macOS: `~/Library/Application Support/QiyuNext/productivity.json`
-- Windows: `%LOCALAPPDATA%\QiyuNext\productivity.json`
-
-The file contains task titles, due timestamps, focus state, wellness timestamps,
-and the two reminder switches. It is never uploaded. Diagnostics do not include
+The `productivity` document in [local SQLite storage](STORAGE.md) holds task
+titles, due timestamps, focus state, wellness timestamps and reminder switches.
+The first load imports `productivity.json`. Diagnostics do not include
 task titles or reminder contents.
 
 ## Verification

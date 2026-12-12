@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.IO;
-using System.Text.Json;
 using System.Windows.Media;
 
 namespace Qiyu.Next;
@@ -71,10 +69,7 @@ internal sealed record ThemeSettings(string Selected, QiyuThemeDefinition? Custo
 
 internal static class ThemeStore
 {
-    private static readonly string SettingsPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "QiyuNext",
-        "theme.json");
+    private static readonly StoredDocument<ThemeSettings> Store = new("theme", new("graphite", null));
 
     public static readonly IReadOnlyList<QiyuActiveTheme> BuiltIns =
         Enum.GetValues<QiyuTheme>().Select(theme => new QiyuActiveTheme(
@@ -130,25 +125,8 @@ internal static class ThemeStore
         return BuiltIns.FirstOrDefault(theme => theme.Id == settings?.Selected) ?? BuiltIns[0];
     }
 
-    private static ThemeSettings? LoadSettings()
-    {
-        try
-        {
-            if (!File.Exists(SettingsPath)) return null;
-            return JsonSerializer.Deserialize<ThemeSettings>(File.ReadAllText(SettingsPath));
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static void SaveSettings(ThemeSettings settings)
-    {
-        var directory = Path.GetDirectoryName(SettingsPath);
-        if (directory is not null) Directory.CreateDirectory(directory);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings));
-    }
+    private static ThemeSettings LoadSettings() => Store.Value;
+    private static void SaveSettings(ThemeSettings settings) => Store.Save(settings);
 }
 
 internal static class QiyuPaletteExtensions

@@ -13,15 +13,15 @@ native UI shells
     macOS: Swift + AppKit
     Windows: C# + WPF/Win32
         │
-        │ JSON scene + future command ABI
+        │ JSON scene, storage and connector ABI
         ▼
 qiyu-ffi
         │
-        ├───────────────┐
-        ▼               ▼
-qiyu-core          qiyu-mail
-    domain state      IMAP/TLS connector
-    layout engine     message parsing
+        ├───────────────┬────────────────────┐
+        ▼               ▼                    ▼
+qiyu-core          qiyu-mail            qiyu-storage
+    domain state      IMAP/TLS connector   SQLite documents
+    layout engine     message parsing      lyrics cache
     scene model
 ```
 
@@ -29,6 +29,9 @@ qiyu-core          qiyu-mail
 or the filesystem. Network-backed connectors live in separate crates such as
 `qiyu-mail`; they may depend on `qiyu-core` but never the reverse. Native shells
 must not calculate island geometry themselves.
+
+The [local storage contract](STORAGE.md) covers schema initialization,
+legacy data and the revision checks used by both shells.
 
 ## Scene contract
 
@@ -66,6 +69,7 @@ char *qiyu_temporal_scene_for_dock_json(uint32_t dock, uint32_t locale,
                                         const char *snapshot_json);
 char *qiyu_mail_scene_for_dock_json(uint32_t dock, uint32_t locale,
                                     const char *snapshot_json);
+char *qiyu_storage_json(const char *root, const char *request_json);
 char *qiyu_mail_fetch_json(const char *config_json);
 char *qiyu_panel_json(float work_x, float work_y, float work_width, float work_height,
                       uint32_t dock, uint32_t mode);

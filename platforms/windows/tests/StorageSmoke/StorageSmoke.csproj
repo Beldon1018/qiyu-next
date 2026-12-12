@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Qiyu.App/LocalStorage.cs" />
+    <Compile Include="../../src/Qiyu.App/QiyuSettingsData.cs" />
+    <None Condition="$([MSBuild]::IsOSPlatform('Windows'))" Include="../../src/Qiyu.App/runtime/win-x64/qiyu_ffi.dll" Link="qiyu_ffi.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Condition="$([MSBuild]::IsOSPlatform('OSX'))" Include="../../../../target/release/libqiyu_ffi.dylib" Link="libqiyu_ffi.dylib" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

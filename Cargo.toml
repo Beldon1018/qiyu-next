@@ -3,6 +3,7 @@ members = [
     "crates/qiyu-core",
     "crates/qiyu-ffi",
     "crates/qiyu-mail",
+    "crates/qiyu-storage",
 ]
 resolver = "2"
 

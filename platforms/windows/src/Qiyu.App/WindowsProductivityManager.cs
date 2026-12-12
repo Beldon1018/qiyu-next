@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Text.Json;
 
 namespace Qiyu.Next;
@@ -54,16 +53,8 @@ internal sealed class WindowsProductivityManager : IDisposable
         public bool Reminded { get; set; }
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
+    private readonly StoredDocument<PersistedState> _document;
 
-    private readonly string _path = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "QiyuNext",
-        "productivity.json");
     private readonly double _workSeconds;
     private readonly double _breakSeconds;
     private readonly double _waterInterval;
@@ -81,7 +72,8 @@ internal sealed class WindowsProductivityManager : IDisposable
         _breakSeconds = PositiveSeconds("QIYU_FOCUS_BREAK_SECONDS", 5 * 60);
         _waterInterval = PositiveSeconds("QIYU_WATER_INTERVAL_SECONDS", 60 * 60);
         _standInterval = PositiveSeconds("QIYU_STAND_INTERVAL_SECONDS", 45 * 60);
-        Load();
+        _document = new("productivity", _state);
+        _state = _document.Value;
         _state.WaterEnabled = QiyuSettingsStore.WaterRemindersEnabled;
         _state.StandEnabled = QiyuSettingsStore.StandRemindersEnabled;
         if (_state.FocusPhase == "idle")
@@ -333,36 +325,7 @@ internal sealed class WindowsProductivityManager : IDisposable
             : CultureInfo.GetCultureInfo("en-US"));
     }
 
-    private void Load()
-    {
-        try
-        {
-            if (!File.Exists(_path)) return;
-            var loaded = JsonSerializer.Deserialize<PersistedState>(
-                File.ReadAllText(_path),
-                JsonOptions);
-            if (loaded is not null) _state = loaded;
-        }
-        catch
-        {
-            _state = new PersistedState();
-        }
-    }
-
-    private void Persist()
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(_path);
-            if (directory is not null) Directory.CreateDirectory(directory);
-            File.WriteAllText(_path, JsonSerializer.Serialize(_state, JsonOptions));
-        }
-        catch
-        {
-            // Persistence is best-effort; the live session remains usable in memory.
-        }
-    }
-
+    private void Persist() => _document.Save(_state);
     private static double NowSeconds =>
         DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 

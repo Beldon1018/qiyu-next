@@ -35,15 +35,15 @@ clipboard formats are not stored in this milestone.
 
 ## Persistence and limits
 
-- macOS: `~/Library/Application Support/QiyuNext/clipboard.json`
-- Windows: `%LOCALAPPDATA%\QiyuNext\clipboard.json`
+- The `clipboard` document in [local SQLite storage](STORAGE.md) imports `clipboard.json` once
 - Maximum history: 100 items
 - Duplicate text moves back to the top instead of creating a second row
 - Pinned items sort first and survive **Clear**
 - Data never leaves the local machine
 
 Disabling the Shelf module stops capture immediately. Existing history remains on
-disk until the user clears or deletes it.
+disk until the user clears or deletes it. Clearing the live history leaves the
+pre-migration `clipboard.json` file unchanged.
 
 ## Verification
 

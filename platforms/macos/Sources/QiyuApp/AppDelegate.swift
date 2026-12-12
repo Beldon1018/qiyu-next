@@ -336,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        defer { if LocalStorage.isolated { try? FileManager.default.removeItem(at: LocalStorage.root) } }
         if let globalMonitor {
             NSEvent.removeMonitor(globalMonitor)
         }

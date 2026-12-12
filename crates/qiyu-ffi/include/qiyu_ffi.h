@@ -17,6 +17,7 @@ extern "C" {
 #define QIYU_MASCOT_FOCUS   5u
 
 uint32_t qiyu_abi_version(void);
+char *qiyu_storage_json(const char *root, const char *request_json);
 float qiyu_music_bar_height(uint32_t index, double seconds);
 char *qiyu_glance_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
 char *qiyu_scene_json(uint32_t mode);

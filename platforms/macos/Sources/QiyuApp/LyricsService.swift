@@ -22,7 +22,6 @@ final class LyricsService {
         let duration: Double?
     }
 
-    private let cacheDirectory: URL
     private let cacheLifetime: TimeInterval = 30 * 24 * 60 * 60
     private let retryLifetime: TimeInterval = 60
     private var currentKey: String?
@@ -32,16 +31,6 @@ final class LyricsService {
     private var activeTask: URLSessionDataTask?
 
     var onTimelineUpdated: (() -> Void)?
-
-    init() {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        cacheDirectory = base.appendingPathComponent("QiyuNext/Lyrics", isDirectory: true)
-        try? FileManager.default.createDirectory(
-            at: cacheDirectory,
-            withIntermediateDirectories: true
-        )
-    }
 
     deinit {
         activeTask?.cancel()
@@ -195,20 +184,46 @@ final class LyricsService {
         "\(session.title)|\(session.artist)|\(session.album)|\(Int(session.durationMs.rounded()))"
     }
 
-    private func cacheURL(for key: String) -> URL {
-        let digest = SHA256.hash(data: Data(key.utf8))
-            .map { String(format: "%02x", $0) }
-            .joined()
-        return cacheDirectory.appendingPathComponent("\(digest).json")
+    private func digest(_ key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     private func readCache(key: String) -> CacheEntry? {
-        guard let data = try? Data(contentsOf: cacheURL(for: key)) else { return nil }
-        return try? JSONDecoder().decode(CacheEntry.self, from: data)
+        let hash = digest(key)
+        guard let reply: LocalStorage.Reply<CacheEntry> = try? LocalStorage.request([
+            "op": "readLyrics", "digest": hash
+        ]) else { return nil }
+        if let entry = reply.value { return entry }
+        // Import on demand so a large legacy cache never delays startup.
+        let file = LocalStorage.legacyLyrics.appendingPathComponent("\(hash).json")
+        guard let data = try? Data(contentsOf: file),
+              let entry = try? JSONDecoder().decode(CacheEntry.self, from: data) else { return nil }
+        return writeCache(entry, key: key) ? entry : nil
     }
 
-    private func writeCache(_ entry: CacheEntry, key: String) {
-        guard let data = try? JSONEncoder().encode(entry) else { return }
-        try? data.write(to: cacheURL(for: key), options: .atomic)
+    @discardableResult
+    private func writeCache(_ entry: CacheEntry, key: String) -> Bool {
+        let reply: LocalStorage.Reply<CacheEntry>? = try? LocalStorage.request([
+            "op": "putLyrics", "digest": digest(key), "value": try LocalStorage.object(entry)
+        ])
+        return reply != nil
+    }
+
+    static func storageSmokeTest() throws -> Bool {
+        guard LocalStorage.isolated else { return false }
+        let service = LyricsService()
+        let key = "fixture|artist|album|1000"
+        let file = LocalStorage.legacyLyrics.appendingPathComponent("\(service.digest(key)).json")
+        try FileManager.default.createDirectory(at: LocalStorage.legacyLyrics, withIntermediateDirectories: true)
+        let now = Date().timeIntervalSince1970
+        let entry = CacheEntry(syncedLyrics: "[00:00.00]测试", plainLyrics: nil,
+                               fetchedAt: now - 100, source: "fixture")
+        let bytes = try JSONEncoder().encode(entry)
+        try bytes.write(to: file)
+        guard service.readCache(key: key)?.syncedLyrics == entry.syncedLyrics else { return false }
+        let replacement = CacheEntry(syncedLyrics: "new", plainLyrics: nil, fetchedAt: now, source: "fixture")
+        guard service.writeCache(replacement, key: key) else { return false }
+        let original = try Data(contentsOf: file)
+        return original == bytes && LyricsService().readCache(key: key)?.syncedLyrics == "new"
     }
 }

@@ -47,6 +47,8 @@ jobs:
         run: ./platforms/macos/scripts/build-app.sh
       - name: Verify signature
         run: codesign --verify --deep --strict --verbose=2 platforms/macos/.build/QiyuNext.app
+      - name: Isolated SQLite migration smoke
+        run: QIYU_STORAGE_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
       - name: Productivity smoke
         run: ./scripts/macos-productivity-smoke.sh
         env:
@@ -91,6 +93,8 @@ jobs:
       - name: Build app
         shell: pwsh
         run: ./platforms/windows/scripts/build-app.ps1
+      - name: SQLite bridge and migration smoke
+        run: dotnet run --project platforms/windows/tests/StorageSmoke -c Release
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-windows

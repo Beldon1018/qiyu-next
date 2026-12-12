@@ -55,8 +55,9 @@ exist.
 
 ## Persistence
 
-- macOS stores the selected theme and custom definition in `UserDefaults`
-- Windows stores them in `%LOCALAPPDATA%\QiyuNext\theme.json`
+The `theme` document in [local SQLite storage](STORAGE.md) holds the selection
+and custom palette together. The previous macOS preferences and Windows
+`theme.json` are imported once.
 
 `QIYU_THEME=graphite|paper|nord|solar` temporarily overrides persisted selection
 for deterministic screenshots and tests.

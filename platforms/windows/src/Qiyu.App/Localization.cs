@@ -99,6 +99,7 @@ internal static class L10n
         ["Alert"] = "警觉",
         ["Adaptive"] = "自适应",
         ["Qiyu Settings"] = "Qiyu 设置",
+        ["Some changes may not be saved"] = "部分更改可能无法保存",
         ["Appearance"] = "外观与布局",
         ["Modules & Services"] = "模块与服务",
         ["Alerts"] = "通知与提醒",

@@ -1,6 +1,7 @@
 import AppKit
 
 final class SettingsWindow: NSWindowController, NSWindowDelegate {
+    private let storageWarning = NSTextField(labelWithString: L10n.text("Some changes may not be saved"))
     private let themePopup = NSPopUpButton()
     private let dockPopup = NSPopUpButton()
     private let scalePopup = NSPopUpButton()
@@ -112,6 +113,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         fatalError("init(coder:) is not supported")
     }
 
+    @objc private func updateStorageWarning(_ notification: Notification? = nil) {
+        storageWarning.isHidden = !LocalStorage.hasFailures
+    }
+
     func present() {
         guard let window else { return }
         NSApp.activate(ignoringOtherApps: true)
@@ -218,13 +223,21 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let about = NSButton(title: L10n.text("About & Diagnostics…"), target: self, action: #selector(openAbout))
         let close = NSButton(title: L10n.text("Close"), target: self, action: #selector(closeSettings))
         close.keyEquivalent = "\u{1b}"
-        for view in [title, tabs, about, close] as [NSView] {
+        storageWarning.font = .systemFont(ofSize: 12, weight: .medium)
+        storageWarning.textColor = .systemRed
+        NotificationCenter.default.addObserver(self, selector: #selector(updateStorageWarning(_:)),
+                                               name: LocalStorage.statusChanged, object: nil)
+        updateStorageWarning()
+        for view in [title, tabs, about, close, storageWarning] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
             title.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
             title.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
+            storageWarning.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            storageWarning.trailingAnchor.constraint(equalTo: tabs.trailingAnchor),
+            storageWarning.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 12),
             tabs.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 17),
             tabs.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             tabs.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),

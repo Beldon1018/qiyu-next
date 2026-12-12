@@ -10,4 +10,5 @@ crate-type = ["staticlib", "cdylib"]
 [dependencies]
 qiyu-core = { path = "../qiyu-core" }
 qiyu-mail = { path = "../qiyu-mail" }
+qiyu-storage = { path = "../qiyu-storage" }
 serde_json = "1"
