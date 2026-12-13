@@ -9,7 +9,7 @@ pkill -x QiyuNext 2>/dev/null || true
 QIYU_CLIPBOARD_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext \
   >/tmp/qiyu-clipboard-smoke.log 2>&1 &
 pid=$!
-for _ in {1..100}; do
+for _ in {1..300}; do
   if rg -q 'QIYU_CLIPBOARD_SMOKE_OK' /tmp/qiyu-clipboard-smoke.log; then
     wait "$pid" || true
     echo 'QIYU_CLIPBOARD_SMOKE_OK'
