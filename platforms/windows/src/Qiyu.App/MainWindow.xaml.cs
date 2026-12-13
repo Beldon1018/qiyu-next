@@ -187,9 +187,21 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                var monitor = _handle == IntPtr.Zero
+                    ? default
+                    : MonitorService.Current(_handle);
+                var lParam = new IntPtr((100 << 16) | 100);
                 var ok = _handle != IntPtr.Zero
                     && NativeWindow.HasNonActivatingStyle(_handle)
                     && WindowsSessionMonitor.SmokeTest()
+                    && monitor.Work.Width > 0
+                    && monitor.Dpi >= 96
+                    && NativeWindow.HitTestScreenPoint(lParam, (_, _) => true)
+                        == NativeWindow.HtClient
+                    && NativeWindow.HitTestScreenPoint(lParam, (_, _) => false)
+                        == NativeWindow.HtTransparent
+                    && Island.Dock == DockSelection.Value
+                    && Island.CurrentIslandRect.Width > 0
                     && Island.VisibleModules.Count > 0;
                 var path = System.IO.Path.Combine(
                     System.IO.Path.GetTempPath(),
