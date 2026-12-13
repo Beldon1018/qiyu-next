@@ -102,4 +102,6 @@ jobs:
           find release-assets -type f -maxdepth 3 -print
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --draft --title "Qiyu Next $VERSION" --generate-notes
-          gh release upload "$TAG" release-assets/* --clobber
+          while IFS= read -r -d '' asset; do
+            gh release upload "$TAG" "$asset" --clobber
+          done < <(find release-assets -type f -print0)
