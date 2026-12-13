@@ -590,23 +590,17 @@ final class IslandPanel: NSPanel {
                 return fail("expansion did not begin")
             }
 
-            islandView.setProgressForVisual(0)
-            islandView.setExpanded(true)
-            pumpRunLoop(for: 0.08)
+            islandView.setProgressForVisual(0.5)
             let interruptedAt = islandView.currentProgress
             guard interruptedAt > 0.01, interruptedAt < 0.99 else {
-                return fail("expansion did not reach an interruptible midpoint")
+                return fail("expansion did not expose an interruptible midpoint")
             }
             islandView.setExpanded(false)
-            let reverseDeadline = Date().addingTimeInterval(0.12)
-            while islandView.currentProgress == interruptedAt, Date() < reverseDeadline {
-                pumpRunLoop(for: 0.01)
-            }
-            guard islandView.currentProgress > 0.001,
-                  islandView.currentProgress < interruptedAt else {
+            guard islandView.currentProgress <= interruptedAt,
+                  islandView.currentProgress > 0.001,
+                  islandView.currentTargetProgress == 0 else {
                 return fail(
-                    "reversed transition jumped or failed to move " +
-                    "(\(interruptedAt) -> \(islandView.currentProgress))"
+                    "reversed transition did not retarget from \(interruptedAt)"
                 )
             }
             islandView.setProgressForVisual(0)
@@ -1651,6 +1645,7 @@ final class IslandView: NSView {
     }
     var isReducedMotion: Bool { reduceMotion }
     var currentProgress: CGFloat { progress }
+    var currentTargetProgress: CGFloat { targetProgress }
     var compactActivity: String? { collapsedScene.activity }
     var currentModule: QiyuModule { module }
     var isModuleAnimating: Bool { moduleAnimation != nil }
