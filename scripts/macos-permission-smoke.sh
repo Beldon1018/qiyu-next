@@ -30,7 +30,7 @@ with open("/tmp/qiyu-permission.log", "w", encoding="utf-8") as log:
     except subprocess.TimeoutExpired:
         pass
 PY
-if ! rg -q 'QIYU_SMOKE_OK' /tmp/qiyu-permission.log || [[ ! -f "$OUT/permissions.png" ]]; then
+if ! grep -q 'QIYU_SMOKE_OK' /tmp/qiyu-permission.log || [[ ! -f "$OUT/permissions.png" ]]; then
   cat /tmp/qiyu-permission.log
   exit 1
 fi

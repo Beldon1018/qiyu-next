@@ -68,6 +68,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install ripgrep
+        run: command -v rg >/dev/null || brew install ripgrep
       - name: Build app bundle
         run: ./platforms/macos/scripts/build-app.sh
       - name: Verify signature

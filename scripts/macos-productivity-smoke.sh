@@ -11,11 +11,11 @@ QIYU_PRODUCTIVITY_SMOKE=1 QIYU_FOCUS_WORK_SECONDS=1 QIYU_FOCUS_BREAK_SECONDS=1 \
   >/tmp/qiyu-productivity-smoke.log 2>&1 &
 pid=$!
 for _ in {1..100}; do
-  if rg -q 'QIYU_PRODUCTIVITY_SMOKE_OK' /tmp/qiyu-productivity-smoke.log; then
+  if grep -q 'QIYU_PRODUCTIVITY_SMOKE_OK' /tmp/qiyu-productivity-smoke.log; then
     echo 'QIYU_PRODUCTIVITY_SMOKE_OK'
     exit 0
   fi
-  if rg -q 'QIYU_PRODUCTIVITY_SMOKE_FAIL' /tmp/qiyu-productivity-smoke.log; then
+  if grep -q 'QIYU_PRODUCTIVITY_SMOKE_FAIL' /tmp/qiyu-productivity-smoke.log; then
     cat /tmp/qiyu-productivity-smoke.log
     exit 1
   fi
