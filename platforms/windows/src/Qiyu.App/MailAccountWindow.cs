@@ -204,8 +204,9 @@ internal sealed class MailAccountWindow : Window
     {
         var settings = ReadSettings();
         if (settings is null) return;
-        var password = EffectivePassword(settings);
-        if (string.IsNullOrEmpty(password))
+        var password = EffectivePassword(settings) ?? "";
+        var oauthToken = Environment.GetEnvironmentVariable("QIYU_MAIL_OAUTH_TOKEN")?.Trim();
+        if (string.IsNullOrEmpty(password) && string.IsNullOrEmpty(oauthToken))
         {
             _status.Text = L10n.T("Enter an app password before testing.");
             return;

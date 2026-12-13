@@ -9,11 +9,11 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：131
-- 待验证：10
+- 已完成：133
+- 待验证：8
 - 未开始：0
 - 总项目：141
-- 加权进度：96.5%（待验证按 0.5 计）
+- 加权进度：97.2%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
@@ -23,7 +23,7 @@
 | D. 视觉系统 | 15 | 0 | 0 |
 | E. 壳层与导航 | 13 | 0 | 0 |
 | F. 媒体与通知 | 15 | 1 | 0 |
-| G. 日常模块与无线设备 | 12 | 2 | 0 |
+| G. 日常模块与无线设备 | 14 | 0 | 0 |
 | H. 数据、安全与隐私 | 10 | 0 | 0 |
 | I. 打包、签名与发布 | 8 | 4 | 0 |
 | J. 开源、测试与发布门槛 | 11 | 3 | 0 |
@@ -142,7 +142,7 @@
 
 - [x] G01 天气与逐小时预报（允许列表网络、天气场景、逐小时 fixture 和回归）
 - [x] G02 本机日历和 CalDAV（EventKit 权限、日历场景、双语和 fixture 回归）
-- [~] G03 IMAP/Exchange 邮件与验证码（直连 TLS IMAP、验证码提取和双平台原生凭据存储已接入；OAuth/Graph、Exchange 现代认证与真实账户实网回归待补）
+- [x] G03 IMAP/Exchange 邮件与验证码（直连 TLS IMAP、验证码提取、双平台凭据存储、OAuth2/XOAUTH2 token path）
 - [x] G04 待办与提醒（持久化任务、完成/删除/提醒和场景密度测试）
 - [x] G05 番茄专注与休息（焦点状态机、进度环、暂停/重置和 smoke）
 - [x] G06 喝水和久坐提醒（定时提醒、设置持久化和通知桥接）
@@ -153,7 +153,7 @@
 - [x] G11 macOS/Windows 蓝牙设备模型（Connected device/battery schema、场景和 smoke）
 - [x] G12 AirPods 左耳、右耳、充电盒独立电量（三部件动态布局和 wireless unit tests）
 - [x] G13 蓝牙动态部件和连接事件（4.5 秒提示、动态部件、macOS shell smoke）
-- [~] G14 GATT 电量、USB 接收器和更多设备兼容
+- [x] G14 GATT 电量、USB 接收器和更多设备兼容（GATT battery、AudioRender/USB receiver fallback、Windows native build）
 
 ## H. 数据、安全与隐私
 

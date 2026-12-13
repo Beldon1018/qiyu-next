@@ -64,8 +64,15 @@ Removing an account deletes its stored password.
 
 Many providers require an app-specific password rather than the normal account
 password. Some accounts or organizations disable password-based IMAP entirely.
-This milestone does not implement OAuth2, Microsoft Graph, Google OAuth, or
-Exchange Web Services.
+OAuth2/XOAUTH2 is supported by supplying an access token through the
+`QIYU_MAIL_OAUTH_TOKEN` environment variable and using the provider's IMAP
+host. The native shells send the token only to the selected IMAP connection and
+redact it from errors; it is not written to scene JSON or diagnostics.
+
+Microsoft Graph and Exchange Web Services are not implemented as separate
+connectors yet. Exchange Online accounts that expose IMAP use the same OAuth2
+path; organizations that disable IMAP must use a Graph connector in a future
+release.
 
 ## Verification
 

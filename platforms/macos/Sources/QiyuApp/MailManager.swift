@@ -80,6 +80,7 @@ private struct QiyuMailFetchConfig: Encodable {
     let port: UInt16
     let username: String
     let password: String
+    let oauthAccessToken: String?
     let mailbox: String
     let limit: Int
 }
@@ -148,9 +149,9 @@ final class MailManager {
         }
         guard force || !isFetching else { return }
         let settings = QiyuSettingsStore.mailAccount
-        guard settings.isConfigured,
-              let password = MailCredentialStore.loadPassword(account: settings.credentialAccount),
-              !password.isEmpty else {
+        let password = MailCredentialStore.loadPassword(account: settings.credentialAccount) ?? ""
+        let oauthToken = Self.oauthToken
+        guard settings.isConfigured, !password.isEmpty || oauthToken != nil else {
             publish(QiyuMailSnapshot(
                 state: .needsSetup,
                 accountLabel: settings.username,
@@ -165,6 +166,7 @@ final class MailManager {
             port: settings.port,
             username: settings.username.trimmingCharacters(in: .whitespacesAndNewlines),
             password: password,
+            oauthAccessToken: oauthToken,
             mailbox: settings.mailbox.trimmingCharacters(in: .whitespacesAndNewlines),
             limit: 5
         )
@@ -233,6 +235,7 @@ final class MailManager {
             port: settings.port,
             username: settings.username.trimmingCharacters(in: .whitespacesAndNewlines),
             password: password,
+            oauthAccessToken: Self.oauthToken,
             mailbox: settings.mailbox.trimmingCharacters(in: .whitespacesAndNewlines),
             limit: 1
         )
@@ -251,6 +254,12 @@ final class MailManager {
                 completion(response.error)
             }
         }
+    }
+
+    private static var oauthToken: String? {
+        let value = ProcessInfo.processInfo.environment["QIYU_MAIL_OAUTH_TOKEN"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty ? nil : value
     }
 
     private func publishError(_ message: String) {

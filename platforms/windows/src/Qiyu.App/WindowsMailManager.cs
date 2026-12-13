@@ -73,6 +73,7 @@ internal sealed record QiyuMailFetchConfig(
     ushort Port,
     string Username,
     string Password,
+    string? OAuthAccessToken,
     string Mailbox,
     int Limit);
 
@@ -173,7 +174,9 @@ internal sealed class WindowsMailManager : IDisposable
         var password = settings.IsConfigured
             ? WindowsMailCredentialStore.LoadPassword(settings.CredentialAccount)
             : null;
-        if (!settings.IsConfigured || string.IsNullOrEmpty(password))
+        var oauthToken = OAuthToken();
+        if (!settings.IsConfigured ||
+            (string.IsNullOrEmpty(password) && string.IsNullOrEmpty(oauthToken)))
         {
             Publish(new QiyuMailSnapshot(
                 QiyuMailState.NeedsSetup,
@@ -270,7 +273,7 @@ internal sealed class WindowsMailManager : IDisposable
 
     private static string? BuildConfigJson(
         QiyuMailAccountSettings settings,
-        string password,
+        string? password,
         int limit)
     {
         try
@@ -279,7 +282,8 @@ internal sealed class WindowsMailManager : IDisposable
                 settings.Host.Trim(),
                 settings.Port,
                 settings.Username.Trim(),
-                password,
+                password ?? "",
+                OAuthToken(),
                 settings.Mailbox.Trim(),
                 limit), JsonOptions);
         }
@@ -287,6 +291,12 @@ internal sealed class WindowsMailManager : IDisposable
         {
             return null;
         }
+    }
+
+    private static string? OAuthToken()
+    {
+        var value = Environment.GetEnvironmentVariable("QIYU_MAIL_OAUTH_TOKEN")?.Trim();
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 
     private void StopTimer()

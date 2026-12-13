@@ -17,6 +17,8 @@ pub struct MailFetchConfig {
     pub username: String,
     #[serde(default)]
     pub password: String,
+    #[serde(default)]
+    pub oauth_access_token: String,
     #[serde(default = "default_mailbox")]
     pub mailbox: String,
     #[serde(default = "default_limit")]
@@ -46,7 +48,11 @@ pub fn fetch_mail(config: &MailFetchConfig) -> MailFetchResponse {
         },
         Err(error) => MailFetchResponse {
             result: None,
-            error: Some(sanitize_error(&error, &config.password)),
+            error: Some(sanitize_error(
+                &error,
+                &config.password,
+                &config.oauth_access_token,
+            )),
         },
     }
 }
@@ -71,9 +77,19 @@ fn fetch_mail_inner(config: &MailFetchConfig) -> Result<MailFetchResult, String>
     client
         .read_greeting()
         .map_err(|error| format!("IMAP greeting failed: {error}"))?;
-    let mut session = client
-        .login(&config.username, &config.password)
-        .map_err(|error| format!("IMAP login failed: {}", error.0))?;
+    let mut session = if config.oauth_access_token.is_empty() {
+        client
+            .login(&config.username, &config.password)
+            .map_err(|error| format!("IMAP login failed: {}", error.0))?
+    } else {
+        let auth = XOAuth2 {
+            user: config.username.clone(),
+            access_token: config.oauth_access_token.clone(),
+        };
+        client
+            .authenticate("XOAUTH2", &auth)
+            .map_err(|error| format!("IMAP OAuth login failed: {}", error.0))?
+    };
     session
         .select(&config.mailbox)
         .map_err(|error| format!("Unable to select mailbox: {error}"))?;
@@ -165,8 +181,8 @@ fn validate(config: &MailFetchConfig) -> Result<(), String> {
     if config.username.trim().is_empty() {
         return Err("IMAP username is required".into());
     }
-    if config.password.is_empty() {
-        return Err("IMAP password is required".into());
+    if config.password.is_empty() && config.oauth_access_token.is_empty() {
+        return Err("IMAP password or OAuth access token is required".into());
     }
     if config.mailbox.trim().is_empty() {
         return Err("IMAP mailbox is required".into());
@@ -241,11 +257,30 @@ fn format_received(value: &str) -> String {
         })
 }
 
-fn sanitize_error(error: &str, password: &str) -> String {
-    if password.is_empty() {
-        return error.into();
+fn sanitize_error(error: &str, password: &str, oauth_access_token: &str) -> String {
+    let mut value = error.to_owned();
+    for secret in [password, oauth_access_token] {
+        if !secret.is_empty() {
+            value = value.replace(secret, "***");
+        }
     }
-    error.replace(password, "***")
+    value
+}
+
+struct XOAuth2 {
+    user: String,
+    access_token: String,
+}
+
+impl imap::Authenticator for XOAuth2 {
+    type Response = String;
+
+    fn process(&self, _data: &[u8]) -> Self::Response {
+        format!(
+            "user={}\x01auth=Bearer {}\x01\x01",
+            self.user, self.access_token
+        )
+    }
 }
 
 const fn default_port() -> u16 {
@@ -271,6 +306,7 @@ mod tests {
             port: 993,
             username: "me@example.com".into(),
             password: "secret".into(),
+            oauth_access_token: String::new(),
             mailbox: "INBOX".into(),
             limit: 5,
         };
@@ -309,8 +345,31 @@ mod tests {
     #[test]
     fn removes_password_from_errors() {
         assert_eq!(
-            sanitize_error("login failed for secret", "secret"),
+            sanitize_error("login failed for secret", "secret", ""),
             "login failed for ***"
+        );
+    }
+
+    #[test]
+    fn oauth_token_can_replace_a_password_and_is_redacted() {
+        let mut config = MailFetchConfig {
+            host: "imap.example.com".into(),
+            port: 993,
+            username: "me@example.com".into(),
+            password: String::new(),
+            oauth_access_token: "oauth-secret".into(),
+            mailbox: "INBOX".into(),
+            limit: 5,
+        };
+        assert!(validate(&config).is_ok());
+        config.password = "password-secret".into();
+        assert_eq!(
+            sanitize_error(
+                "password-secret oauth-secret",
+                &config.password,
+                &config.oauth_access_token
+            ),
+            "*** ***"
         );
     }
 }

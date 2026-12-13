@@ -214,7 +214,10 @@ final class MailAccountWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func testConnection() {
         guard let settings = currentSettings() else { return }
-        guard let password = effectivePassword(for: settings), !password.isEmpty else {
+        let password = effectivePassword(for: settings) ?? ""
+        let oauthToken = ProcessInfo.processInfo.environment["QIYU_MAIL_OAUTH_TOKEN"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !password.isEmpty || !oauthToken.isEmpty else {
             statusLabel.stringValue = L10n.text("Enter an app password before testing.")
             return
         }

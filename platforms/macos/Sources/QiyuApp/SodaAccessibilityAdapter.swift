@@ -58,17 +58,22 @@ final class SodaAccessibilityAdapter {
             return nil
         }
         let playerElements = descendants(of: playerBox)
-        let title = playerElements
-            .filter { classes(of: $0).contains("marquee") }
-            .flatMap(descendants)
+        let textCandidates = playerElements
             .filter { role(of: $0) == kAXStaticTextRole as String }
             .compactMap(textValue)
-            .first ?? ""
         let artist = playerElements
             .filter { classes(of: $0).contains("artist-link") }
             .flatMap(descendants)
             .compactMap(textValue)
             .first ?? ""
+        let title = playerElements
+            .filter { classes(of: $0).contains("marquee") }
+            .flatMap(descendants)
+            .filter { role(of: $0) == kAXStaticTextRole as String }
+            .compactMap(textValue)
+            .first ?? textCandidates.first {
+                !$0.isEmpty && $0 != artist && parseTime($0) == nil
+            } ?? ""
         let artworkURL = playerElements
             .filter { role(of: $0) == kAXImageRole as String }
             .compactMap(textValue)
@@ -114,6 +119,12 @@ final class SodaAccessibilityAdapter {
                 "QIYU_AX_IMAGE_CANDIDATES count=\(candidates.count) screenCapture=\(screenPermission)\n" +
                     candidates.joined(separator: "\n") + "\n"
             )
+            let textDebug = playerElements
+                .filter { role(of: $0) == kAXStaticTextRole as String }
+                .map { element in
+                    "classes=[\(classes(of: element).sorted().joined(separator: ","))] value=\(textValue(element) ?? "")"
+                }
+            Self.appendDebug("QIYU_AX_PLAYER_TEXT\n" + textDebug.joined(separator: "\n") + "\n")
             let progressElements = elements.compactMap { element -> String? in
                 let role = role(of: element) ?? ""
                 let classes = classes(of: element).sorted().joined(separator: ",")
@@ -242,8 +253,9 @@ final class SodaAccessibilityAdapter {
         case .pause:
             target = semanticButton(in: buttons, words: ["pause", "暂停"]) ??
                 centerButton(in: buttons)
-        case .seek:
-            target = nil
+        case .seek(let milliseconds):
+            application.activate(options: [.activateAllWindows])
+            return seek(in: elements, to: milliseconds)
         }
         guard let target else { return false }
         return AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
@@ -267,6 +279,54 @@ final class SodaAccessibilityAdapter {
                 (frame(of: first)?.minX ?? .greatestFiniteMagnitude) <
                     (frame(of: second)?.minX ?? .greatestFiniteMagnitude)
             }
+    }
+
+    private func seek(in elements: [AXUIElement], to milliseconds: Double) -> Bool {
+        guard let progress = elements.first(where: {
+            classes(of: $0).contains("progress")
+        }), let progressFrame = frame(of: progress) else {
+            return false
+        }
+        let progressY = progressFrame.minY
+        let candidates = elements.compactMap { element -> (Double, Double, CGRect)? in
+            guard let value = textValue(element),
+                  let parsed = parseTime(value),
+                  let elementFrame = frame(of: element),
+                  elementFrame.minY >= progressY else {
+                return nil
+            }
+            return (parsed.position, parsed.duration, elementFrame)
+        }
+        guard let mainTime = candidates.min(by: { first, second in
+            abs(first.2.midX - progressFrame.midX) < abs(second.2.midX - progressFrame.midX)
+        }), mainTime.1 > 0 else {
+            return false
+        }
+        let durationMs = mainTime.1 * 1000.0
+        let ratio = min(1.0, max(0.0, milliseconds / durationMs))
+        let point = CGPoint(
+            x: progressFrame.minX + progressFrame.width * ratio,
+            y: progressFrame.midY
+        )
+        guard let source = CGEventSource(stateID: .hidSystemState),
+              let down = CGEvent(
+                mouseEventSource: source,
+                mouseType: .leftMouseDown,
+                mouseCursorPosition: point,
+                mouseButton: .left
+              ),
+              let up = CGEvent(
+                mouseEventSource: source,
+                mouseType: .leftMouseUp,
+                mouseCursorPosition: point,
+                mouseButton: .left
+              ) else {
+            return false
+        }
+        down.post(tap: .cghidEventTap)
+        usleep(30_000)
+        up.post(tap: .cghidEventTap)
+        return true
     }
 
     private func semanticButton(in buttons: [AXUIElement], words: [String]) -> AXUIElement? {

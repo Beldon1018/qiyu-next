@@ -105,6 +105,30 @@ internal sealed class WindowsBluetoothManager : IDisposable
                             : null,
                         parts));
                 }
+                var audioDevices = await DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
+                foreach (var info in audioDevices)
+                {
+                    var name = info.Name ?? "";
+                    var kind = DeviceKind(name);
+                    if (kind is not (QiyuWirelessKind.Headphones or QiyuWirelessKind.Earbuds or QiyuWirelessKind.Speaker))
+                    {
+                        continue;
+                    }
+                    if (devices.Any(device => string.Equals(
+                            device.Name,
+                            name,
+                            StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+                    devices.Add(new QiyuWirelessDevice(
+                        info.Id,
+                        string.IsNullOrWhiteSpace(name) ? "Audio Device" : name,
+                        kind,
+                        true,
+                        null,
+                        new List<QiyuBatteryPart>()));
+                }
             }
             devices = devices
                 .OrderByDescending(device => device.BatteryParts.Count)

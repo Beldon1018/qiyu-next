@@ -209,6 +209,44 @@ final class MediaSessionManager {
         return restored && toggled.title == before.title
     }
 
+    static func liveSeekSmokeTest() -> Bool {
+        let manager = MediaSessionManager()
+        var latest: QiyuMediaSession?
+        manager.onChange = { session, _ in
+            if let session { latest = session }
+        }
+        manager.start()
+
+        func pump(for duration: TimeInterval) {
+            let deadline = Date().addingTimeInterval(duration)
+            while Date() < deadline {
+                RunLoop.main.run(
+                    mode: .default,
+                    before: min(deadline, Date().addingTimeInterval(0.05))
+                )
+            }
+        }
+
+        let readyDeadline = Date().addingTimeInterval(6)
+        while latest == nil && Date() < readyDeadline { pump(for: 0.05) }
+        guard let before = latest, before.durationMs > 30_000 else {
+            manager.stop()
+            return false
+        }
+        let target = before.positionMs < before.durationMs / 2
+            ? before.durationMs * 0.65
+            : before.durationMs * 0.35
+        manager.send(.seek(milliseconds: target))
+        pump(for: 2.5)
+        let reached = latest.map {
+            $0.title == before.title && abs($0.positionMs - target) < 15_000
+        } ?? false
+        manager.send(.seek(milliseconds: before.positionMs))
+        pump(for: 1.0)
+        manager.stop()
+        return reached
+    }
+
     func toggleSystemMute() {
         _ = systemAudio.toggleMute()
         refresh()

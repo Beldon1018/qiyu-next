@@ -11,7 +11,10 @@
     <Compile Include="../../src/Qiyu.App/PermissionCenter.cs" />
     <Compile Include="../../src/Qiyu.App/NetworkPolicy.cs" />
     <Compile Include="../../src/Qiyu.App/DebugLog.cs" />
+    <Compile Include="../../src/Qiyu.App/AppInfo.cs" />
     <Compile Include="../../src/Qiyu.App/WindowsSessionMonitor.cs" />
+    <Compile Include="../../src/Qiyu.App/UpdateService.cs" />
+    <Compile Include="../../src/Qiyu.App/WindowsUpdateInstaller.cs" />
     <None Condition="$([MSBuild]::IsOSPlatform('Windows'))" Include="../../src/Qiyu.App/runtime/win-x64/qiyu_ffi.dll" Link="qiyu_ffi.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
