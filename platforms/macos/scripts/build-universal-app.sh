@@ -65,6 +65,7 @@ cat > "$OUTPUT/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 plutil -lint "$OUTPUT/Contents/Info.plist" >/dev/null
-codesign --force --deep --sign - --identifier io.github.beldon1018.qiyu.next "$OUTPUT" >/dev/null
+SIGN_IDENTITY="${QIYU_CODESIGN_IDENTITY:--}"
+codesign --force --deep --sign "$SIGN_IDENTITY" --identifier io.github.beldon1018.qiyu.next "$OUTPUT" >/dev/null
 codesign --verify --deep --strict "$OUTPUT"
 echo "QIYU_UNIVERSAL_APP_OK $OUTPUT"

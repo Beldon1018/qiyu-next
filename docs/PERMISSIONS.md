@@ -77,6 +77,12 @@ The Windows permission file is best-effort local state. The operating system
 remains the authority for Notification Listener, Calendar and Credential Manager
 access. macOS System Settings remains the authority for TCC-protected access.
 
+Ad-hoc development builds have a content-dependent signature. macOS may treat a
+rebuild as a new Accessibility client and invalidate the previous grant. Set
+`QIYU_CODESIGN_IDENTITY` to a valid local or Developer ID code-signing identity
+before `build-app.sh` or `build-universal-app.sh` when testing Accessibility
+across rebuilds. The default `-` fallback remains an ad-hoc build.
+
 ## Verification
 
 ```bash

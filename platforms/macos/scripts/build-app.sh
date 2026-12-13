@@ -30,5 +30,6 @@ cat > .build/QiyuNext.app/Contents/Info.plist <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --deep --sign - --identifier io.github.beldon1018.qiyu.next .build/QiyuNext.app >/dev/null
+SIGN_IDENTITY="${QIYU_CODESIGN_IDENTITY:--}"
+codesign --force --deep --sign "$SIGN_IDENTITY" --identifier io.github.beldon1018.qiyu.next .build/QiyuNext.app >/dev/null
 echo "$ROOT/platforms/macos/.build/QiyuNext.app"
