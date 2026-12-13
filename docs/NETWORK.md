@@ -44,7 +44,9 @@ export QIYU_UPDATE_ALLOWED_HOSTS="updates.example.com,objects.githubusercontent.
 ```
 
 The release URL inside the update manifest is checked by the same policy before
-the About window stores or opens it. An invalid or redirected feed is reported
+the About window stores or opens it. Direct package URLs additionally require a
+valid SHA-256 digest and optional bounded size; see
+[`SUPPLY-CHAIN.md`](SUPPLY-CHAIN.md). An invalid or redirected feed is reported
 as unavailable rather than silently following an unapproved location.
 
 `QIYU_REPOSITORY_URL` is also opened only when it passes the HTTPS update-host

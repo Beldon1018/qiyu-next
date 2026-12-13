@@ -90,4 +90,6 @@ requires a real account and is not run in CI.
 - Windows Credential Manager and live IMAP behavior still need native Windows
   runtime verification
 - the stable `imap` 2.4 dependency currently emits a future-incompatibility warning
-  from `imap-proto`; replacing or auditing it remains part of H10 dependency work
+  from `imap-proto`; `chrono` is also now marked unmaintained through this
+  connector stack. Both are explicitly recorded in `deny.toml` tracking and
+  must disappear when the IMAP connector is replaced

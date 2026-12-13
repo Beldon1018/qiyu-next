@@ -10,10 +10,10 @@
 ## 当前进度
 
 - 已完成：34
-- 待验证：76
-- 未开始：31
+- 待验证：77
+- 未开始：30
 - 总项目：141
-- 加权进度：51.1%（待验证按 0.5 计）
+- 加权进度：51.4%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
@@ -24,7 +24,7 @@
 | E. 壳层与导航 | 4 | 9 | 0 |
 | F. 媒体与通知 | 0 | 16 | 0 |
 | G. 日常模块与无线设备 | 0 | 14 | 0 |
-| H. 数据、安全与隐私 | 2 | 7 | 1 |
+| H. 数据、安全与隐私 | 2 | 8 | 0 |
 | I. 打包、签名与发布 | 0 | 0 | 12 |
 | J. 开源、测试与发布门槛 | 2 | 2 | 10 |
 <!-- progress:end -->
@@ -166,7 +166,7 @@
 - [~] H07 辅助功能、通知、日历、邮件权限流程（共享 Rust 权限状态/动作协议、请求尝试持久化、启动零弹窗、拒绝后打开系统设置、六类能力权限中心、Onboarding/Settings 入口和 mock smoke 已接入；macOS mock、权限中心截图和结构 smoke 通过；双端真实系统授权/撤销待实机回归）
 - [~] H08 网络域名 allowlist 和 TLS 校验（共享 HTTPS/域名/端口/用户信息策略，天气、歌词、更新、媒体封面和仓库链接接入，原生重定向阻断，macOS/Windows TLS 1.2+，IMAP DNS 主机校验与证书/主机名验证已强化；Rust、原生 policy smoke 和 Windows 构建通过，双端真实网络/证书异常待回归）
 - [~] H09 诊断包脱敏和日志大小限制（共享 Rust 脱敏与 UTF-8 截断协议、256 KiB 诊断包、64 KiB 报告、16 KiB 日志摘录、Windows 用户路径/邮箱/凭据/媒体内容/Token 脱敏、macOS 与 Windows 256 KiB+256 KiB 日志轮转及 About 保存入口已接入；Rust、macOS smoke、.NET sanitizer 和 Windows 构建通过，Windows 原生诊断包 UI 待实机验证）
-- [ ] H10 `cargo deny`、依赖审计、SBOM 和更新包校验
+- [~] H10 `cargo deny`、依赖审计、SBOM 和更新包校验（cargo-deny advisories/bans/licenses/sources 门禁、rusqlite 0.44 修复 bundled SQLite RUSTSEC、显式 chrono 传递依赖豁免、可复现 CycloneDX 1.5 SBOM、CI 上传及 SHA-256/包大小/直接安装包校验已接入；本地 audit、SBOM 与双端构建通过，远端 CI 首跑和真实更新包下载待后续 I09）
 
 ## I. 打包、签名与发布
 

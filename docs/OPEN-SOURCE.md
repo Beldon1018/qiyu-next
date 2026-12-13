@@ -18,6 +18,8 @@ must publish its own:
 Use behavior specifications, screenshots, and acceptance tests as references.
 Do not copy files, source fragments, comments, or generated assets from the old
 project unless the license and attribution decision is explicitly documented.
+The deterministic Cargo SBOM and `cargo-deny` license policy are documented in
+[`SUPPLY-CHAIN.md`](SUPPLY-CHAIN.md).
 
 ## Contribution rules
 

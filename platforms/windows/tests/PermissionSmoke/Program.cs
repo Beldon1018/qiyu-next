@@ -16,7 +16,12 @@ if (!QiyuDebugLog.SmokeTest())
 {
     throw new InvalidOperationException("bounded debug log");
 }
+if (!QiyuUpdateManifestSmoke.Run())
+{
+    throw new InvalidOperationException("update manifest validation");
+}
 Console.WriteLine("QIYU_DOTNET_PERMISSION_OK");
 Console.WriteLine("QIYU_DOTNET_NETWORK_OK");
 Console.WriteLine("QIYU_DOTNET_DIAGNOSTICS_OK");
 Console.WriteLine("QIYU_DOTNET_DEBUGLOG_OK");
+Console.WriteLine("QIYU_DOTNET_UPDATE_MANIFEST_OK");

@@ -37,6 +37,30 @@ jobs:
           python3 scripts/generate_tokens.py --check
           python3 scripts/update_checklist_progress.py --check
 
+  supply-chain:
+    name: Dependency audit and SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependency and license audit
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: advisories bans licenses sources
+      - name: Verify committed CycloneDX SBOM
+        run: python3 scripts/generate_sbom.py --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qiyu-next-sbom
+          if-no-files-found: error
+          path: sbom/qiyu-next.cdx.json
+
   macos:
     name: macOS shell
     runs-on: macos-15

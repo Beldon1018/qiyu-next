@@ -273,6 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let permissionWindowOK = PermissionCenterWindow.smokeTest()
                 let networkPolicyOK = QiyuNetworkPolicy.smokeTest()
                 let debugLogOK = QiyuDebugLog.smokeTest()
+                let updateManifestOK = QiyuUpdateService.smokeTest()
                 let aboutOK = self?.panel == nil
                     ? false
                     : AboutWindow.smokeTest(
@@ -282,7 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let ok = panelOK && editorOK && settingsOK && statusOK &&
                     onboardingOK && aboutOK && moduleSettingsOK &&
                     mailAccountOK && clipboardOK && permissionPolicyOK &&
-                    permissionWindowOK && networkPolicyOK && debugLogOK && storeOK
+                    permissionWindowOK && networkPolicyOK && debugLogOK &&
+                    updateManifestOK && storeOK
                 if !ok {
                     print(
                         "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
@@ -291,7 +293,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         "modules=\(moduleSettingsOK) mailAccount=\(mailAccountOK) " +
                         "clipboard=\(clipboardOK) permissionPolicy=\(permissionPolicyOK) " +
                         "permissionWindow=\(permissionWindowOK) network=\(networkPolicyOK) " +
-                        "debugLog=\(debugLogOK) store=\(storeOK)"
+                        "debugLog=\(debugLogOK) updateManifest=\(updateManifestOK) " +
+                        "store=\(storeOK)"
                     )
                 }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")

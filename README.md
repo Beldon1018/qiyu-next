@@ -40,6 +40,7 @@ together. Click the clock again to return to the previous module.
 - Shared mascot scene with six expressions and deterministic blink/gaze/sway animation
 - Shared now-playing media contract with artwork, title, artist, timeline, playback state, and transport controls
 - Shared HTTPS host allowlist, redirect blocking, TLS 1.2+ HTTP clients and certificate/hostname-verified IMAP TLS
+- `cargo-deny` security/license gate, committed CycloneDX SBOM and SHA-256 update-manifest validation
 - macOS MediaRemote/Accessibility media adapters and Windows SMTC media adapter
 - LRCLIB lyrics with shared LRC parsing, disk cache, retry, and synchronized current-line rendering
 - CoreAudio/SMTC-adjacent system volume and mute controls from the music card
@@ -87,6 +88,17 @@ platforms/windows/     C# + WPF + Win32
 docs/                  Architecture and contribution specs
 tests/visual/          Visual parity fixtures (planned)
 ```
+
+## Dependency audit and SBOM
+
+```bash
+./scripts/dependency-audit.sh
+python3 scripts/generate_sbom.py --check
+```
+
+The committed CycloneDX SBOM is [`sbom/qiyu-next.cdx.json`](sbom/qiyu-next.cdx.json).
+See [`docs/SUPPLY-CHAIN.md`](docs/SUPPLY-CHAIN.md) for license policy and the
+reviewed advisory exception.
 
 ## Build
 
@@ -223,6 +235,7 @@ See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
 [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md),
 [`docs/NETWORK.md`](docs/NETWORK.md),
 [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md),
+[`docs/SUPPLY-CHAIN.md`](docs/SUPPLY-CHAIN.md),
 [`docs/MIGRATION.md`](docs/MIGRATION.md),
 [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md), and
 [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.

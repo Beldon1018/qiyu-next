@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$ROOT"
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
 cargo build --locked -p qiyu-ffi --release
 mkdir -p platforms/macos/Vendor/QiyuCore
 if ! cmp -s target/release/libqiyu_ffi.a platforms/macos/Vendor/QiyuCore/libqiyu_ffi.a; then

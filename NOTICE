@@ -3,3 +3,5 @@ Copyright 2026 Beldon1018
 
 This repository is a clean-room implementation. It is not a copy of the old
 Qiyu/Jarvis repository. Third-party dependencies retain their own licenses.
+The locked dependency inventory and SPDX expressions are recorded in
+`sbom/qiyu-next.cdx.json`.

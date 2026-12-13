@@ -8,8 +8,8 @@ crate has no storage dependency.
 
 | Platform | Database | SQLite provider |
 | --- | --- | --- |
-| macOS | `~/Library/Application Support/QiyuNext/qiyu.sqlite3` | System SQLite |
-| Windows | `%LOCALAPPDATA%\QiyuNext\qiyu.sqlite3` | SQLite linked into `qiyu_ffi.dll` |
+| macOS | `~/Library/Application Support/QiyuNext/qiyu.sqlite3` | Bundled SQLite in `qiyu_ffi` |
+| Windows | `%LOCALAPPDATA%\QiyuNext\qiyu.sqlite3` | Bundled SQLite in `qiyu_ffi.dll` |
 
 The database is local and unencrypted. New Unix directories use mode `0700`
 and new database files use `0600`. Windows inherits the local profile ACL.

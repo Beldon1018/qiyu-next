@@ -937,6 +937,36 @@ pub unsafe extern "C" fn qiyu_string_free(ptr: *mut c_char) {
     }
 }
 
+/// Validates a versioned update manifest, including host policy, semantic
+/// version and SHA-256 requirements for direct package URLs.
+///
+/// # Safety
+/// Both pointers must be valid NUL-terminated UTF-8 strings.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_update_manifest_validate_json(
+    manifest_json: *const c_char,
+    extra_hosts: *const c_char,
+) -> *mut c_char {
+    if manifest_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(manifest) = std::ffi::CStr::from_ptr(manifest_json).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let extra_hosts = if extra_hosts.is_null() {
+        ""
+    } else {
+        let Ok(value) = std::ffi::CStr::from_ptr(extra_hosts).to_str() else {
+            return std::ptr::null_mut();
+        };
+        value
+    };
+    let result = qiyu_core::validate_update_manifest_json(manifest, extra_hosts);
+    CString::new(serde_json::to_string(&result).expect("update validation serialization"))
+        .expect("update validation cannot contain NUL")
+        .into_raw()
+}
+
 /// Sanitizes diagnostics and caps the UTF-8 payload.
 ///
 /// `home_paths_json` is a JSON array of local home/profile paths to replace.
@@ -1493,5 +1523,24 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
         assert_eq!(value["text"], "home ~ password=[redacted]");
         assert_eq!(value["redacted"], true);
+    }
+    #[test]
+    fn update_manifest_validation_round_trips_through_abi() {
+        let hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let json = CString::new(format!(
+            r#"{{"version":"0.2.0","url":"https://github.com/example/Qiyu.dmg","sha256":"{hash}","size":123}}"#
+        ))
+        .unwrap();
+        let pointer =
+            unsafe { qiyu_update_manifest_validate_json(json.as_ptr(), std::ptr::null()) };
+        assert!(!pointer.is_null());
+        let raw = unsafe { CString::from_raw(pointer) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert_eq!(value["valid"], true);
+        assert_eq!(value["artifactUrl"], true);
+        assert_eq!(
+            unsafe { qiyu_update_manifest_validate_json(std::ptr::null(), std::ptr::null()) },
+            std::ptr::null_mut()
+        );
     }
 }

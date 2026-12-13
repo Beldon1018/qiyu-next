@@ -26,6 +26,7 @@ pub mod theme;
 pub mod today;
 mod tokens;
 mod ui;
+pub mod update;
 pub mod version;
 pub mod wireless;
 
@@ -76,6 +77,7 @@ pub use today::{
     today_scene_for_dock, today_scene_for_dock_json, CalendarEntry, CalendarSnapshot,
     DailySnapshot, WeatherHour, WeatherSnapshot,
 };
+pub use update::{validate_update_manifest_json, UpdateManifestValidation};
 pub use version::compare_versions;
 pub use wireless::{
     wireless_scene_for_dock, wireless_scene_for_dock_json, BatteryPart, WirelessDevice,

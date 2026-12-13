@@ -26,9 +26,15 @@ blocked and the release URL in the manifest is checked by the same policy. See
 {
   "version": "0.2.0",
   "url": "https://github.com/example/qiyu/releases/tag/v0.2.0",
+  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "size": 123456789,
   "notes": "Release notes"
 }
 ```
+
+SHA-256 and size are optional for a release page but required when the manifest
+points directly to a package artifact. See
+[`SUPPLY-CHAIN.md`](SUPPLY-CHAIN.md).
 
 When no feed is configured, the UI reports `Update channel not configured`
 instead of pretending the app is up to date. The update action opens the release
