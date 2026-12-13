@@ -9,11 +9,11 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：34
-- 待验证：77
-- 未开始：30
+- 已完成：36
+- 待验证：81
+- 未开始：24
 - 总项目：141
-- 加权进度：51.4%（待验证按 0.5 计）
+- 加权进度：54.3%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
@@ -25,7 +25,7 @@
 | F. 媒体与通知 | 0 | 16 | 0 |
 | G. 日常模块与无线设备 | 0 | 14 | 0 |
 | H. 数据、安全与隐私 | 2 | 8 | 0 |
-| I. 打包、签名与发布 | 0 | 0 | 12 |
+| I. 打包、签名与发布 | 2 | 4 | 6 |
 | J. 开源、测试与发布门槛 | 2 | 2 | 10 |
 <!-- progress:end -->
 
@@ -170,18 +170,18 @@
 
 ## I. 打包、签名与发布
 
-- [ ] I01 macOS Universal App
+- [x] I01 macOS Universal App（Rust 双架构静态库和 Swift 双架构 Release 已通过 `lipo` 合并，本地验证 x86_64/arm64、macOS 13.0 最低版本、资源打包和签名完整性）
 - [ ] I02 macOS Developer ID 签名
 - [ ] I03 macOS notarization 和 stapling
-- [ ] I04 macOS DMG
-- [ ] I05 Windows x64 主程序
-- [ ] I06 Windows portable ZIP
+- [x] I04 macOS DMG（UDZO DMG、Applications 链接、镜像校验、ad-hoc 签名和 SHA-256 sidecar 已本地验证）
+- [~] I05 Windows x64 主程序（自包含 win-x64 publish 脚本已接入并通过 macOS 交叉发布编译，真实 Windows 启动待验证）
+- [~] I06 Windows portable ZIP（自包含运行时、Rust DLL 非空校验、许可证/SBOM、ZIP 和 SHA-256 生成已实现，Windows Runner 首跑待验证）
 - [ ] I07 Windows MSIX/NSIS 安装器
 - [ ] I08 Windows 代码签名
 - [ ] I09 自动更新检查、下载、校验和安装
-- [ ] I10 GitHub Actions 双平台 Release
+- [~] I10 GitHub Actions 双平台 Release（main 推送上传 DMG/ZIP artifact，`v*` Tag 校验 Cargo 版本后创建/更新 Draft Release 并附加 SHA-256 与 SBOM；远端首跑待验证）
 - [ ] I11 版本号、Tag 和 Cargo 版本一致性
-- [ ] I12 Release Notes、SHA256 和签名检查清单
+- [~] I12 Release Notes、SHA256 和签名检查清单（自动生成 Release Notes、DMG/ZIP SHA-256 sidecar 和签名限制文档已接入；Developer ID/ Authenticode 与最终发布检查待 I02/I03/I08）
 
 ## J. 开源、测试与发布门槛
 

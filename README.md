@@ -89,6 +89,25 @@ docs/                  Architecture and contribution specs
 tests/visual/          Visual parity fixtures (planned)
 ```
 
+## Release packaging
+
+```bash
+./platforms/macos/scripts/build-universal-app.sh
+./platforms/macos/scripts/build-dmg.sh
+```
+
+On Windows:
+
+```powershell
+./platforms/windows/scripts/package-portable.ps1 -Version 0.1.0
+```
+
+Every push to `main` produces downloadable DMG/ZIP workflow artifacts. Matching
+`v*` tags create a draft GitHub Release with SHA-256 sidecars and SBOM. See
+[`docs/RELEASING.md`](docs/RELEASING.md). Current packages are unsigned/ad-hoc
+signed development builds until Developer ID, notarization and Windows
+Authenticode credentials are configured.
+
 ## Dependency audit and SBOM
 
 ```bash

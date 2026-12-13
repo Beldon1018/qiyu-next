@@ -7,7 +7,11 @@ This is a .NET 8 WPF application with Win32 interop for the island window.
 ```
 
 The Rust `qiyu_ffi.dll` must be built and copied to `runtime/win-x64` before the
-WPF build.
+WPF build. Create a self-contained portable ZIP with:
+
+```powershell
+.\scripts\package-portable.ps1 -Version 0.1.0
+```
 
 ## Dock smoke test
 

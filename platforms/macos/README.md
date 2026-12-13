@@ -11,6 +11,13 @@ open .build/QiyuNext.app
 The shell links `libqiyu_ffi.a` from `Vendor/QiyuCore`. The Rust build script
 copies the library and public header before Swift builds.
 
+Create a release Universal app and DMG with:
+
+```bash
+./scripts/build-universal-app.sh
+./scripts/build-dmg.sh
+```
+
 ## Dock smoke test
 
 ```bash
