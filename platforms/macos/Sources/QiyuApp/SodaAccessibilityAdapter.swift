@@ -302,12 +302,13 @@ final class SodaAccessibilityAdapter {
         }), mainTime.1 > 0 else {
             return false
         }
-        let durationMs = mainTime.1 * 1000.0
-        let ratio = min(1.0, max(0.0, milliseconds / durationMs))
-        let point = CGPoint(
-            x: progressFrame.minX + progressFrame.width * ratio,
-            y: progressFrame.midY
-        )
+        guard let point = Self.seekPoint(
+            progressFrame: progressFrame,
+            milliseconds: milliseconds,
+            durationMs: mainTime.1 * 1000.0
+        ) else {
+            return false
+        }
         guard let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(
                 mouseEventSource: source,
@@ -327,6 +328,38 @@ final class SodaAccessibilityAdapter {
         usleep(30_000)
         up.post(tap: .cghidEventTap)
         return true
+    }
+
+    static func seekPoint(
+        progressFrame: CGRect,
+        milliseconds: Double,
+        durationMs: Double
+    ) -> CGPoint? {
+        guard durationMs > 0, progressFrame.width > 0 else { return nil }
+        let ratio = min(1, max(0, milliseconds / durationMs))
+        return CGPoint(
+            x: progressFrame.minX + progressFrame.width * ratio,
+            y: progressFrame.midY
+        )
+    }
+
+    static func smokeTest() -> Bool {
+        let frame = CGRect(x: 100, y: 200, width: 400, height: 20)
+        guard let middle = seekPoint(
+            progressFrame: frame,
+            milliseconds: 60_000,
+            durationMs: 120_000
+        ), let clamped = seekPoint(
+            progressFrame: frame,
+            milliseconds: 999_000,
+            durationMs: 120_000
+        ) else {
+            return false
+        }
+        return abs(middle.x - 300) < 0.01
+            && abs(middle.y - 210) < 0.01
+            && abs(clamped.x - 500) < 0.01
+            && seekPoint(progressFrame: frame, milliseconds: 1, durationMs: 0) == nil
     }
 
     private func semanticButton(in buttons: [AXUIElement], words: [String]) -> AXUIElement? {

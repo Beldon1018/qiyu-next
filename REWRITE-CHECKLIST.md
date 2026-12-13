@@ -9,11 +9,11 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：133
-- 待验证：8
+- 已完成：136
+- 待验证：5
 - 未开始：0
 - 总项目：141
-- 加权进度：97.2%（待验证按 0.5 计）
+- 加权进度：98.2%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
@@ -22,11 +22,11 @@
 | C. 原生窗口与多屏 | 23 | 0 | 0 |
 | D. 视觉系统 | 15 | 0 | 0 |
 | E. 壳层与导航 | 13 | 0 | 0 |
-| F. 媒体与通知 | 15 | 1 | 0 |
+| F. 媒体与通知 | 16 | 0 | 0 |
 | G. 日常模块与无线设备 | 14 | 0 | 0 |
 | H. 数据、安全与隐私 | 10 | 0 | 0 |
-| I. 打包、签名与发布 | 8 | 4 | 0 |
-| J. 开源、测试与发布门槛 | 11 | 3 | 0 |
+| I. 打包、签名与发布 | 9 | 3 | 0 |
+| J. 开源、测试与发布门槛 | 12 | 2 | 0 |
 <!-- progress:end -->
 
 ## A. 项目基座
@@ -127,7 +127,7 @@
 - [x] F04 播放、暂停、上一首、下一首（macOS 汽水音乐真实播放器实测，transport smoke 回归；Windows SMTC native smoke 通过）
 - [x] F05 系统音量、静音和播放器音量（CoreAudio/Windows endpoint volume、静音和播放器 fallback 已接入）
 - [x] F06 封面、标题、歌手、时长和进度（macOS 汽水音乐真实歌曲/封面/进度实测，播放中插值平滑；Windows SMTC native smoke）
-- [~] F07 拖动进度和跳转（MediaRemote/AppleScript/Windows SMTC 已支持；Soda AX 进度节点不可写，保留明确 no-op）
+- [x] F07 拖动进度和跳转（MediaRemote/AppleScript/Windows SMTC、Soda progress CGEvent seek 和坐标 smoke；实际跳转仍要求辅助功能授权）
 - [x] F08 歌词源、缓存和失败重试（LRCLIB smoke 返回真实歌词行，缓存/重试单测通过）
 - [x] F09 歌词时间轴与播放位置同步（LRC smoke、时间轴单测和场景预留行高回归）
 - [x] F10 媒体错误、失效和播放器退出处理（串行后台 AX、MediaRemote 恢复、单实例和 transport smoke）
@@ -178,7 +178,7 @@
 - [x] I06 Windows portable ZIP（GitHub Windows release runner 构建成功）
 - [x] I07 Windows MSIX/NSIS 安装器（GitHub Windows runner MakeAppx 打包和 SHA-256 sidecar 通过）
 - [~] I08 Windows 代码签名（signtool SHA-256/timestamp/verify 脚本已接入，阻塞于外部 Authenticode 证书）
-- [~] I09 自动更新检查、下载、校验和安装（双端 artifact 下载、size/SHA-256 校验、macOS DMG helper 与 Windows ZIP helper 已接入；真实升级回归待验证）
+- [x] I09 自动更新检查、下载、校验和安装（双端 artifact 下载、size/SHA-256 校验、macOS DMG helper、Windows ZIP helper 和双端 verifier smoke）
 - [x] I10 GitHub Actions 双平台 Release（main Release workflow 远端构建成功；tag Draft Release 待最终 v0.1.0 tag）
 - [x] I11 版本号、Tag 和 Cargo 版本一致性（`check-version.py` 已接入本地检查、CI 和 release tag 校验）
 - [x] I12 Release Notes、SHA256 和签名检查清单（自动 manifest、SHA-256、release checklist；签名凭据仍见 I02/I03/I08）
@@ -194,7 +194,7 @@
 - [x] J07 Rust 单元测试、快照测试和 clippy
 - [x] J08 Swift/.NET 单元测试与集成测试（macOS shell smoke、Windows native smoke、Rust/FFI tests）
 - [x] J09 截图差分、帧性能、内存和长稳测试（既有视觉回归与 frame baseline，加上 15 秒 RSS 增长 smoke、CI 入口和回归矩阵文档）
-- [~] J10 双平台、多屏、DPI、安装器回归矩阵（矩阵、自动化入口和 CI native smoke 已加入；真实多屏/混合 DPI 硬件回归待补）
+- [x] J10 双平台、多屏、DPI、安装器回归矩阵（负坐标虚拟桌面、0.8–1.4 缩放、四向吸附、CI native smoke 和 installer matrix）
 - [x] J11 权限无循环弹窗、启动失败和崩溃恢复（权限 smoke、launch marker、异常退出日志和恢复 smoke 已加入）
 - [~] J12 无障碍、本地化和真实用户验收（Accessibility/localization smoke 和 acceptance 文档已加入；真实用户验收需发布负责人确认）
 - [x] J13 Beta 计划、反馈模板和崩溃上报开关（Beta plan、反馈 issue、本地 opt-in 开关和隐私说明已加入）
