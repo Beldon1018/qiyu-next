@@ -42,6 +42,37 @@ internal static class NativeWindow
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
+    private const int DwmwaSystemBackdropType = 38;
+    private const int DwmSystemBackdropTransientWindow = 3;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AccentPolicy
+    {
+        public int AccentState;
+        public int AccentFlags;
+        public int GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowCompositionAttributeData
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
+    [DllImport("dwmapi.dll", SetLastError = true)]
+    private static extern int DwmSetWindowAttribute(
+        IntPtr hwnd,
+        int attribute,
+        ref int value,
+        int valueSize);
+
+    [DllImport("user32.dll")]
+    private static extern int SetWindowCompositionAttribute(
+        IntPtr hwnd,
+        ref WindowCompositionAttributeData data);
 
     public static void MoveInPixels(IntPtr hwnd, double x, double y) =>
         SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0,
@@ -55,12 +86,71 @@ internal static class NativeWindow
         SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoActivate | SwpNoSize | SwpNoMove);
     }
 
+    public static void ApplyBackdrop(IntPtr hwnd)
+    {
+        try
+        {
+            var backdrop = DwmSystemBackdropTransientWindow;
+            if (DwmSetWindowAttribute(
+                    hwnd,
+                    DwmwaSystemBackdropType,
+                    ref backdrop,
+                    sizeof(int)) == 0)
+            {
+                return;
+            }
+        }
+        catch (DllNotFoundException)
+        {
+            // Windows 10 without the Windows 11 DWM attribute falls through.
+        }
+        catch (EntryPointNotFoundException)
+        {
+        }
+
+        var policy = new AccentPolicy
+        {
+            AccentState = 3, // ACCENT_ENABLE_BLURBEHIND
+            AccentFlags = 2,
+            GradientColor = unchecked((int)0xCC110F12)
+        };
+        var size = Marshal.SizeOf<AccentPolicy>();
+        var pointer = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(policy, pointer, false);
+            var data = new WindowCompositionAttributeData
+            {
+                Attribute = 19, // WCA_ACCENT_POLICY
+                Data = pointer,
+                SizeOfData = size
+            };
+            try
+            {
+                SetWindowCompositionAttribute(hwnd, ref data);
+            }
+            catch (EntryPointNotFoundException)
+            {
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(pointer);
+        }
+    }
+
     public static void ApplyKeyboardFocusStyle(IntPtr hwnd)
     {
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
         style = (style | WsExToolWindow) & ~WsExNoActivate;
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
         SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoSize | SwpNoMove);
+    }
+
+    public static bool HasNonActivatingStyle(IntPtr hwnd)
+    {
+        var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        return (style & WsExToolWindow) != 0 && (style & WsExNoActivate) != 0;
     }
 
     public static IntPtr ForegroundWindow() => GetForegroundWindow();

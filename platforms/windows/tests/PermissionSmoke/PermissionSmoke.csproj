@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -10,6 +11,7 @@
     <Compile Include="../../src/Qiyu.App/PermissionCenter.cs" />
     <Compile Include="../../src/Qiyu.App/NetworkPolicy.cs" />
     <Compile Include="../../src/Qiyu.App/DebugLog.cs" />
+    <Compile Include="../../src/Qiyu.App/WindowsSessionMonitor.cs" />
     <None Condition="$([MSBuild]::IsOSPlatform('Windows'))" Include="../../src/Qiyu.App/runtime/win-x64/qiyu_ffi.dll" Link="qiyu_ffi.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

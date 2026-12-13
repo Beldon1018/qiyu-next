@@ -36,6 +36,8 @@ jobs:
         run: |
           python3 scripts/generate_tokens.py --check
           python3 scripts/update_checklist_progress.py --check
+          python3 scripts/check-version.py
+          python3 scripts/validate-icons.py
 
   supply-chain:
     name: Dependency audit and SBOM
@@ -73,6 +75,8 @@ jobs:
         run: codesign --verify --deep --strict --verbose=2 platforms/macos/.build/QiyuNext.app
       - name: Isolated SQLite migration smoke
         run: QIYU_STORAGE_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
+      - name: Launch recovery marker smoke
+        run: QIYU_LAUNCH_RECOVERY_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
       - name: Shared network policy smoke
         run: ./scripts/macos-network-smoke.sh
         env:
@@ -83,6 +87,10 @@ jobs:
           QIYU_SKIP_BUILD: "1"
       - name: Permission policy and window smoke
         run: ./scripts/macos-permission-smoke.sh
+        env:
+          QIYU_SKIP_BUILD: "1"
+      - name: Long-run memory growth smoke
+        run: ./scripts/macos-long-run-smoke.sh
         env:
           QIYU_SKIP_BUILD: "1"
       - name: Productivity smoke
@@ -129,6 +137,15 @@ jobs:
       - name: Build app
         shell: pwsh
         run: ./platforms/windows/scripts/build-app.ps1
+      - name: Native shell smoke
+        shell: pwsh
+        run: |
+          $env:QIYU_SMOKE = "1"
+          dotnet run --project platforms/windows/src/Qiyu.App/Qiyu.App.csproj -c Release --no-build -p:Platform=x64
+          $smoke = Join-Path $env:TEMP "qiyu-windows-smoke.txt"
+          if (!(Test-Path $smoke)) { throw "Windows shell smoke did not write a result" }
+          Get-Content $smoke
+          if ((Get-Content $smoke -Raw) -ne "QIYU_WINDOWS_SMOKE_OK") { throw "Windows shell smoke failed" }
       - name: SQLite bridge and migration smoke
         run: dotnet run --project platforms/windows/tests/StorageSmoke -c Release
       - name: Permission, network, and diagnostics policy smoke

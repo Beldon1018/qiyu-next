@@ -6,8 +6,10 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
     private let onRestart: () -> Void
     private let statusLabel = NSTextField(labelWithString: "")
     private let releaseButton = NSButton(title: "", target: nil, action: nil)
+    private let installButton = NSButton(title: L10n.text("Download & Install"), target: nil, action: nil)
     private let checkButton = NSButton(title: L10n.text("Check for Updates"), target: nil, action: nil)
     private var releaseURL: URL?
+    private var updateManifest: QiyuUpdateManifest?
     var onClosed: (() -> Void)?
 
     init(
@@ -58,8 +60,10 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
                 self.statusLabel.stringValue =
                     "\(L10n.text("Update available")): \(manifest.version)"
                 self.releaseURL = manifest.url
+                self.updateManifest = manifest
                 self.releaseButton.title = L10n.text("Open Release")
                 self.releaseButton.isHidden = false
+                self.installButton.isHidden = !QiyuUpdateInstaller.canInstall(manifest)
             case .failed:
                 self.statusLabel.stringValue = L10n.text("Unable to check updates")
             }
@@ -91,7 +95,7 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
                 return false
             }
         }
-        return QiyuDiagnosticsService.smokeTest()
+        return QiyuDiagnosticsService.smokeTest() && QiyuUpdateInstaller.smokeTest()
     }
 
     private func buildInterface() {
@@ -155,7 +159,10 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
         releaseButton.action = #selector(openRelease)
         releaseButton.title = L10n.text("Open Release")
         releaseButton.isHidden = true
-        stack.addArrangedSubview(NSStackView(views: [checkButton, releaseButton]))
+        installButton.target = self
+        installButton.action = #selector(installUpdate)
+        installButton.isHidden = true
+        stack.addArrangedSubview(NSStackView(views: [checkButton, releaseButton, installButton]))
 
         statusLabel.textColor = .secondaryLabelColor
         stack.addArrangedSubview(statusLabel)
@@ -189,6 +196,42 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
     @objc private func openRelease() {
         guard let releaseURL else { return }
         NSWorkspace.shared.open(releaseURL)
+    }
+
+    @objc private func installUpdate() {
+        guard let manifest = updateManifest,
+              let window,
+              QiyuUpdateInstaller.canInstall(manifest) else {
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = L10n.text("Install update?")
+        alert.informativeText = L10n.text(
+            "Qiyu Next will download the package, verify its SHA-256 digest, quit, and restart after installation."
+        )
+        alert.addButton(withTitle: L10n.text("Install"))
+        alert.addButton(withTitle: L10n.text("Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            self.installButton.isEnabled = false
+            self.checkButton.isEnabled = false
+            self.statusLabel.stringValue = L10n.text("Downloading update…")
+            QiyuUpdateInstaller.install(manifest) { result in
+                self.installButton.isEnabled = true
+                self.checkButton.isEnabled = true
+                switch result {
+                case .installed:
+                    self.statusLabel.stringValue = L10n.text("Update verified. Restarting…")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        NSApplication.shared.terminate(nil)
+                    }
+                case .unavailable:
+                    self.statusLabel.stringValue = L10n.text("Automatic installation is unavailable")
+                case .failed(let message):
+                    self.statusLabel.stringValue = message
+                }
+            }
+        }
     }
 
     @objc private func openRepository() {

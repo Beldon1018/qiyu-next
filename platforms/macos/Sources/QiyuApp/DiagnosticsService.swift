@@ -168,6 +168,7 @@ enum QiyuDiagnosticsService {
         Mail Account Configured: \(snapshot.mailConfigured)
         Visible: \(snapshot.visible)
         Update Feed Configured: \(QiyuUpdateService.feedURL != nil)
+        Crash Reporting Opt-In: \(ProcessInfo.processInfo.environment["QIYU_CRASH_REPORTING"] == "1")
         \(screens)
         """
     }

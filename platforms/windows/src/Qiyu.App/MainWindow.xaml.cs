@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private WindowsBluetoothManager? _bluetoothManager;
     private WindowsSystemTelemetryManager? _telemetryManager;
     private WindowsDailyBriefingManager? _dailyManager;
+    private WindowsSessionMonitor? _sessionMonitor;
     private WindowsProductivityManager? _productivityManager;
     private WindowsClipboardHistoryManager? _clipboardManager;
     private WindowsMailManager? _mailManager;
@@ -40,10 +41,12 @@ public partial class MainWindow : Window
     private bool _keyboardEngaged;
     private IntPtr _previousForeground;
     private bool _userVisible = true;
+    private bool _systemAvailable = true;
 
     public MainWindow()
     {
         QiyuDebugLog.Install();
+        WindowsLaunchRecovery.Begin();
         InitializeComponent();
         _dock = Island.Dock;
         Island.SetPalette(_activeTheme.Palette);
@@ -140,6 +143,9 @@ public partial class MainWindow : Window
         Island.RefreshMailRequested += () => _mailManager?.Refresh(true);
         Island.CopyMailCodeRequested += CopyMailCode;
         Island.ApplyMailSnapshot(QiyuMailSnapshot.Disabled);
+        _sessionMonitor = new WindowsSessionMonitor();
+        _sessionMonitor.AvailabilityChanged += available =>
+            Dispatcher.BeginInvoke(new Action(() => SetSystemAvailable(available)));
         SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         Closed += OnClosed;
         _monitorTimer = new System.Windows.Threading.DispatcherTimer
@@ -167,6 +173,7 @@ public partial class MainWindow : Window
             () => OpenAbout(),
             () => Application.Current.Shutdown());
         _tray.UpdateVisibility(_userVisible);
+        _sessionMonitor?.Start();
         _productivityManager?.Start();
         _clipboardManager?.SetMonitoringEnabled(
             QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf));
@@ -176,6 +183,30 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(new Action(ShowOnboarding));
         }
+        if (Environment.GetEnvironmentVariable("QIYU_SMOKE") == "1")
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var ok = _handle != IntPtr.Zero
+                    && NativeWindow.HasNonActivatingStyle(_handle)
+                    && WindowsSessionMonitor.SmokeTest()
+                    && Island.VisibleModules.Count > 0;
+                var path = System.IO.Path.Combine(
+                    System.IO.Path.GetTempPath(),
+                    "qiyu-windows-smoke.txt");
+                try
+                {
+                    System.IO.File.WriteAllText(
+                        path,
+                        ok ? "QIYU_WINDOWS_SMOKE_OK" : "QIYU_WINDOWS_SMOKE_FAIL");
+                }
+                catch
+                {
+                    // The exit code remains the authoritative smoke result.
+                }
+                Application.Current.Shutdown();
+            }));
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -183,6 +214,7 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         _handle = new WindowInteropHelper(this).Handle;
         NativeWindow.ApplyNonActivatingStyle(_handle);
+        NativeWindow.ApplyBackdrop(_handle);
         _source = HwndSource.FromHwnd(_handle);
         _source?.AddHook(WndProc);
         PlaceOnCurrentMonitor();
@@ -756,6 +788,18 @@ public partial class MainWindow : Window
     {
         _userVisible = visible;
         _tray?.UpdateVisibility(visible);
+        UpdateEffectiveVisibility();
+    }
+
+    private void SetSystemAvailable(bool available)
+    {
+        _systemAvailable = available;
+        UpdateEffectiveVisibility();
+    }
+
+    private void UpdateEffectiveVisibility()
+    {
+        var visible = _userVisible && _systemAvailable;
         if (visible)
         {
             Show();
@@ -808,6 +852,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        WindowsLaunchRecovery.Complete();
         SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         _monitorTimer?.Stop();
         _monitorTimer = null;
@@ -840,6 +885,8 @@ public partial class MainWindow : Window
         _telemetryManager = null;
         _dailyManager?.Dispose();
         _dailyManager = null;
+        _sessionMonitor?.Dispose();
+        _sessionMonitor = null;
         _productivityManager?.Dispose();
         _productivityManager = null;
         _clipboardManager?.Dispose();

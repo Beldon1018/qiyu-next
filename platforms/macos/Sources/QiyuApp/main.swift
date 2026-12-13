@@ -26,6 +26,12 @@ if ProcessInfo.processInfo.environment["QIYU_MEDIA_TRANSPORT_SMOKE"] == "1" {
     exit(success ? 0 : 1)
 }
 
+if ProcessInfo.processInfo.environment["QIYU_LAUNCH_RECOVERY_SMOKE"] == "1" {
+    let success = QiyuLaunchRecovery.smokeTest()
+    print(success ? "QIYU_LAUNCH_RECOVERY_SMOKE_OK" : "QIYU_LAUNCH_RECOVERY_SMOKE_FAIL")
+    exit(success ? 0 : 1)
+}
+
 let application = NSApplication.shared
 let delegate = AppDelegate()
 application.delegate = delegate

@@ -12,8 +12,10 @@ internal sealed class AboutWindow : Window
     private readonly Action _onRestart;
     private readonly TextBlock _status = new();
     private readonly Button _releaseButton = new() { Content = L10n.T("Open Release"), Visibility = Visibility.Collapsed };
+    private readonly Button _installButton = new() { Content = L10n.T("Download & Install"), Visibility = Visibility.Collapsed };
     private readonly Button _checkButton = new() { Content = L10n.T("Check for Updates") };
     private Uri? _releaseUrl;
+    private QiyuUpdateManifest? _updateManifest;
 
     public AboutWindow(
         Func<string> diagnostics,
@@ -57,6 +59,10 @@ internal sealed class AboutWindow : Window
                 _releaseButton.Visibility = _releaseUrl is null
                     ? Visibility.Collapsed
                     : Visibility.Visible;
+                _updateManifest = available.Manifest;
+                _installButton.Visibility = WindowsUpdateInstaller.CanInstall(available.Manifest)
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
                 break;
             case QiyuUpdateResult.Failed:
                 _status.Text = L10n.T("Unable to check updates");
@@ -105,10 +111,13 @@ internal sealed class AboutWindow : Window
 
         _checkButton.Click += async (_, _) => await CheckForUpdatesAsync();
         _releaseButton.Click += (_, _) => OpenUrl(_releaseUrl);
+        _installButton.Click += async (_, _) => await InstallUpdateAsync();
         var updateRow = new StackPanel { Orientation = Orientation.Horizontal };
         _releaseButton.Margin = new Thickness(10, 0, 0, 0);
+        _installButton.Margin = new Thickness(10, 0, 0, 0);
         updateRow.Children.Add(_checkButton);
         updateRow.Children.Add(_releaseButton);
+        updateRow.Children.Add(_installButton);
         AddBlock(root, updateRow);
         _status.Foreground = Brushes.Gray;
         AddBlock(root, _status);
@@ -135,6 +144,46 @@ internal sealed class AboutWindow : Window
         buttons.Children.Add(restart);
         AddBlock(root, buttons);
         Content = root;
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (_updateManifest is not { } manifest || !WindowsUpdateInstaller.CanInstall(manifest))
+        {
+            return;
+        }
+        var answer = MessageBox.Show(
+            this,
+            L10n.T("Qiyu Next will download the package, verify its SHA-256 digest, quit, and restart after installation."),
+            L10n.T("Install update?"),
+            MessageBoxButton.OKCancel,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.OK) return;
+
+        _installButton.IsEnabled = false;
+        _checkButton.IsEnabled = false;
+        _status.Text = L10n.T("Downloading update…");
+        var result = await WindowsUpdateInstaller.InstallAsync(manifest);
+        _installButton.IsEnabled = true;
+        _checkButton.IsEnabled = true;
+        switch (result)
+        {
+            case QiyuWindowsUpdateInstallResult.Installed:
+                _status.Text = L10n.T("Update verified. Restarting…");
+                dispatcherShutdown();
+                break;
+            case QiyuWindowsUpdateInstallResult.Unavailable:
+                _status.Text = L10n.T("Automatic installation is unavailable");
+                break;
+            case QiyuWindowsUpdateInstallResult.Failed failed:
+                _status.Text = failed.Message;
+                break;
+        }
+
+        void dispatcherShutdown()
+        {
+            Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown()));
+        }
     }
 
     private void SaveDiagnostics()

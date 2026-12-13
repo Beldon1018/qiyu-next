@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if terminateForExistingInstance() {
             return
         }
+        QiyuLaunchRecovery.begin()
         if ProcessInfo.processInfo.environment["QIYU_PRODUCTIVITY_SMOKE"] == "1" {
             let ok = ProductivityManager.smokeTest()
             print(ok ? "QIYU_PRODUCTIVITY_SMOKE_OK" : "QIYU_PRODUCTIVITY_SMOKE_FAIL")
@@ -374,6 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        QiyuLaunchRecovery.complete()
         defer { if LocalStorage.isolated { try? FileManager.default.removeItem(at: LocalStorage.root) } }
         if let globalMonitor {
             NSEvent.removeMonitor(globalMonitor)

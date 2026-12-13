@@ -17,6 +17,7 @@ enum QiyuDebugLog {
         "qiyu-media-debug.log",
         "qiyu-notification-debug.log",
         "qiyu-productivity-debug.log",
+        "qiyu-recovery.log",
         "qiyu-wireless-debug.log",
     ]
     private static let directory = URL(fileURLWithPath: "/tmp", isDirectory: true)

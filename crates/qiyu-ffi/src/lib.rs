@@ -6,9 +6,10 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 
 use qiyu_core::{
-    clamp_window, nearest_dock, nearest_dock_optional, oled_offset, panel_placement,
-    panel_placement_scaled, permission_action, retarget_duration, scene, scene_for_dock, Dock,
-    Easing, IslandMode, IslandModule, Locale, MascotExpression, ModulePreferences, NetworkPurpose,
+    app_command_json, apply_app_snapshot_patch, clamp_window, initial_app_snapshot, nearest_dock,
+    nearest_dock_optional, oled_offset, panel_placement, panel_placement_scaled, permission_action,
+    retarget_duration, scene, scene_for_dock, AppSnapshot, AppSnapshotPatch, Dock, Easing,
+    IslandMode, IslandModule, Locale, MascotExpression, ModulePreferences, NetworkPurpose,
     PermissionStatus, Rect, ThemeValidation,
 };
 
@@ -134,6 +135,18 @@ fn scene_for_dock_module_configured_json(
     )
 }
 
+fn error_json(code: &str, message: impl Into<String>) -> String {
+    serde_json::json!({
+        "ok": false,
+        "status": "rejected",
+        "error": {
+            "code": code,
+            "message": message.into()
+        }
+    })
+    .to_string()
+}
+
 fn mascot_scene_json(dock_value: u32, expression_value: u32, seconds: f64) -> String {
     serde_json::to_string(&qiyu_core::mascot_scene(
         dock(dock_value),
@@ -165,6 +178,73 @@ fn clamp_window_json(
 pub extern "C" fn qiyu_scene_json(mode: u32) -> *mut c_char {
     CString::new(scene_json(mode))
         .expect("scene JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Returns the initial versioned application snapshot.
+#[no_mangle]
+pub extern "C" fn qiyu_app_snapshot_json() -> *mut c_char {
+    CString::new(
+        serde_json::to_string(&initial_app_snapshot())
+            .expect("app snapshot serialization cannot fail"),
+    )
+    .expect("app snapshot JSON cannot contain NUL")
+    .into_raw()
+}
+
+/// Applies a versioned command to an application snapshot.
+///
+/// # Safety
+/// Both arguments must point to valid NUL-terminated UTF-8 JSON.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_app_command_json(
+    snapshot_json: *const c_char,
+    request_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() || request_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (Ok(snapshot), Ok(request)) = (
+        std::ffi::CStr::from_ptr(snapshot_json).to_str(),
+        std::ffi::CStr::from_ptr(request_json).to_str(),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    CString::new(app_command_json(snapshot, request))
+        .expect("app command JSON cannot contain NUL")
+        .into_raw()
+}
+
+/// Applies one contiguous incremental snapshot patch.
+///
+/// # Safety
+/// Both arguments must point to valid NUL-terminated UTF-8 JSON.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_app_patch_json(
+    snapshot_json: *const c_char,
+    patch_json: *const c_char,
+) -> *mut c_char {
+    if snapshot_json.is_null() || patch_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (Ok(snapshot), Ok(patch)) = (
+        std::ffi::CStr::from_ptr(snapshot_json).to_str(),
+        std::ffi::CStr::from_ptr(patch_json).to_str(),
+    ) else {
+        return std::ptr::null_mut();
+    };
+    let response = match (
+        serde_json::from_str::<AppSnapshot>(snapshot),
+        serde_json::from_str::<AppSnapshotPatch>(patch),
+    ) {
+        (Ok(snapshot), Ok(patch)) => match apply_app_snapshot_patch(&snapshot, &patch) {
+            Ok(next) => serde_json::json!({"ok": true, "snapshot": next}).to_string(),
+            Err(error) => error_json("patchMismatch", error.message),
+        },
+        _ => error_json("invalidRequest", "invalid snapshot or patch JSON"),
+    };
+    CString::new(response)
+        .expect("app patch JSON cannot contain NUL")
         .into_raw()
 }
 
@@ -1064,6 +1144,29 @@ pub extern "C" fn qiyu_abi_version() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_state_ffi_applies_commands_and_patches() {
+        let initial = qiyu_app_snapshot_json();
+        assert!(!initial.is_null());
+        let initial = unsafe { CString::from_raw(initial) };
+        let request = CString::new(r#"{"commandId":"start","command":{"type":"start"}}"#).unwrap();
+        let response = unsafe { qiyu_app_command_json(initial.as_ptr(), request.as_ptr()) };
+        assert!(!response.is_null());
+        let response = unsafe { CString::from_raw(response) };
+        let value: serde_json::Value = serde_json::from_str(response.to_str().unwrap()).unwrap();
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["snapshot"]["runState"], "running");
+        let snapshot = CString::new(value["snapshot"].to_string()).unwrap();
+        let patch = CString::new(value["patch"].to_string()).unwrap();
+        let restored = unsafe { qiyu_app_patch_json(initial.as_ptr(), patch.as_ptr()) };
+        assert!(!restored.is_null());
+        let restored = unsafe { CString::from_raw(restored) };
+        let restored: serde_json::Value = serde_json::from_str(restored.to_str().unwrap()).unwrap();
+        assert_eq!(restored["ok"], true);
+        assert_eq!(restored["snapshot"]["revision"], 1);
+        let _ = snapshot;
+    }
 
     #[test]
     fn storage_rejects_bad_pointers_and_returns_owned_error_json() {

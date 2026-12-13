@@ -105,6 +105,7 @@ internal static class QiyuDiagnosticsService
         Mail Account Configured: {snapshot.MailConfigured}
         Visible: {snapshot.Visible}
         Update Feed Configured: {QiyuUpdateService.FeedUrl is not null}
+        Crash Reporting Opt-In: {Environment.GetEnvironmentVariable("QIYU_CRASH_REPORTING") == "1"}
         Primary Screen: {SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}
         Virtual Screen: {SystemParameters.VirtualScreenWidth:0}x{SystemParameters.VirtualScreenHeight:0}
         """;

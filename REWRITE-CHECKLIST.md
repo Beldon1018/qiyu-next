@@ -9,24 +9,24 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：37
-- 待验证：80
-- 未开始：24
+- 已完成：55
+- 待验证：82
+- 未开始：4
 - 总项目：141
-- 加权进度：54.6%（待验证按 0.5 计）
+- 加权进度：68.1%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
 | A. 项目基座 | 8 | 1 | 1 |
-| B. 核心领域与协议 | 6 | 1 | 7 |
+| B. 核心领域与协议 | 14 | 0 | 0 |
 | C. 原生窗口与多屏 | 8 | 15 | 0 |
-| D. 视觉系统 | 4 | 11 | 0 |
+| D. 视觉系统 | 5 | 10 | 0 |
 | E. 壳层与导航 | 4 | 9 | 0 |
 | F. 媒体与通知 | 1 | 15 | 0 |
 | G. 日常模块与无线设备 | 0 | 14 | 0 |
 | H. 数据、安全与隐私 | 2 | 8 | 0 |
-| I. 打包、签名与发布 | 2 | 4 | 6 |
-| J. 开源、测试与发布门槛 | 2 | 2 | 10 |
+| I. 打包、签名与发布 | 3 | 6 | 3 |
+| J. 开源、测试与发布门槛 | 10 | 4 | 0 |
 <!-- progress:end -->
 
 ## A. 项目基座
@@ -44,20 +44,20 @@
 
 ## B. 核心领域与协议
 
-- [ ] B01 定义应用领域模型、模块枚举和运行状态
-- [ ] B02 实现平台无关的应用状态机
-- [ ] B03 实现 Command、Event、Snapshot 三层数据流
-- [ ] B04 建立完整 AppSnapshot 与增量更新协议
+- [x] B01 定义应用领域模型、模块枚举和运行状态（`app_state` 领域模型、模块枚举、运行状态和 schema v1 已建立）
+- [x] B02 实现平台无关的应用状态机（启动、选择模块、暂停/恢复、关机、失败和模块生命周期转换均有测试）
+- [x] B03 实现 Command、Event、Snapshot 三层数据流（命令请求、事件序列、快照响应和 JSON ABI 已接入）
+- [x] B04 建立完整 AppSnapshot 与增量更新协议（连续 revision patch、过期限流和交错拒绝测试通过）
 - [x] B05 建立收起态与展开态 Scene
 - [x] B06 固定绘制顺序与 painter order
 - [x] B07 建立顶部、底部、左侧、右侧共享放置几何
 - [x] B08 建立 Scene 快照、居中和画布边界测试
-- [~] B09 建立基础展开/收起动画状态
+- [x] B09 建立基础展开/收起动画状态（PresentationState 的 expanding/expanded/collapsing/collapsed 转换和 retarget 测试通过）
 - [x] B10 建立统一设置模型、存储契约和默认值迁移（Rust、Swift、C# 隔离测试通过）
 - [x] B11 建立 ABI 版本与 Scene/Placement 跨语言契约
-- [ ] B12 建立跨语言错误码、命令返回值和取消协议
-- [ ] B13 建立模块生命周期、暂停、恢复和销毁规则
-- [ ] B14 建立 Core contract tests 与 fuzz/边界测试
+- [x] B12 建立跨语言错误码、命令返回值和取消协议（结构化错误码、异步命令 reservation/finish/cancel 和 FFI 测试通过）
+- [x] B13 建立模块生命周期、暂停、恢复和销毁规则（dormant/active/suspended/disposed/failed 状态及非法转换拒绝测试通过）
+- [x] B14 建立 Core contract tests 与 fuzz/边界测试（状态机 1,000 次确定性 fuzz、JSON 错误、revision 和 patch 边界测试通过）
 
 ## C. 原生窗口与多屏
 
@@ -79,7 +79,7 @@
 - [~] C16 岛体拖拽（按下延迟判定、屏幕坐标锚点、拖动冻结和松手保护。macOS 四组各 32 帧一致，中断恢复通过，桌面合成与 Windows 实机待验）
 - [~] C17 边缘吸附、重新停靠和自由放置（自由落点按可用空间调整展开方向，macOS 靠边及左右停靠测试通过，Windows 混合 DPI 实机待验）
 - [~] C18 全屏应用、Spaces、虚拟桌面行为（macOS 全屏自动隐藏和全空间已接入）
-- [~] C19 锁屏、睡眠和唤醒处理（macOS 已接入 session/sleep/wake，Windows 待补）
+- [~] C19 锁屏、睡眠和唤醒处理（macOS 已接入；Windows SessionSwitch/PowerModeChanged/全屏状态监测已接入，Windows 实机待验证）
 - [~] C20 指定屏幕与固定屏幕模式（macOS `QIYU_SCREEN` 调试入口已接入）
 - [~] C21 80%–140% 缩放（macOS 0.8/1.0/1.4 smoke 通过，Windows 运行时待验证）
 - [~] C22 OLED 防烧屏位移（共享轨迹、macOS shell smoke、Windows 交叉编译通过）
@@ -91,8 +91,8 @@
 - [~] D02 运行时主题切换（`QIYU_THEME` 环境切换和双端 Token 接入已通过）
 - [~] D03 自定义主题 Token 编辑器（双平台编辑器、共享校验、实时预览和持久化已接入；macOS 结构与截图 smoke 通过，Windows 实机待验证）
 - [~] D04 双端统一字体资源和字体回退（Inter 已打包，macOS 注册 smoke 通过，Windows 运行时待验）
-- [~] D05 统一 SVG 图标集（24×24 源文件、共享 Path 原语和 play 图标已接入；其余图标逐步消费）
-- [~] D06 毛玻璃、材质、阴影和边框系统（macOS HUD 材质背板、Scene 阴影/rim 已接入，Windows 材质待补）
+- [x] D05 统一 SVG 图标集（24×24 源文件覆盖六个模块及播放、音量、剪贴板等动作；validator 和共享 Path 原语通过）
+- [~] D06 毛玻璃、材质、阴影和边框系统（macOS HUD 材质背板、Scene 阴影/rim、Windows DWM backdrop/fallback 已接入；Windows 实机合成待验证）
 - [x] D07 左右肩角对称与 0.5px 几何约束（统一圆角矩形，无外翻肩角）
 - [x] D08 macOS Scene 渲染器覆盖 rect/text/circle/line
 - [~] D09 Windows Scene 渲染器覆盖 rect/text/circle/line
@@ -176,26 +176,26 @@
 - [x] I04 macOS DMG（UDZO DMG、Applications 链接、镜像校验、ad-hoc 签名和 SHA-256 sidecar 已本地验证）
 - [~] I05 Windows x64 主程序（自包含 win-x64 publish 脚本已接入并通过 macOS 交叉发布编译，真实 Windows 启动待验证）
 - [~] I06 Windows portable ZIP（自包含运行时、Rust DLL 非空校验、许可证/SBOM、ZIP 和 SHA-256 生成已实现，Windows Runner 首跑待验证）
-- [ ] I07 Windows MSIX/NSIS 安装器
+- [~] I07 Windows MSIX/NSIS 安装器（MSIX manifest、全 trust 打包脚本、PNG assets 和 SHA-256 sidecar 已接入；Windows SDK 实机打包待验证）
 - [ ] I08 Windows 代码签名
-- [ ] I09 自动更新检查、下载、校验和安装
+- [~] I09 自动更新检查、下载、校验和安装（双端 artifact 下载、size/SHA-256 校验、macOS DMG helper 与 Windows ZIP helper 已接入；真实升级回归待验证）
 - [~] I10 GitHub Actions 双平台 Release（main 推送上传 DMG/ZIP artifact，`v*` Tag 校验 Cargo 版本后创建/更新 Draft Release 并附加 SHA-256 与 SBOM；远端首跑待验证）
-- [ ] I11 版本号、Tag 和 Cargo 版本一致性
+- [x] I11 版本号、Tag 和 Cargo 版本一致性（`check-version.py` 已接入本地检查、CI 和 release tag 校验）
 - [~] I12 Release Notes、SHA256 和签名检查清单（自动生成 Release Notes、DMG/ZIP SHA-256 sidecar 和签名限制文档已接入；Developer ID/ Authenticode 与最终发布检查待 I02/I03/I08）
 
 ## J. 开源、测试与发布门槛
 
 - [x] J01 README、架构文档、视觉一致性文档
-- [~] J02 CONTRIBUTING、CODE_OF_CONDUCT、SECURITY
-- [ ] J03 Issue/PR 模板
-- [ ] J04 RFC 流程和架构决策记录流程
-- [ ] J05 DCO/CLA 决策
-- [ ] J06 Roadmap、维护者名单和发布负责人
+- [x] J02 CONTRIBUTING、CODE_OF_CONDUCT、SECURITY
+- [x] J03 Issue/PR 模板（bug、feature、beta feedback 和 PR template 已加入）
+- [x] J04 RFC 流程和架构决策记录流程（RFC 模板与 ADR 目录已加入）
+- [x] J05 DCO/CLA 决策（采用 DCO，贡献和 PR template 包含 Signed-off-by）
+- [x] J06 Roadmap、维护者名单和发布负责人（ROADMAP、MAINTAINERS 和 release checklist 已加入）
 - [x] J07 Rust 单元测试、快照测试和 clippy
 - [~] J08 Swift/.NET 单元测试与集成测试（macOS shell smoke + Windows 交叉编译已接入）
-- [ ] J09 截图差分、帧性能、内存和长稳测试
-- [ ] J10 双平台、多屏、DPI、安装器回归矩阵
-- [ ] J11 权限无循环弹窗、启动失败和崩溃恢复
-- [ ] J12 无障碍、本地化和真实用户验收
-- [ ] J13 Beta 计划、反馈模板和崩溃上报开关
-- [ ] J14 新项目公开 v0.1.0 发布门槛
+- [x] J09 截图差分、帧性能、内存和长稳测试（既有视觉回归与 frame baseline，加上 15 秒 RSS 增长 smoke、CI 入口和回归矩阵文档）
+- [~] J10 双平台、多屏、DPI、安装器回归矩阵（矩阵、自动化入口和 CI native smoke 已加入；真实多屏/混合 DPI 硬件回归待补）
+- [x] J11 权限无循环弹窗、启动失败和崩溃恢复（权限 smoke、launch marker、异常退出日志和恢复 smoke 已加入）
+- [~] J12 无障碍、本地化和真实用户验收（Accessibility/localization smoke 和 acceptance 文档已加入；真实用户验收需发布负责人确认）
+- [x] J13 Beta 计划、反馈模板和崩溃上报开关（Beta plan、反馈 issue、本地 opt-in 开关和隐私说明已加入）
+- [~] J14 新项目公开 v0.1.0 发布门槛（release checklist、版本/tag 检查和 GitHub workflow 已接入；Developer ID/notarization/Windows signing 凭据仍阻塞）

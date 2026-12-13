@@ -3,6 +3,7 @@
 //! This crate deliberately knows nothing about Swift, WPF, Win32, AppKit,
 //! databases, network transports, or UI frameworks.
 
+pub mod app_state;
 pub mod diagnostics;
 pub mod glance;
 pub mod layout;
@@ -30,6 +31,13 @@ pub mod update;
 pub mod version;
 pub mod wireless;
 
+pub use app_state::{
+    app_command_json, apply_app_command, apply_app_snapshot_patch, initial_app_snapshot,
+    ActiveCommand, AppCommand, AppCommandError, AppCommandRequest, AppCommandResponse,
+    AppErrorCode, AppEvent, AppEventKind, AppRunState, AppSnapshot, AppSnapshotChanges,
+    AppSnapshotPatch, CommandStatus, ModuleLifecycle, ModuleRuntime, PresentationState,
+    APP_EVENT_LIMIT, APP_STATE_SCHEMA_VERSION,
+};
 pub use diagnostics::{sanitize_diagnostics, SanitizedDiagnostics};
 pub use layout::{
     island_rect, scene, scene_for_dock, scene_for_dock_module,

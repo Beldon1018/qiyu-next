@@ -49,6 +49,7 @@ jobs:
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' -AllMatches).Matches[0].Groups[1].Value
           ./platforms/windows/scripts/package-portable.ps1 -Version $version
+          ./platforms/windows/installer/msix/build-msix.ps1 -Version $version
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-windows-release
@@ -56,6 +57,8 @@ jobs:
           path: |
             outputs/release/**/*windows-x64.zip
             outputs/release/**/*windows-x64.zip.sha256
+            outputs/release/**/*windows-x64.msix
+            outputs/release/**/*windows-x64.msix.sha256
             outputs/release/**/qiyu-next.cdx.json
 
   draft-release:
@@ -81,7 +84,21 @@ jobs:
           print(re.search(r'^version\s*=\s*"([^"]+)"', text, re.M).group(1))
           PY
           )
-          test "$TAG" = "v$VERSION"
+          python3 scripts/check-version.py --tag "$TAG"
+          MAC_ARTIFACT=$(find release-assets -type f -name '*.dmg' | head -1)
+          WIN_ARTIFACT=$(find release-assets -type f -name '*windows-x64.zip' | head -1)
+          test -n "$MAC_ARTIFACT"
+          test -n "$WIN_ARTIFACT"
+          python3 scripts/generate-update-manifest.py \
+            --version "$VERSION" \
+            --artifact "$MAC_ARTIFACT" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$MAC_ARTIFACT")" \
+            --output release-assets/qiyu-update-macos.json
+          python3 scripts/generate-update-manifest.py \
+            --version "$VERSION" \
+            --artifact "$WIN_ARTIFACT" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$WIN_ARTIFACT")" \
+            --output release-assets/qiyu-update-windows.json
           find release-assets -type f -maxdepth 3 -print
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --draft --title "Qiyu Next $VERSION" --generate-notes

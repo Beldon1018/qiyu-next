@@ -56,12 +56,27 @@ The ZIP includes the executable, .NET runtime, `qiyu_ffi.dll`, licenses, SBOM an
 portable launch notes. It does not require a separate .NET installation. Current
 builds are unsigned until I08 code signing is available.
 
+## Windows MSIX
+
+On a Windows machine with the Windows SDK:
+
+```powershell
+./platforms/windows/installer/msix/build-msix.ps1 -Version 0.1.0
+```
+
+The script stages the portable output, writes a full-trust desktop manifest,
+packs the MSIX with `MakeAppx.exe`, and writes a SHA-256 sidecar. The development
+publisher string is not a production signing identity; installation requires a
+certificate trusted by the target device.
+
 ## GitHub Actions
 
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) runs on pushes
 to `main`, tag pushes matching `v*`, and manual dispatch.
 
 - Every run builds and uploads Universal DMG and Windows ZIP artifacts.
+- Tag runs also generate macOS and Windows update manifests from the verified
+  artifacts and attach them to the draft release.
 - A tag whose name differs from `v<Cargo workspace version>` fails the draft
   release job.
 - Matching tags create or update a **draft** GitHub Release and attach DMG, ZIP,
@@ -76,8 +91,6 @@ The following remain blocked on external credentials or installer work:
 - Apple Developer ID Application certificate
 - Apple notarization credentials and stapling
 - Windows Authenticode certificate
-- MSIX/NSIS installer
-- automatic updater download/install
 - final public v0.1.0 release approval
 
 A SHA-256 sidecar is integrity metadata, not a substitute for publisher

@@ -35,6 +35,9 @@ char *qiyu_diagnostics_sanitize(const char *text, const char *home_paths_json, u
 char *qiyu_update_manifest_validate_json(const char *manifest_json, const char *extra_hosts);
 float qiyu_music_bar_height(uint32_t index, double seconds);
 char *qiyu_glance_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
+char *qiyu_app_snapshot_json(void);
+char *qiyu_app_command_json(const char *snapshot_json, const char *request_json);
+char *qiyu_app_patch_json(const char *snapshot_json, const char *patch_json);
 char *qiyu_scene_json(uint32_t mode);
 char *qiyu_scene_for_dock_json(uint32_t mode, uint32_t dock);
 char *qiyu_scene_for_dock_module_json(uint32_t mode, uint32_t dock, uint32_t module, uint32_t primary_active);
