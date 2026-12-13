@@ -905,6 +905,8 @@ final class IslandView: NSView {
     private var mediaSession: QiyuMediaSession?
     private var mediaSeekPreviewMs: Double?
     private var isSeekingMedia = false
+    private var mediaPositionAnchor: (key: String, positionMs: Double, uptime: TimeInterval)?
+    private var lastMediaSceneRefreshAt: TimeInterval = 0
     private var notificationSnapshot: QiyuNotificationSnapshot?
     private var notificationScene: QiyuScene?
     private var notificationIcon: NSImage?
@@ -1717,6 +1719,21 @@ final class IslandView: NSView {
     func applyMediaSession(_ session: QiyuMediaSession?) {
         let previous = mediaSession
         mediaSession = session
+        if let session, session.state == "playing" {
+            let key = "\(session.id)|\(session.title)|\(session.artist)|\(session.state)"
+            let anchor = mediaPositionAnchor
+            if anchor == nil || anchor?.key != key ||
+                session.positionMs < (anchor?.positionMs ?? 0) - 250 ||
+                session.positionMs > (anchor?.positionMs ?? 0) + 1_200 {
+                mediaPositionAnchor = (
+                    key: key,
+                    positionMs: session.positionMs,
+                    uptime: ProcessInfo.processInfo.systemUptime
+                )
+            }
+        } else {
+            mediaPositionAnchor = nil
+        }
         refreshGlance()
         guard module == .music else { return }
         if progress > 0.001 && session?.state == "playing" { startMascotAnimation() }
@@ -2213,8 +2230,20 @@ final class IslandView: NSView {
     }
 
     private func displayedMediaSession(_ session: QiyuMediaSession) -> QiyuMediaSession {
-        guard let mediaSeekPreviewMs else { return session }
-        return session.replacingPosition(milliseconds: mediaSeekPreviewMs)
+        if let mediaSeekPreviewMs {
+            return session.replacingPosition(milliseconds: mediaSeekPreviewMs)
+        }
+        guard !fixtureMode,
+              session.state == "playing",
+              let anchor = mediaPositionAnchor,
+              anchor.key == "\(session.id)|\(session.title)|\(session.artist)|\(session.state)"
+        else {
+            return session
+        }
+        let elapsed = max(0, ProcessInfo.processInfo.systemUptime - anchor.uptime)
+        return session.replacingPosition(
+            milliseconds: anchor.positionMs + elapsed * 1_000
+        )
     }
 
     private func mediaSeekPosition(
@@ -2661,6 +2690,17 @@ final class IslandView: NSView {
                 return
             }
             self.barSeconds = ProcessInfo.processInfo.systemUptime
+            if self.progress > 0.9,
+               self.module == .music,
+               self.mediaSession?.state == "playing",
+               self.mediaSeekPreviewMs == nil,
+               !self.showingOverview {
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - self.lastMediaSceneRefreshAt >= 0.1 {
+                    self.lastMediaSceneRefreshAt = now
+                    self.expandedScene = self.sceneForModule(.music)
+                }
+            }
             // An active transition already schedules a repaint on this frame.
             if self.animation == nil && self.moduleAnimation == nil {
                 self.needsDisplay = true

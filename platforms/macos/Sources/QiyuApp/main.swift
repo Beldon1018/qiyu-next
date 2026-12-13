@@ -19,6 +19,13 @@ if ProcessInfo.processInfo.environment["QIYU_STORAGE_SMOKE"] == "1" {
     exit(success ? 0 : 1)
 }
 
+if ProcessInfo.processInfo.environment["QIYU_MEDIA_TRANSPORT_SMOKE"] == "1" {
+    _ = NSApplication.shared
+    let success = MediaSessionManager.liveTransportSmokeTest()
+    print(success ? "QIYU_MEDIA_TRANSPORT_SMOKE_OK" : "QIYU_MEDIA_TRANSPORT_SMOKE_FAIL")
+    exit(success ? 0 : 1)
+}
+
 let application = NSApplication.shared
 let delegate = AppDelegate()
 application.delegate = delegate

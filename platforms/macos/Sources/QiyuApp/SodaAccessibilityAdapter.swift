@@ -12,11 +12,15 @@ struct QiyuAxMediaResult {
 
 final class SodaAccessibilityAdapter {
     static let bundleIdentifier = "com.soda.music"
-    private var lastTreeRefresh = Date.distantPast
+    private var preparedProcessIdentifier: pid_t = 0
+    private var lastTreePreparation = Date.distantPast
+
+    var isRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleIdentifier).isEmpty
+    }
 
     var isAvailable: Bool {
-        AXIsProcessTrusted() &&
-            !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleIdentifier).isEmpty
+        AXIsProcessTrusted() && isRunning
     }
 
     func query() -> QiyuAxMediaResult? {
@@ -27,25 +31,7 @@ final class SodaAccessibilityAdapter {
             return nil
         }
         let root = AXUIElementCreateApplication(application.processIdentifier)
-        if Date().timeIntervalSince(lastTreeRefresh) > 1.0 {
-            AXUIElementSetAttributeValue(
-                root,
-                "AXManualAccessibility" as CFString,
-                kCFBooleanFalse
-            )
-            usleep(40_000)
-            AXUIElementSetAttributeValue(
-                root,
-                "AXManualAccessibility" as CFString,
-                kCFBooleanTrue
-            )
-            lastTreeRefresh = Date()
-        }
-        AXUIElementSetAttributeValue(
-            root,
-            "AXEnhancedUserInterface" as CFString,
-            kCFBooleanTrue
-        )
+        prepareAccessibilityTree(root, processIdentifier: application.processIdentifier)
         let elements = descendants(of: root)
         let playing = elements.contains { classes(of: $0).contains("playing") }
         let timeCandidates = elements.compactMap { element -> (Double, Double, CGRect, Set<String>)? in
@@ -104,6 +90,11 @@ final class SodaAccessibilityAdapter {
         let artworkWindow = artworkFrame.flatMap {
             window(for: application.processIdentifier, containing: $0)
         }
+        let controls = elements.first(where: {
+            let values = classes(of: $0)
+            return values.contains("controls") && values.contains("center")
+        })
+        let controlButtons = controls.map(controlButtons(in:)) ?? []
         if ProcessInfo.processInfo.environment["QIYU_MEDIA_DEBUG"] == "1" {
             let timeDebug = timeCandidates.map {
                 "frame=\(Self.describe($0.2)) classes=[\($0.3.sorted().joined(separator: ","))] value=\(Self.formatTime($0.0)) / \(Self.formatTime($0.1))"
@@ -137,6 +128,44 @@ final class SodaAccessibilityAdapter {
                 return "frame=\(frame) \(content) value=\(value)"
             }
             Self.appendDebug("QIYU_AX_SEEK_CANDIDATES\n" + progressElements.joined(separator: "\n") + "\n")
+            let controlDebug = controlButtons.enumerated().map { index, element in
+                let frame = frame(of: element).map(Self.describe) ?? "nil"
+                let labels = controlLabels(of: element).joined(separator: "|")
+                let classes = classes(of: element).sorted().joined(separator: ",")
+                let actions = actionNames(of: element).sorted().joined(separator: ",")
+                return "#\(index) frame=\(frame) classes=[\(classes)] labels=[\(labels)] actions=[\(actions)]"
+            }
+            Self.appendDebug(
+                "QIYU_AX_CONTROLS playing=\(playing)\n" +
+                    controlDebug.joined(separator: "\n") + "\n"
+            )
+            let buttonStateDebug = controlButtons.enumerated().flatMap { index, button in
+                descendants(of: button).map { element in
+                    let role = role(of: element) ?? ""
+                    let classes = classes(of: element).sorted().joined(separator: ",")
+                    let labels = controlLabels(of: element).joined(separator: "|")
+                    return "button=\(index) role=\(role) classes=[\(classes)] labels=[\(labels)]"
+                }
+            }
+            Self.appendDebug(
+                "QIYU_AX_PLAYBACK_STATE\n" +
+                    buttonStateDebug.joined(separator: "\n") + "\n"
+            )
+            let stateElements = elements.compactMap { element -> String? in
+                let allClasses = classes(of: element)
+                let values = Set(allClasses.filter {
+                    $0.localizedCaseInsensitiveContains("play") ||
+                        $0.localizedCaseInsensitiveContains("pause")
+                })
+                guard !values.isEmpty else { return nil }
+                let role = role(of: element) ?? ""
+                let frame = frame(of: element).map(Self.describe) ?? "nil"
+                return "role=\(role) frame=\(frame) classes=[\(values.sorted().joined(separator: ","))] labels=[\(controlLabels(of: element).joined(separator: "|"))]"
+            }
+            Self.appendDebug(
+                "QIYU_AX_STATE_ELEMENTS\n" +
+                    stateElements.joined(separator: "\n") + "\n"
+            )
         }
         let canCaptureArtwork = artworkFrame != nil &&
             artworkWindow != nil &&
@@ -167,32 +196,153 @@ final class SodaAccessibilityAdapter {
     }
 
     func press(_ command: MediaSessionManager.Command) {
+        _ = perform(command)
+    }
+
+    @discardableResult
+    func perform(_ command: MediaSessionManager.Command) -> Bool {
         guard let application = NSRunningApplication.runningApplications(
             withBundleIdentifier: Self.bundleIdentifier
-        ).first else { return }
+        ).first else { return false }
         let root = AXUIElementCreateApplication(application.processIdentifier)
+        prepareAccessibilityTree(root, processIdentifier: application.processIdentifier)
         let elements = descendants(of: root)
-        guard let controls = elements.first(where: {
-            let values = classes(of: $0)
+        guard let controls = elements.first(where: { element in
+            let values = classes(of: element)
             return values.contains("controls") && values.contains("center")
-        }) else { return }
-        let buttons = descendants(of: controls).filter {
-            role(of: $0) == kAXGroupRole as String && classes(of: $0).contains("button")
+        }) else {
+            return false
         }
+        let buttons = controlButtons(in: controls)
+        let playing = elements.contains { classes(of: $0).contains("playing") }
         let target: AXUIElement?
         switch command {
         case .previous:
-            target = buttons.first
+            target = semanticButton(
+                in: buttons,
+                words: ["previous", "prev", "上一首", "上一曲"]
+            ) ?? buttons.first
         case .next:
-            target = buttons.last
-        case .toggle, .play, .pause:
-            target = buttons.count >= 2 ? buttons[1] : nil
+            target = semanticButton(
+                in: buttons,
+                words: ["next", "下一首", "下一曲"]
+            ) ?? buttons.last
+        case .toggle:
+            target = semanticButton(
+                in: buttons,
+                words: playing
+                    ? ["pause", "暂停"]
+                    : ["play", "播放"]
+            ) ?? centerButton(in: buttons)
+        case .play:
+            target = semanticButton(in: buttons, words: ["play", "播放"]) ??
+                centerButton(in: buttons)
+        case .pause:
+            target = semanticButton(in: buttons, words: ["pause", "暂停"]) ??
+                centerButton(in: buttons)
         case .seek:
             target = nil
         }
-        if let target {
-            AXUIElementPerformAction(target, kAXPressAction as CFString)
+        guard let target else { return false }
+        return AXUIElementPerformAction(target, kAXPressAction as CFString) == .success
+    }
+
+    /// Soda's renderer does not expose the play controls as native buttons. It
+    /// marks the interactive nodes through AXDOMClassList, so keep the DOM
+    /// class list as the primary signal and use labels/order only as fallbacks.
+    private func controlButtons(in controls: AXUIElement) -> [AXUIElement] {
+        descendants(of: controls)
+            .filter { element in
+                let values = classes(of: element)
+                let isButton = role(of: element) == kAXButtonRole as String ||
+                    role(of: element) == kAXGroupRole as String ||
+                    values.contains("button")
+                guard isButton else { return false }
+                return values.contains("button") ||
+                    actionNames(of: element).contains(kAXPressAction as String)
+            }
+            .sorted { first, second in
+                (frame(of: first)?.minX ?? .greatestFiniteMagnitude) <
+                    (frame(of: second)?.minX ?? .greatestFiniteMagnitude)
+            }
+    }
+
+    private func semanticButton(in buttons: [AXUIElement], words: [String]) -> AXUIElement? {
+        buttons.first { element in
+            let haystack = controlLabels(of: element)
+                .joined(separator: " ")
+                .lowercased()
+            return words.contains { haystack.contains($0.lowercased()) }
         }
+    }
+
+    private func centerButton(in buttons: [AXUIElement]) -> AXUIElement? {
+        guard !buttons.isEmpty else { return nil }
+        return buttons.sorted { first, second in
+            let firstDistance = abs((frame(of: first)?.midX ?? 0) - centerX(of: buttons))
+            let secondDistance = abs((frame(of: second)?.midX ?? 0) - centerX(of: buttons))
+            return firstDistance < secondDistance
+        }.first
+    }
+
+    private func centerX(of buttons: [AXUIElement]) -> CGFloat {
+        let frames = buttons.compactMap(frame(of:))
+        guard let first = frames.first, let last = frames.last else { return 0 }
+        return (first.minX + last.maxX) / 2
+    }
+
+    private func controlLabels(of element: AXUIElement) -> [String] {
+        [
+            kAXDescriptionAttribute,
+            kAXTitleAttribute,
+            kAXHelpAttribute,
+            kAXIdentifierAttribute,
+            kAXValueAttribute,
+        ].compactMap { attribute(element, $0) as? String }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private func actionNames(of element: AXUIElement) -> [String] {
+        var value: CFArray?
+        guard AXUIElementCopyActionNames(element, &value) == .success,
+              let actions = value as? [String] else {
+            return []
+        }
+        return actions
+    }
+
+    private func prepareAccessibilityTree(_ root: AXUIElement, processIdentifier: pid_t) {
+        let now = Date()
+        let processChanged = processIdentifier != preparedProcessIdentifier
+        let stale = now.timeIntervalSince(lastTreePreparation) > 12
+        guard processChanged || stale else { return }
+
+        AXUIElementSetAttributeValue(
+            root,
+            "AXEnhancedUserInterface" as CFString,
+            kCFBooleanTrue
+        )
+        // Rebuilding the tree is expensive. Do it only when Soda changes
+        // process or the renderer has stopped exposing the player for a while.
+        AXUIElementSetAttributeValue(
+            root,
+            "AXManualAccessibility" as CFString,
+            kCFBooleanFalse
+        )
+        usleep(20_000)
+        AXUIElementSetAttributeValue(
+            root,
+            "AXManualAccessibility" as CFString,
+            kCFBooleanTrue
+        )
+        preparedProcessIdentifier = processIdentifier
+        lastTreePreparation = now
+    }
+
+    func resetTreeCache() {
+        preparedProcessIdentifier = 0
+        lastTreePreparation = .distantPast
     }
 
     private func descendants(of root: AXUIElement) -> [AXUIElement] {

@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sessionSuspended = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if terminateForExistingInstance() {
+            return
+        }
         if ProcessInfo.processInfo.environment["QIYU_PRODUCTIVITY_SMOKE"] == "1" {
             let ok = ProductivityManager.smokeTest()
             print(ok ? "QIYU_PRODUCTIVITY_SMOKE_OK" : "QIYU_PRODUCTIVITY_SMOKE_FAIL")
@@ -344,6 +347,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.reconcileIslandVisibility()
             })
         }
+    }
+
+    private func terminateForExistingInstance() -> Bool {
+        let environment = ProcessInfo.processInfo.environment
+        let testMode = environment["QIYU_ALLOW_MULTIPLE_INSTANCES"] == "1" ||
+            environment["QIYU_SMOKE"] == "1" ||
+            environment["QIYU_VISUAL_DIR"] != nil ||
+            environment["QIYU_PRODUCTIVITY_SMOKE"] == "1" ||
+            environment["QIYU_CLIPBOARD_SMOKE"] == "1" ||
+            environment["QIYU_MAIL_CREDENTIAL_SMOKE"] == "1" ||
+            environment["QIYU_LYRICS_SMOKE"] == "1"
+        guard !testMode else {
+            return false
+        }
+        let bundleIdentifier = Bundle.main.bundleIdentifier ??
+            "io.github.beldon1018.qiyu.next"
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let existing = NSRunningApplication.runningApplications(
+            withBundleIdentifier: bundleIdentifier
+        ).first { $0.processIdentifier != selfPID }
+        guard let existing else { return false }
+        existing.activate(options: [.activateAllWindows])
+        NSApplication.shared.terminate(nil)
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {

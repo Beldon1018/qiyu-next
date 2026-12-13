@@ -44,6 +44,26 @@ struct QiyuMediaSession: Codable, Equatable {
         )
     }
 
+    func replacingPlaybackState(_ state: String) -> QiyuMediaSession {
+        QiyuMediaSession(
+            id: id,
+            source: source,
+            title: title,
+            artist: artist,
+            album: album,
+            durationMs: durationMs,
+            positionMs: positionMs,
+            state: state,
+            canPrevious: canPrevious,
+            canNext: canNext,
+            artworkRef: artworkRef,
+            lyricLine: lyricLine,
+            systemVolume: systemVolume,
+            systemMuted: systemMuted,
+            hasTimedLyrics: hasTimedLyrics
+        )
+    }
+
     func replacingPresentation(
         lyricLine: String?,
         hasTimedLyrics: Bool,
@@ -67,6 +87,16 @@ struct QiyuMediaSession: Codable, Equatable {
             systemMuted: systemMuted,
             hasTimedLyrics: hasTimedLyrics
         )
+    }
+}
+
+private final class QiyuMediaRemoteFetchRequest {
+    let manager: MediaSessionManager
+    let fallbackSoda: QiyuAxMediaResult?
+
+    init(manager: MediaSessionManager, fallbackSoda: QiyuAxMediaResult?) {
+        self.manager = manager
+        self.fallbackSoda = fallbackSoda
     }
 }
 
@@ -96,12 +126,24 @@ final class MediaSessionManager {
     private let sodaAdapter = SodaAccessibilityAdapter()
     private let lyricsService = LyricsService()
     private let systemAudio = SystemAudioManager()
+    private let probeQueue = DispatchQueue(
+        label: "io.github.beldon1018.qiyu.media-probe",
+        qos: .utility
+    )
     private var axArtworkKey: String?
     private var axArtwork: NSImage?
     private var lastSodaResult: QiyuAxMediaResult?
+    private var lastSodaResultAt = Date.distantPast
     private var sodaMissCount = 0
+    private var lastSodaTrackKey: String?
+    private var lastSodaPosition: Double = 0
+    private var lastSodaPositionChangedAt = Date.distantPast
+    private var lastTransportCommandAt = Date.distantPast
+    private var lastRemoteSession: QiyuMediaSession?
+    private var lastRemoteSessionAt = Date.distantPast
     private var lastPublishedSession: QiyuMediaSession?
     private var lastPublishedArtwork: NSImage?
+    private var lastPublishedAt = Date.distantPast
     private var hasPublished = false
     var onChange: ((QiyuMediaSession?, NSImage?) -> Void)?
 
@@ -124,6 +166,49 @@ final class MediaSessionManager {
         lyricsService.onTimelineUpdated = nil
     }
 
+    static func liveTransportSmokeTest() -> Bool {
+        let manager = MediaSessionManager()
+        var latest: QiyuMediaSession?
+        manager.onChange = { session, _ in
+            if let session {
+                latest = session
+            }
+        }
+        manager.start()
+
+        func pump(for duration: TimeInterval) {
+            let deadline = Date().addingTimeInterval(duration)
+            while Date() < deadline {
+                RunLoop.main.run(
+                    mode: .default,
+                    before: min(deadline, Date().addingTimeInterval(0.05))
+                )
+            }
+        }
+
+        let readyDeadline = Date().addingTimeInterval(6)
+        while latest == nil && Date() < readyDeadline {
+            pump(for: 0.05)
+        }
+        guard let before = latest else {
+            manager.stop()
+            return false
+        }
+
+        manager.send(.toggle)
+        pump(for: 1.5)
+        guard let toggled = latest, toggled.state != before.state else {
+            manager.stop()
+            return false
+        }
+
+        manager.send(.toggle)
+        pump(for: 1.5)
+        let restored = latest?.state == before.state
+        manager.stop()
+        return restored && toggled.title == before.title
+    }
+
     func toggleSystemMute() {
         _ = systemAudio.toggleMute()
         refresh()
@@ -137,28 +222,18 @@ final class MediaSessionManager {
 
     func refresh() {
         guard !fetching else { return }
-        if querySodaAdapter() { return }
         fetching = true
-        let context = Unmanaged.passRetained(self).toOpaque()
-        qiyu_media_remote_fetch(context) { context, raw in
-            let json = raw.map { String(cString: $0) } ?? "null"
+        probeQueue.async { [weak self] in
+            guard let self else { return }
+            let soda = self.sodaAdapter.query()
             DispatchQueue.main.async {
-                guard let context else { return }
-                let manager = Unmanaged<MediaSessionManager>
-                    .fromOpaque(context)
-                    .takeRetainedValue()
-                if let session = manager.decodeRemote(json) {
-                    manager.adapter = .mediaRemote
-                    manager.publish(session)
-                    manager.fetching = false
-                    return
-                }
-                manager.queryNativeFallbacks()
+                self.handleSodaProbe(soda)
             }
         }
     }
 
     func send(_ command: Command) {
+        lastTransportCommandAt = Date()
         if ProcessInfo.processInfo.environment["QIYU_MEDIA_DEBUG"] == "1" {
             Self.appendDebug("QIYU_MEDIA_COMMAND \(command)\n")
         }
@@ -167,9 +242,17 @@ final class MediaSessionManager {
             return
         }
         if adapter == .sodaAccessibility {
-            sodaAdapter.press(command)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                self?.refresh()
+            probeQueue.async { [weak self] in
+                guard let self else { return }
+                let succeeded = self.sodaAdapter.perform(command)
+                DispatchQueue.main.async {
+                    if succeeded {
+                        self.applyOptimistic(command)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                        self?.refresh()
+                    }
+                }
             }
             return
         }
@@ -195,10 +278,188 @@ final class MediaSessionManager {
             remoteCommand = 15
             position = milliseconds / 1000.0
         }
-        _ = qiyu_media_remote_command(remoteCommand, position)
+        let succeeded = qiyu_media_remote_command(remoteCommand, position) != 0
+        if succeeded {
+            applyOptimistic(command)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             self?.refresh()
         }
+    }
+
+    private func handleSodaProbe(_ soda: QiyuAxMediaResult?) {
+        guard let soda else {
+            let now = Date()
+            if sodaAdapter.isRunning,
+               let previous = lastSodaResult,
+               now.timeIntervalSince(lastSodaResultAt) < 4 {
+                sodaMissCount += 1
+                if sodaMissCount >= 2 {
+                    sodaAdapter.resetTreeCache()
+                }
+                fetchMediaRemote(fallbackSoda: previous)
+                return
+            }
+            if !sodaAdapter.isRunning {
+                lastSodaResult = nil
+                sodaMissCount = 0
+            }
+            fetchMediaRemote(fallbackSoda: nil)
+            return
+        }
+
+        let normalizedSoda = normalizedSodaResult(soda)
+        lastSodaResult = normalizedSoda
+        lastSodaResultAt = Date()
+        sodaMissCount = 0
+        if normalizedSoda.session.state == "playing" {
+            acceptSoda(normalizedSoda)
+            fetching = false
+            return
+        }
+        if lastPublishedSession?.id == normalizedSoda.session.id,
+           lastPublishedSession?.state == "playing" {
+            // Publish the paused transition immediately, then check whether
+            // another player became the active MediaRemote session.
+            acceptSoda(normalizedSoda)
+        }
+        // A paused Soda window should not hide another player that is actually
+        // playing. Ask MediaRemote before choosing the fallback.
+        fetchMediaRemote(fallbackSoda: normalizedSoda)
+    }
+
+    private func normalizedSodaResult(_ soda: QiyuAxMediaResult) -> QiyuAxMediaResult {
+        let now = Date()
+        let session = soda.session
+        let trackKey = "\(session.id)|\(session.title)|\(session.artist)"
+        if lastSodaTrackKey != trackKey {
+            lastSodaTrackKey = trackKey
+            lastSodaPosition = session.positionMs
+            lastSodaPositionChangedAt = now
+        } else if abs(session.positionMs - lastSodaPosition) >= 250 {
+            lastSodaPosition = session.positionMs
+            lastSodaPositionChangedAt = now
+        }
+
+        var state = session.state
+        if now.timeIntervalSince(lastTransportCommandAt) < 1.3,
+           let optimisticState = lastPublishedSession?.state {
+            state = optimisticState
+        } else if state == "playing",
+                  now.timeIntervalSince(lastSodaPositionChangedAt) > 1.6 {
+            state = "paused"
+        } else if state == "paused",
+                  now.timeIntervalSince(lastSodaPositionChangedAt) < 1.2 {
+            state = "playing"
+        }
+        guard state != session.state else { return soda }
+        return QiyuAxMediaResult(
+            session: session.replacingPlaybackState(state),
+            artworkURL: soda.artworkURL,
+            artworkRect: soda.artworkRect,
+            artworkWindowID: soda.artworkWindowID,
+            artworkWindowRect: soda.artworkWindowRect
+        )
+    }
+
+    private func fetchMediaRemote(fallbackSoda: QiyuAxMediaResult?) {
+        let request = QiyuMediaRemoteFetchRequest(manager: self, fallbackSoda: fallbackSoda)
+        let context = Unmanaged.passRetained(request).toOpaque()
+        qiyu_media_remote_fetch(context) { context, raw in
+            let json = raw.map { String(cString: $0) } ?? "null"
+            DispatchQueue.main.async {
+                guard let context else { return }
+                let request = Unmanaged<QiyuMediaRemoteFetchRequest>
+                    .fromOpaque(context)
+                    .takeRetainedValue()
+                let manager = request.manager
+                let remote = manager.decodeRemote(json)
+                if let remote {
+                    manager.lastRemoteSession = remote
+                    manager.lastRemoteSessionAt = Date()
+                }
+                let recentRemote = remote ?? manager.recentRemoteSession()
+                if let recentRemote,
+                   manager.shouldPreferRemote(recentRemote, over: request.fallbackSoda) {
+                    manager.acceptRemote(recentRemote)
+                } else if let soda = request.fallbackSoda {
+                    manager.acceptSoda(soda)
+                } else if let recentRemote {
+                    manager.acceptRemote(recentRemote)
+                } else if let fallback = manager.queryAppleScriptFallback() {
+                    manager.adapter = fallback.adapter
+                    manager.publish(fallback.session)
+                } else {
+                    manager.publishWithoutSource()
+                }
+                manager.fetching = false
+            }
+        }
+    }
+
+    private func recentRemoteSession() -> QiyuMediaSession? {
+        guard let session = lastRemoteSession,
+              Date().timeIntervalSince(lastRemoteSessionAt) < 3 else {
+            return nil
+        }
+        return session
+    }
+
+    private func shouldPreferRemote(
+        _ remote: QiyuMediaSession,
+        over soda: QiyuAxMediaResult?
+    ) -> Bool {
+        guard let soda else { return true }
+        if remote.state == "playing" && soda.session.state != "playing" {
+            return true
+        }
+        // When both report playback, prefer the native adapter that provides
+        // artwork and transport controls. Other players remain selectable as
+        // soon as Soda is paused or exits.
+        return false
+    }
+
+    private func acceptSoda(_ soda: QiyuAxMediaResult) {
+        lastSodaResult = soda
+        lastSodaResultAt = Date()
+        adapter = .sodaAccessibility
+        let artworkIdentity = soda.artworkURL?.absoluteString ?? soda.artworkRect.map {
+            "rect:\($0.minX),\($0.minY),\($0.width),\($0.height)"
+        }
+        let artworkKey = artworkIdentity.map { "\(soda.session.title)|\($0)" }
+        if axArtworkKey != artworkKey {
+            axArtworkKey = artworkKey
+            axArtwork = nil
+            downloadArtwork(soda, key: artworkKey)
+        }
+        publish(soda.session, image: axArtwork)
+    }
+
+    private func acceptRemote(_ session: QiyuMediaSession) {
+        lastRemoteSession = session
+        lastRemoteSessionAt = Date()
+        adapter = .mediaRemote
+        publish(session)
+    }
+
+    private func applyOptimistic(_ command: Command) {
+        guard let session = lastPublishedSession else { return }
+        let nextState: String?
+        switch command {
+        case .play:
+            nextState = "playing"
+        case .pause:
+            nextState = "paused"
+        case .toggle:
+            nextState = session.state == "playing" ? "paused" : "playing"
+        case .previous, .next, .seek:
+            nextState = nil
+        }
+        guard let nextState, nextState != session.state else { return }
+        publish(
+            session.replacingPlaybackState(nextState),
+            image: adapter == .sodaAccessibility ? axArtwork : lastPublishedArtwork
+        )
     }
 
     private func decodeRemote(_ json: String) -> QiyuMediaSession? {
@@ -229,62 +490,33 @@ final class MediaSessionManager {
         )
     }
 
-    private func querySodaAdapter() -> Bool {
-        if sodaAdapter.isAvailable {
-            if let soda = sodaAdapter.query() {
-                lastSodaResult = soda
-                sodaMissCount = 0
-                adapter = .sodaAccessibility
-                let artworkIdentity = soda.artworkURL?.absoluteString ?? soda.artworkRect.map {
-                    "rect:\($0.minX),\($0.minY),\($0.width),\($0.height)"
-                }
-                let artworkKey = artworkIdentity.map { "\(soda.session.title)|\($0)" }
-                if axArtworkKey != artworkKey {
-                    axArtworkKey = artworkKey
-                    axArtwork = nil
-                    downloadArtwork(soda, key: artworkKey)
-                }
-                publish(soda.session, image: axArtwork)
-                return true
-            } else if let lastSodaResult, sodaMissCount < 3 {
-                sodaMissCount += 1
-                adapter = .sodaAccessibility
-                publish(lastSodaResult.session, image: axArtwork)
-                return true
-            }
-        } else {
-            lastSodaResult = nil
-            sodaMissCount = 0
-        }
-        return false
-    }
-
-    private func queryNativeFallbacks() {
-        guard ProcessInfo.processInfo.environment["QIYU_ENABLE_APPLESCRIPT_MEDIA"] == "1" else {
-            adapter = .mediaRemote
-            publish(nil)
-            fetching = false
+    private func publishWithoutSource() {
+        if let recentRemote = recentRemoteSession() {
+            acceptRemote(recentRemote)
             return
         }
-        let music = NSRunningApplication.runningApplications(
-            withBundleIdentifier: "com.apple.Music"
-        ).first
-        let spotify = NSRunningApplication.runningApplications(
-            withBundleIdentifier: "com.spotify.client"
-        ).first
-        if let musicSession = music == nil ? nil : queryAppleMusic() {
-            adapter = .appleMusic
-            publish(musicSession)
-            fetching = false
-        } else if let spotifySession = spotify == nil ? nil : querySpotify() {
-            adapter = .spotify
-            publish(spotifySession)
-            fetching = false
-        } else {
-            adapter = .mediaRemote
-            publish(nil)
-            fetching = false
+        if let previous = lastPublishedSession,
+           Date().timeIntervalSince(lastPublishedAt) < 3 {
+            publish(previous, image: lastPublishedArtwork)
+            return
         }
+        adapter = .mediaRemote
+        publish(nil)
+    }
+
+    private func queryAppleScriptFallback() -> (adapter: Adapter, session: QiyuMediaSession)? {
+        guard ProcessInfo.processInfo.environment["QIYU_ENABLE_APPLESCRIPT_MEDIA"] == "1" else {
+            return nil
+        }
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty,
+           let session = queryAppleMusic() {
+            return (.appleMusic, session)
+        }
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty,
+           let session = querySpotify() {
+            return (.spotify, session)
+        }
+        return nil
     }
 
     private func queryAppleMusic() -> QiyuMediaSession? {
@@ -421,6 +653,7 @@ final class MediaSessionManager {
         hasPublished = true
         lastPublishedSession = displaySession
         lastPublishedArtwork = image
+        lastPublishedAt = Date()
         onChange?(displaySession, image)
     }
 

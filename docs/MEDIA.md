@@ -29,23 +29,30 @@ platform-specific command transport.
 
 ## macOS adapters
 
-Adapters are tried in this order:
+Adapters are probed on a serial utility queue so an AX tree walk never blocks
+the island's animation or hit-testing loop:
 
-1. **MediaRemote** is the first choice for applications that publish through the
-   system Now Playing service. It supplies metadata, playback state, duration,
-   position, and artwork when available.
-2. **Soda Accessibility** is used for 汽水音乐, whose current MediaRemote
+1. **Soda Accessibility** is used for 汽水音乐, whose current MediaRemote
    implementation returns no now-playing dictionary. The adapter reads the
-   player tree through `AXUIElement`, selects the bottom progress text by
-   position, reads title/artist/state, and invokes the native player buttons.
+   player tree through `AXUIElement`, selects the main progress text by its
+   relationship to the seek track, reads title/artist/state, and invokes the
+   three native transport buttons. Button semantics are used when available;
+   the stable previous/center/next order remains the fallback because Soda does
+   not expose labels on those buttons.
+2. **MediaRemote** is used for applications that publish through the system
+   Now Playing service. It supplies metadata, playback state, duration,
+   position, and artwork when available.
 3. **AppleScript** is an opt-in fallback for Apple Music and Spotify. It is
    disabled by default so the app does not trigger Automation permission prompts
    on ordinary launches. Set `QIYU_ENABLE_APPLESCRIPT_MEDIA=1` to enable it.
 
 The Soda adapter never grants Accessibility permission itself. The onboarding
 flow explains the permission, and the adapter becomes available only after the
-user has granted it. A player exit or repeated query failure clears the media
-card after a short grace period.
+user has granted it. Soda's renderer occasionally leaves its visual `playing`
+class stale for a moment; Qiyu cross-checks progress movement and transport
+commands before publishing state so the island does not stay on pause when
+playback is actually running. A player exit or repeated query failure keeps the
+last successful card during a short grace period, then clears it.
 
 ### Artwork
 
@@ -92,8 +99,12 @@ QQ 音乐, 网易云音乐, 酷狗音乐, 酷我音乐, and 汽水音乐.
   supported transport is found.
 - Native managers deduplicate unchanged sessions, so a missing player does not
   cause a redraw every polling interval.
-- A failed or empty session is published as `nil` once; the island does not
-  retain stale metadata indefinitely.
+- A failed or empty session is held for a short recovery window and then
+  published as `nil` once; the island does not retain stale metadata forever.
+- While a track is playing, the macOS shell extrapolates the last observed
+  position between provider polls and rebuilds the music Scene at a bounded
+  cadence. The progress thumb and elapsed time therefore move smoothly without
+  running an AX tree walk every frame.
 - No media metadata is written to diagnostics. Temporary artwork files are
   deleted after loading.
 - `QIYU_MEDIA_DEBUG=1` is a local-only troubleshooting switch. It writes
@@ -140,6 +151,7 @@ pretending to control a player slider that is not writable.
 ```bash
 ./scripts/macos-media-fixture.sh
 ./scripts/macos-media-regression.sh
+./scripts/macos-media-transport-smoke.sh
 ./scripts/macos-lyrics-smoke.sh
 DOTNET_CLI_HOME="$PWD/work/dotnet-home" \
   work/dotnet/dotnet build platforms/windows/QiyuNext.sln \
@@ -148,6 +160,10 @@ DOTNET_CLI_HOME="$PWD/work/dotnet-home" \
 
 The visual fixture uses a deterministic local album-art file so CI does not
 depend on a player, Accessibility permission, or Screen Recording permission.
+The transport smoke is an opt-in local check against the currently running
+player: it waits for a real session, toggles pause/play, verifies both state
+transitions, and restores the original playback state. Do not run it as part of
+headless CI.
 `macos-lyrics-smoke.sh` is an optional network check against LRCLIB; it is kept
 separate from the deterministic CI gate so a provider outage does not fail a
 release build.
