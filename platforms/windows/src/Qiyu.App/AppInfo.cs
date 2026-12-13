@@ -16,7 +16,8 @@ internal static class QiyuAppInfo
     {
         get
         {
-            var raw = Environment.GetEnvironmentVariable("QIYU_REPOSITORY_URL");
+            var raw = Environment.GetEnvironmentVariable("QIYU_REPOSITORY_URL")
+                ?? "https://github.com/Beldon1018/qiyu-next";
             return Uri.TryCreate(raw, UriKind.Absolute, out var uri) &&
                    QiyuNetworkPolicy.IsAllowed(uri, QiyuNetworkPurpose.Update)
                 ? uri

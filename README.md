@@ -1,5 +1,7 @@
 # Qiyu Next
 
+[Repository](https://github.com/Beldon1018/qiyu-next) · [Releases](https://github.com/Beldon1018/qiyu-next/releases) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
 Qiyu Next is a clean-room desktop island project for macOS and Windows.
 
 It is intentionally not a refactor of the old Qiyu/Jarvis repository. The old
