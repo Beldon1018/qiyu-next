@@ -17,6 +17,7 @@ if [[ ! -d "$APP" && "${QIYU_SKIP_BUILD:-0}" != "1" ]]; then
 fi
 test -d "$APP"
 mkdir -p "$(dirname "$OUTPUT")"
+mkdir -p "$ROOT/work"
 STAGE="$(mktemp -d "$ROOT/work/dmg-stage.XXXXXX")"
 ditto "$APP" "$STAGE/Qiyu Next.app"
 ln -s /Applications "$STAGE/Applications"

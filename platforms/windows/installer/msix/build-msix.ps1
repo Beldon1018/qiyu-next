@@ -19,7 +19,8 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 Expand-Archive -Path $zip -DestinationPath $stage -Force
 
 $assets = Join-Path $PSScriptRoot "Assets"
-Copy-Item $assets (Join-Path $stage "Assets") -Recurse -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $stage "Assets") | Out-Null
+Copy-Item (Join-Path $assets "*") (Join-Path $stage "Assets") -Recurse -Force
 $template = Get-Content (Join-Path $PSScriptRoot "AppxManifest.template.xml") -Raw
 $parts = $Version.Split(".")
 while ($parts.Count -lt 4) { $parts += "0" }
