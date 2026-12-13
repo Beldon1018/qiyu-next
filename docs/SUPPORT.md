@@ -36,15 +36,18 @@ URL; automatic download and installation remain part of I09.
 
 ## Diagnostics
 
-Diagnostics include only:
+Diagnostics include only app version/build and FFI ABI, OS, architecture, locale,
+display geometry and non-sensitive configuration flags. Every report passes
+through the shared Rust redactor before copy or save.
 
-- app version/build and FFI ABI
-- OS, architecture, locale, and screen geometry
-- selected theme, dock, scale, motion mode, mascot, and visibility
-- whether an update feed is configured
+**Save Diagnostic Bundle…** writes a single `.qiyudiag.json` file no larger than
+256 KiB. Logs are limited to 16 KiB per excerpt and dropped entirely if the
+bundle would exceed its cap. Unix home paths, Windows profile paths, email
+addresses, secrets, media/notification content and user-defined titles are
+redacted before serialization.
 
-User names, home paths, notification bodies, media metadata, tokens, and update
-feed URLs are excluded. Reports can be copied or saved as plain text.
+See [`DIAGNOSTICS.md`](DIAGNOSTICS.md) for the bundle schema, redaction rules and
+log rotation limits.
 
 ## Restart
 
@@ -57,9 +60,9 @@ process. It is exposed from the About window on both platforms.
 ./scripts/macos-about-capture.sh
 ```
 
-Smoke coverage builds the About window, validates that diagnostics contain no
-home-directory path, writes a temporary diagnostics report, and checks semantic
-version comparison through the C ABI and Rust tests.
+Smoke coverage builds the About window, validates sanitized diagnostics and
+bundle size limits, verifies 256 KiB log rotation, and checks semantic version
+comparison through the C ABI and Rust tests.
 
 ## Module and clipboard diagnostics
 

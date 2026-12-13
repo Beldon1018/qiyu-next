@@ -53,6 +53,10 @@ jobs:
         run: ./scripts/macos-network-smoke.sh
         env:
           QIYU_SKIP_BUILD: "1"
+      - name: Diagnostics redaction and log rotation smoke
+        run: ./scripts/macos-diagnostics-smoke.sh
+        env:
+          QIYU_SKIP_BUILD: "1"
       - name: Permission policy and window smoke
         run: ./scripts/macos-permission-smoke.sh
         env:
@@ -103,7 +107,7 @@ jobs:
         run: ./platforms/windows/scripts/build-app.ps1
       - name: SQLite bridge and migration smoke
         run: dotnet run --project platforms/windows/tests/StorageSmoke -c Release
-      - name: Permission and network policy smoke
+      - name: Permission, network, and diagnostics policy smoke
         run: dotnet run --project platforms/windows/tests/PermissionSmoke -c Release
       - uses: actions/upload-artifact@v4
         with:

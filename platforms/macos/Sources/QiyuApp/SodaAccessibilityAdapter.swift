@@ -298,13 +298,6 @@ final class SodaAccessibilityAdapter {
     }
 
     private static func appendDebug(_ text: String) {
-        let path = "/tmp/qiyu-media-ax.log"
-        if !FileManager.default.fileExists(atPath: path) {
-            FileManager.default.createFile(atPath: path, contents: nil)
-        }
-        guard let handle = FileHandle(forWritingAtPath: path) else { return }
-        handle.seekToEndOfFile()
-        handle.write(Data(text.utf8))
-        try? handle.close()
+        QiyuDebugLog.append(file: "qiyu-media-ax.log", text)
     }
 }

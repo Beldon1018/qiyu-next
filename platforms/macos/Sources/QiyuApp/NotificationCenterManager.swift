@@ -447,16 +447,6 @@ final class NotificationCenterManager {
     }
 
     private func appendDebug(_ text: String) {
-        guard ProcessInfo.processInfo.environment["QIYU_NOTIFICATION_DEBUG"] == "1" else {
-            return
-        }
-        let path = "/tmp/qiyu-notification-debug.log"
-        if !FileManager.default.fileExists(atPath: path) {
-            FileManager.default.createFile(atPath: path, contents: nil)
-        }
-        guard let handle = FileHandle(forWritingAtPath: path) else { return }
-        handle.seekToEndOfFile()
-        handle.write(Data((text + "\n").utf8))
-        try? handle.close()
+        QiyuDebugLog.append(file: "qiyu-notification-debug.log", text + "\n")
     }
 }

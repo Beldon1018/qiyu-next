@@ -937,6 +937,47 @@ pub unsafe extern "C" fn qiyu_string_free(ptr: *mut c_char) {
     }
 }
 
+/// Sanitizes diagnostics and caps the UTF-8 payload.
+///
+/// `home_paths_json` is a JSON array of local home/profile paths to replace.
+/// Returns a JSON object containing `text`, `truncated`, and `redacted`.
+///
+/// # Safety
+/// Pointers must be valid NUL-terminated UTF-8 strings.
+#[no_mangle]
+pub unsafe extern "C" fn qiyu_diagnostics_sanitize(
+    text: *const c_char,
+    home_paths_json: *const c_char,
+    max_bytes: u32,
+) -> *mut c_char {
+    if text.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(text) = std::ffi::CStr::from_ptr(text).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let home_paths = if home_paths_json.is_null() {
+        Vec::new()
+    } else {
+        let Ok(value) = std::ffi::CStr::from_ptr(home_paths_json).to_str() else {
+            return std::ptr::null_mut();
+        };
+        serde_json::from_str::<Vec<String>>(value).unwrap_or_default()
+    };
+    let result = qiyu_core::sanitize_diagnostics(
+        text,
+        &home_paths,
+        if max_bytes == 0 {
+            256 * 1024
+        } else {
+            max_bytes as usize
+        },
+    );
+    CString::new(serde_json::to_string(&result).expect("diagnostics serialization"))
+        .expect("sanitized diagnostics cannot contain NUL")
+        .into_raw()
+}
+
 /// Returns 1 only when a URL passes the shared HTTPS host allowlist.
 ///
 /// `extra_hosts` is a comma-separated exact-host list used by the update
@@ -1441,5 +1482,16 @@ mod tests {
             unsafe { qiyu_network_url_allowed(std::ptr::null(), 0, std::ptr::null()) },
             0
         );
+    }
+    #[test]
+    fn diagnostics_sanitizer_round_trips_through_abi() {
+        let text = c"home /Users/alice password=secret";
+        let homes = c"[\"/Users/alice\"]";
+        let pointer = unsafe { qiyu_diagnostics_sanitize(text.as_ptr(), homes.as_ptr(), 1024) };
+        assert!(!pointer.is_null());
+        let raw = unsafe { CString::from_raw(pointer) };
+        let value: serde_json::Value = serde_json::from_str(raw.to_str().unwrap()).unwrap();
+        assert_eq!(value["text"], "home ~ password=[redacted]");
+        assert_eq!(value["redacted"], true);
     }
 }

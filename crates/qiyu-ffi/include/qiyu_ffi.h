@@ -31,6 +31,7 @@ uint32_t qiyu_abi_version(void);
 uint32_t qiyu_permission_action(uint32_t status, uint32_t request_attempted, uint32_t can_request, uint32_t user_initiated);
 uint32_t qiyu_network_url_allowed(const char *url, uint32_t purpose, const char *extra_hosts);
 char *qiyu_storage_json(const char *root, const char *request_json);
+char *qiyu_diagnostics_sanitize(const char *text, const char *home_paths_json, uint32_t max_bytes);
 float qiyu_music_bar_height(uint32_t index, double seconds);
 char *qiyu_glance_json(uint32_t dock, uint32_t locale, const char *snapshot_json);
 char *qiyu_scene_json(uint32_t mode);

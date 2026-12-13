@@ -3,6 +3,7 @@
 //! This crate deliberately knows nothing about Swift, WPF, Win32, AppKit,
 //! databases, network transports, or UI frameworks.
 
+pub mod diagnostics;
 pub mod glance;
 pub mod layout;
 pub mod localization;
@@ -28,6 +29,7 @@ mod ui;
 pub mod version;
 pub mod wireless;
 
+pub use diagnostics::{sanitize_diagnostics, SanitizedDiagnostics};
 pub use layout::{
     island_rect, scene, scene_for_dock, scene_for_dock_module,
     scene_for_dock_module_configured_localized, scene_for_dock_module_localized, scene_for_module,

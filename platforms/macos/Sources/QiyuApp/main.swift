@@ -1,5 +1,12 @@
 import AppKit
 
+if ProcessInfo.processInfo.environment["QIYU_DIAGNOSTICS_SMOKE"] == "1" {
+    _ = NSApplication.shared
+    let success = QiyuDiagnosticsService.smokeTest() && QiyuDebugLog.smokeTest()
+    print(success ? "QIYU_DIAGNOSTICS_SMOKE_OK" : "QIYU_DIAGNOSTICS_SMOKE_FAIL")
+    exit(success ? 0 : 1)
+}
+
 if ProcessInfo.processInfo.environment["QIYU_NETWORK_SMOKE"] == "1" {
     let success = QiyuNetworkPolicy.smokeTest()
     print(success ? "QIYU_NETWORK_SMOKE_OK" : "QIYU_NETWORK_SMOKE_FAIL")

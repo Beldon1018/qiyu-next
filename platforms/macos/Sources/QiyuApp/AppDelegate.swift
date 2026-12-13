@@ -272,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let permissionPolicyOK = QiyuPermissionCenter.smokeTest()
                 let permissionWindowOK = PermissionCenterWindow.smokeTest()
                 let networkPolicyOK = QiyuNetworkPolicy.smokeTest()
+                let debugLogOK = QiyuDebugLog.smokeTest()
                 let aboutOK = self?.panel == nil
                     ? false
                     : AboutWindow.smokeTest(
@@ -281,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let ok = panelOK && editorOK && settingsOK && statusOK &&
                     onboardingOK && aboutOK && moduleSettingsOK &&
                     mailAccountOK && clipboardOK && permissionPolicyOK &&
-                    permissionWindowOK && networkPolicyOK && storeOK
+                    permissionWindowOK && networkPolicyOK && debugLogOK && storeOK
                 if !ok {
                     print(
                         "QIYU_SMOKE_COMPONENTS panel=\(panelOK) theme=\(editorOK) " +
@@ -290,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         "modules=\(moduleSettingsOK) mailAccount=\(mailAccountOK) " +
                         "clipboard=\(clipboardOK) permissionPolicy=\(permissionPolicyOK) " +
                         "permissionWindow=\(permissionWindowOK) network=\(networkPolicyOK) " +
-                        "store=\(storeOK)"
+                        "debugLog=\(debugLogOK) store=\(storeOK)"
                     )
                 }
                 print(ok ? "QIYU_SMOKE_OK" : "QIYU_SMOKE_FAIL")
@@ -670,6 +671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let about = AboutWindow(
             diagnostics: { [weak self] in self?.diagnosticsReport() ?? "" },
+            bundle: { [weak self] in self?.diagnosticsBundle() },
             onRestart: { [weak self] in self?.restartApplication() }
         )
         about.onClosed = { [weak self] in self?.aboutWindow = nil }
@@ -680,8 +682,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func diagnosticsReport() -> String {
         guard let panel else { return "Qiyu Next Diagnostics\nApp unavailable" }
-        return QiyuDiagnosticsService.report(QiyuDiagnosticSnapshot(
-            theme: panel.theme.name,
+        return QiyuDiagnosticsService.report(diagnosticSnapshot(panel: panel))
+    }
+
+    private func diagnosticsBundle() -> Data? {
+        guard let panel else { return nil }
+        return QiyuDiagnosticsService.bundle(diagnosticSnapshot(panel: panel))
+    }
+
+    private func diagnosticSnapshot(panel: IslandPanel) -> QiyuDiagnosticSnapshot {
+        QiyuDiagnosticSnapshot(
+            theme: panel.theme.isCustom ? "custom" : panel.theme.id,
             dock: panel.dock.title,
             scale: QiyuScale.current,
             motion: QiyuSettingsStore.reduceMotionMode,
@@ -691,7 +702,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             modules: QiyuSettingsStore.modulePreferences.visibleModules.map(\.key).joined(separator: ","),
             clipboardEnabled: QiyuSettingsStore.modulePreferences.isEnabled(.shelf),
             mailConfigured: QiyuSettingsStore.mailAccount.isConfigured
-        ))
+        )
     }
 
     private func restartApplication() {

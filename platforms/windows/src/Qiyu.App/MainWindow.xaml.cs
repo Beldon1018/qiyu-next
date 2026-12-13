@@ -43,6 +43,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        QiyuDebugLog.Install();
         InitializeComponent();
         _dock = Island.Dock;
         Island.SetPalette(_activeTheme.Palette);
@@ -709,17 +710,23 @@ public partial class MainWindow : Window
             if (checkForUpdates) _ = _aboutWindow.CheckForUpdatesAsync();
             return;
         }
-        var about = new AboutWindow(DiagnosticsReport, RestartApplication);
+        var about = new AboutWindow(DiagnosticsReport, DiagnosticBundle, RestartApplication);
         about.Closed += (_, _) => _aboutWindow = null;
         _aboutWindow = about;
         about.Show();
         if (checkForUpdates) _ = about.CheckForUpdatesAsync();
     }
 
-    private string DiagnosticsReport()
+    private string DiagnosticsReport() =>
+        QiyuDiagnosticsService.Report(DiagnosticSnapshot());
+
+    private byte[]? DiagnosticBundle() =>
+        QiyuDiagnosticsService.Bundle(DiagnosticSnapshot());
+
+    private QiyuDiagnosticSnapshot DiagnosticSnapshot()
     {
-        return QiyuDiagnosticsService.Report(new QiyuDiagnosticSnapshot(
-            _activeTheme.Name,
+        return new QiyuDiagnosticSnapshot(
+            _activeTheme.IsCustom ? "custom" : _activeTheme.Id,
             _dock switch
             {
                 1 => "bottom",
@@ -734,7 +741,7 @@ public partial class MainWindow : Window
             _userVisible,
             string.Join(",", QiyuSettingsStore.ModulePreferences.VisibleModules.Select(module => module.Key())),
             QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf),
-            QiyuSettingsStore.MailAccount.IsConfigured));
+            QiyuSettingsStore.MailAccount.IsConfigured);
     }
 
     private void RestartApplication()

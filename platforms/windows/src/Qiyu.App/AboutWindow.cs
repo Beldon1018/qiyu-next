@@ -8,15 +8,20 @@ namespace Qiyu.Next;
 internal sealed class AboutWindow : Window
 {
     private readonly Func<string> _diagnostics;
+    private readonly Func<byte[]?> _diagnosticBundle;
     private readonly Action _onRestart;
     private readonly TextBlock _status = new();
     private readonly Button _releaseButton = new() { Content = L10n.T("Open Release"), Visibility = Visibility.Collapsed };
     private readonly Button _checkButton = new() { Content = L10n.T("Check for Updates") };
     private Uri? _releaseUrl;
 
-    public AboutWindow(Func<string> diagnostics, Action onRestart)
+    public AboutWindow(
+        Func<string> diagnostics,
+        Func<byte[]?> diagnosticBundle,
+        Action onRestart)
     {
         _diagnostics = diagnostics;
+        _diagnosticBundle = diagnosticBundle;
         _onRestart = onRestart;
         Title = L10n.T("About Qiyu Next");
         Width = 620;
@@ -114,7 +119,7 @@ internal sealed class AboutWindow : Window
             Clipboard.SetText(_diagnostics());
             _status.Text = L10n.T("Diagnostics copied");
         };
-        var save = new Button { Content = L10n.T("Save Diagnostics…"), Width = 140 };
+        var save = new Button { Content = L10n.T("Save Diagnostic Bundle…"), Width = 174 };
         save.Margin = new Thickness(10, 0, 0, 0);
         save.Click += (_, _) => SaveDiagnostics();
         var restart = new Button { Content = L10n.T("Restart"), Width = 96 };
@@ -134,16 +139,22 @@ internal sealed class AboutWindow : Window
 
     private void SaveDiagnostics()
     {
+        var bundle = _diagnosticBundle();
+        if (bundle is null)
+        {
+            _status.Text = L10n.T("Unable to save Diagnostics");
+            return;
+        }
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = "qiyu-diagnostics.txt",
-            Filter = "Text files (*.txt)|*.txt"
+            FileName = "qiyu-diagnostics.qiyudiag.json",
+            Filter = "Qiyu diagnostic bundle (*.json)|*.json"
         };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            System.IO.File.WriteAllText(dialog.FileName, _diagnostics());
-            _status.Text = L10n.T("Diagnostics saved");
+            System.IO.File.WriteAllBytes(dialog.FileName, bundle);
+            _status.Text = L10n.T("Diagnostic bundle saved");
         }
         catch
         {

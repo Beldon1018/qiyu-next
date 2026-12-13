@@ -250,6 +250,8 @@ internal static class L10n
         ["Diagnostics"] = "诊断",
         ["Copy Diagnostics"] = "复制诊断信息",
         ["Save Diagnostics…"] = "保存诊断信息…",
+        ["Save Diagnostic Bundle…"] = "保存脱敏诊断包…",
+        ["Diagnostic bundle saved"] = "脱敏诊断包已保存",
         ["Diagnostics copied"] = "诊断信息已复制",
         ["Diagnostics saved"] = "诊断信息已保存",
         ["Unable to save Diagnostics"] = "无法保存诊断信息",

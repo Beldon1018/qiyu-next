@@ -2,6 +2,7 @@ import AppKit
 
 final class AboutWindow: NSWindowController, NSWindowDelegate {
     private let diagnostics: () -> String
+    private let diagnosticBundle: () -> Data?
     private let onRestart: () -> Void
     private let statusLabel = NSTextField(labelWithString: "")
     private let releaseButton = NSButton(title: "", target: nil, action: nil)
@@ -9,8 +10,13 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
     private var releaseURL: URL?
     var onClosed: (() -> Void)?
 
-    init(diagnostics: @escaping () -> String, onRestart: @escaping () -> Void) {
+    init(
+        diagnostics: @escaping () -> String,
+        bundle: @escaping () -> Data?,
+        onRestart: @escaping () -> Void
+    ) {
         self.diagnostics = diagnostics
+        self.diagnosticBundle = bundle
         self.onRestart = onRestart
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 620, height: 400),
@@ -61,7 +67,7 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
     }
 
     static func smokeTest(diagnostics: @escaping () -> String) -> Bool {
-        let window = AboutWindow(diagnostics: diagnostics, onRestart: {})
+        let window = AboutWindow(diagnostics: diagnostics, bundle: { nil }, onRestart: {})
         guard let content = window.window?.contentView else { return false }
         if let directory = ProcessInfo.processInfo.environment["QIYU_ABOUT_DIR"] {
             content.layoutSubtreeIfNeeded()
@@ -160,7 +166,7 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
             action: #selector(copyDiagnostics)
         )
         let save = NSButton(
-            title: L10n.text("Save Diagnostics…"),
+            title: L10n.text("Save Diagnostic Bundle…"),
             target: self,
             action: #selector(saveDiagnostics)
         )
@@ -200,12 +206,20 @@ final class AboutWindow: NSWindowController, NSWindowDelegate {
     @objc private func saveDiagnostics() {
         guard let window else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "qiyu-diagnostics.txt"
+        panel.nameFieldStringValue = "qiyu-diagnostics.qiyudiag.json"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url, let self else { return }
+            guard let bundle = self.diagnosticBundle() else {
+                self.statusLabel.stringValue = L10n.text("Unable to save Diagnostics")
+                return
+            }
             do {
-                try self.diagnostics().write(to: url, atomically: true, encoding: .utf8)
-                self.statusLabel.stringValue = L10n.text("Diagnostics saved")
+                try bundle.write(to: url, options: .atomic)
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o600],
+                    ofItemAtPath: url.path
+                )
+                self.statusLabel.stringValue = L10n.text("Diagnostic bundle saved")
             } catch {
                 self.statusLabel.stringValue = L10n.text("Unable to save Diagnostics")
             }

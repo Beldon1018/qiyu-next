@@ -60,7 +60,7 @@ together. Click the clock again to return to the previous module.
 - First-run onboarding with an explicit permission policy, a dedicated Permissions window, and no startup prompt loops
 - Shared English and Simplified Chinese localization for island scenes and native windows
 - VoiceOver/Narrator semantics for module navigation and the current primary action
-- About, semantic update checks, sanitized diagnostics, and in-place restart
+- About, semantic update checks, bounded sanitized diagnostic bundles, and in-place restart
 - macOS SwiftPM app skeleton using AppKit and a C ABI bridge
 - Windows WPF app skeleton using P/Invoke and Win32 `WM_NCHITTEST`
 - Shared top/bottom/left/right placement geometry
@@ -162,6 +162,7 @@ The macOS static shell smoke is:
 ./scripts/macos-smoke.sh
 ./scripts/macos-permission-smoke.sh
 ./scripts/macos-network-smoke.sh
+./scripts/macos-diagnostics-smoke.sh
 ./scripts/macos-reduced-motion-smoke.sh
 ./scripts/macos-frame-baseline.sh
 ./scripts/macos-theme-editor-capture.sh
@@ -221,6 +222,7 @@ Shell controls and persisted settings are documented in
 See [`docs/ONBOARDING.md`](docs/ONBOARDING.md),
 [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md),
 [`docs/NETWORK.md`](docs/NETWORK.md),
+[`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md),
 [`docs/MIGRATION.md`](docs/MIGRATION.md),
 [`docs/LOCALIZATION.md`](docs/LOCALIZATION.md), and
 [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) for the current platform rules.
