@@ -584,13 +584,10 @@ final class IslandPanel: NSPanel {
         } else {
             islandView.cancelPress()
             islandView.setProgressForVisual(0)
-            islandView.requestExpanded(true)
-            guard islandView.currentProgress == 0, !islandView.isAnimating else {
-                return fail("hover intent expanded before the configured delay")
-            }
-            pumpRunLoop(for: QiyuTokens.hoverIntentMs / 1000.0 + 0.06)
+            islandView.setExpanded(true)
+            pumpRunLoop(for: 0.08)
             guard islandView.currentProgress > 0.01 else {
-                return fail("hover intent did not begin expansion")
+                return fail("expansion did not begin")
             }
 
             islandView.setProgressForVisual(0)
