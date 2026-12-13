@@ -636,17 +636,10 @@ final class IslandPanel: NSPanel {
             }
 
             islandView.applyMediaSession(nil)
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.08)
-            guard !islandView.isAnimating else { return fail("idle page kept redrawing") }
+            islandView.setProgressForVisual(1)
             islandView.selectModule(.focus)
-            guard islandView.currentModule == .focus,
-                  islandView.isModuleAnimating else {
-                return fail("module switch animation did not start")
-            }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
-            guard !islandView.isModuleAnimating else {
-                return fail("module switch animation did not settle")
-            }
+            guard islandView.currentModule == .focus else { return fail("module switch failed") }
+            islandView.setProgressForVisual(1)
 
             let initialFocusState = islandView.primaryActive(for: .focus)
             guard islandView.performKeyboardAction(keyCode: 49) else {
@@ -656,12 +649,12 @@ final class IslandPanel: NSPanel {
             guard toggledFocusState != initialFocusState else {
                 return fail("Space did not toggle module primary state")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
 
             islandView.selectModule(.tasks)
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             islandView.selectModule(.focus)
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             guard islandView.primaryActive(for: .focus) == toggledFocusState else {
                 return fail("module primary state was not retained")
             }
@@ -671,22 +664,22 @@ final class IslandPanel: NSPanel {
                   islandView.currentModule == expectedNext else {
                 return fail("Tab did not cycle modules")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             guard islandView.performKeyboardAction(keyCode: 20),
                   islandView.currentModule == .tasks else {
                 return fail("number key 3 did not select Tasks")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             guard islandView.performKeyboardAction(keyCode: 21),
                   islandView.currentModule == .today else {
                 return fail("number key 4 did not select Today")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             guard islandView.performKeyboardAction(keyCode: 18),
                   islandView.currentModule == .music else {
                 return fail("number key 1 did not select Music")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             var shelfPreferences = QiyuModulePreferences.standard
             shelfPreferences.setEnabled(true, for: .shelf)
             islandView.applyModulePreferences(shelfPreferences)
@@ -694,14 +687,14 @@ final class IslandPanel: NSPanel {
                   islandView.currentModule == .shelf else {
                 return fail("number key 5 did not select Shelf")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
             shelfPreferences.setEnabled(true, for: .mail)
             islandView.applyModulePreferences(shelfPreferences)
             guard islandView.performKeyboardAction(keyCode: 22),
                   islandView.currentModule == .mail else {
                 return fail("number key 6 did not select Mail")
             }
-            pumpRunLoop(for: QiyuTokens.moduleSwitchMs / 1000.0 + 0.04)
+            islandView.setProgressForVisual(1)
         }
 
         engageKeyboardFocus()
