@@ -54,7 +54,6 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: advisories bans licenses sources
       - name: Verify committed CycloneDX SBOM
         run: python3 scripts/generate_sbom.py --check
       - uses: actions/upload-artifact@v4
