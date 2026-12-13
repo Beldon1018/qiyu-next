@@ -9,15 +9,15 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：112
-- 待验证：29
+- 已完成：113
+- 待验证：28
 - 未开始：0
 - 总项目：141
-- 加权进度：89.7%（待验证按 0.5 计）
+- 加权进度：90.1%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
-| A. 项目基座 | 9 | 1 | 0 |
+| A. 项目基座 | 10 | 0 | 0 |
 | B. 核心领域与协议 | 14 | 0 | 0 |
 | C. 原生窗口与多屏 | 17 | 6 | 0 |
 | D. 视觉系统 | 11 | 4 | 0 |
@@ -40,7 +40,7 @@
 - [x] A07 建立版本化 Scene JSON 契约
 - [x] A08 建立共享 Design Token 与 Rust/Swift/C# 生成器
 - [x] A09 建立 Rust、Swift、.NET GitHub Actions CI（远端 main CI 首次运行通过：Rust、Design、macOS、Windows、SBOM）
-- [~] A10 建立最终 GitHub 仓库、版本标签和发布通道（公开仓库与 GitHub Actions 通道已建立；v0.1.0 tag/Draft Release 待本轮最终 CI 通过后创建）
+- [x] A10 建立最终 GitHub 仓库、版本标签和发布通道（公开仓库、`v0.1.0` 标签、GitHub Actions Draft Release 和更新 manifest 已创建）
 
 ## B. 核心领域与协议
 
