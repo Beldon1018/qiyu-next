@@ -125,7 +125,9 @@ final class SodaAccessibilityAdapter {
                 }
                 let frame = frame(of: element).map(Self.describe) ?? "nil"
                 let value = textValue(element) ?? ""
-                return "frame=\(frame) \(content) value=\(value)"
+                let actions = actionNames(of: element).sorted().joined(separator: ",")
+                let valueSettable = isAttributeSettable(element, kAXValueAttribute)
+                return "frame=\(frame) \(content) value=\(value) actions=[\(actions)] valueSettable=\(valueSettable)"
             }
             Self.appendDebug("QIYU_AX_SEEK_CANDIDATES\n" + progressElements.joined(separator: "\n") + "\n")
             let controlDebug = controlButtons.enumerated().map { index, element in
@@ -310,6 +312,15 @@ final class SodaAccessibilityAdapter {
             return []
         }
         return actions
+    }
+
+    private func isAttributeSettable(_ element: AXUIElement, _ name: String) -> Bool {
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(
+            element,
+            name as CFString,
+            &settable
+        ) == .success && settable.boolValue
     }
 
     private func prepareAccessibilityTree(_ root: AXUIElement, processIdentifier: pid_t) {

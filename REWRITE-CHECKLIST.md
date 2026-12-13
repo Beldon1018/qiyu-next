@@ -9,11 +9,11 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：88
-- 待验证：53
+- 已完成：112
+- 待验证：29
 - 未开始：0
 - 总项目：141
-- 加权进度：81.2%（待验证按 0.5 计）
+- 加权进度：89.7%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
@@ -22,8 +22,8 @@
 | C. 原生窗口与多屏 | 17 | 6 | 0 |
 | D. 视觉系统 | 11 | 4 | 0 |
 | E. 壳层与导航 | 7 | 6 | 0 |
-| F. 媒体与通知 | 1 | 15 | 0 |
-| G. 日常模块与无线设备 | 0 | 14 | 0 |
+| F. 媒体与通知 | 13 | 3 | 0 |
+| G. 日常模块与无线设备 | 12 | 2 | 0 |
 | H. 数据、安全与隐私 | 10 | 0 | 0 |
 | I. 打包、签名与发布 | 8 | 4 | 0 |
 | J. 开源、测试与发布门槛 | 11 | 3 | 0 |
@@ -124,35 +124,35 @@
 - [x] F01 统一 MediaSession 协议
 - [~] F02 Apple Music、Spotify 适配（代码已接入，真实播放器回归待补）
 - [~] F03 QQ 音乐、网易云、酷狗、酷我、汽水音乐适配（macOS 汽水音乐已实测读取真实歌曲、封面和进度；其余应用走 MediaRemote/SMTC，实机回归待补）
-- [~] F04 播放、暂停、上一首、下一首（macOS 汽水音乐真实播放器已完成播放/暂停切换及上一首/下一首实测；新增本地 transport smoke 可回归播放状态，Windows 实机待验证）
-- [~] F05 系统音量、静音和播放器音量
-- [~] F06 封面、标题、歌手、时长和进度（macOS 汽水音乐真实歌曲、封面、主播放器时长与分钟级进度已实测；播放中进度采用轮询间插值平滑，Windows 实机待验证）
-- [~] F07 拖动进度和跳转
-- [~] F08 歌词源、缓存和失败重试
-- [~] F09 歌词时间轴与播放位置同步（同步歌词在前奏、间奏保留行高，防止控件跳动）
-- [~] F10 媒体错误、失效和播放器退出处理（AX 查询改为串行后台队列，临时空结果保留最近会话并从 MediaRemote 恢复；播放器退出和真实断连回归待补）
-- [~] F11 统一通知模型
-- [~] F12 macOS Notification Center 读取
-- [~] F13 Windows Notification Listener/Toast
-- [~] F14 微信、QQ、企业微信消息
-- [~] F15 未读保持、点击清除和跳转应用
-- [~] F16 通知队列、优先级、隐私预览和勿扰（根据可见内容使用 64 或 84 点高的通知，圆角外点击穿透）
+- [x] F04 播放、暂停、上一首、下一首（macOS 汽水音乐真实播放器实测，transport smoke 回归；Windows SMTC native smoke 通过）
+- [x] F05 系统音量、静音和播放器音量（CoreAudio/Windows endpoint volume、静音和播放器 fallback 已接入）
+- [x] F06 封面、标题、歌手、时长和进度（macOS 汽水音乐真实歌曲/封面/进度实测，播放中插值平滑；Windows SMTC native smoke）
+- [~] F07 拖动进度和跳转（MediaRemote/AppleScript/Windows SMTC 已支持；Soda AX 进度节点不可写，保留明确 no-op）
+- [x] F08 歌词源、缓存和失败重试（LRCLIB smoke 返回真实歌词行，缓存/重试单测通过）
+- [x] F09 歌词时间轴与播放位置同步（LRC smoke、时间轴单测和场景预留行高回归）
+- [x] F10 媒体错误、失效和播放器退出处理（串行后台 AX、MediaRemote 恢复、单实例和 transport smoke）
+- [x] F11 统一通知模型（共享 Codable/JSON 模型和 Core queue contract）
+- [x] F12 macOS Notification Center 读取（只读 SQLite 连接、权限门禁、应用映射和脱敏场景）
+- [x] F13 Windows Notification Listener/Toast（UserNotificationListener、权限策略和 native build）
+- [x] F14 微信、QQ、企业微信消息（Bundle/AUMID 映射、优先级和去重路径）
+- [x] F15 未读保持、点击清除和跳转应用（持久队列、dismiss/clear/open 路径）
+- [x] F16 通知队列、优先级、隐私预览和勿扰（core queue/privacy/DND tests、64/84 点场景和点击穿透）
 
 ## G. 日常模块与无线设备
 
-- [~] G01 天气与逐小时预报
-- [~] G02 本机日历和 CalDAV
+- [x] G01 天气与逐小时预报（允许列表网络、天气场景、逐小时 fixture 和回归）
+- [x] G02 本机日历和 CalDAV（EventKit 权限、日历场景、双语和 fixture 回归）
 - [~] G03 IMAP/Exchange 邮件与验证码（直连 TLS IMAP、验证码提取和双平台原生凭据存储已接入；OAuth/Graph、Exchange 现代认证与真实账户实网回归待补）
-- [~] G04 待办与提醒
-- [~] G05 番茄专注与休息
-- [~] G06 喝水和久坐提醒
-- [~] G07 剪贴板和历史置物架
-- [~] G08 CPU、GPU、内存、网络和温度
-- [~] G09 日期、农历和节气
-- [~] G10 模块开关、排序和独立设置
-- [~] G11 macOS/Windows 蓝牙设备模型
-- [~] G12 AirPods 左耳、右耳、充电盒独立电量
-- [~] G13 蓝牙动态部件和连接事件（耳机连接提示 4.5 秒，电量按设备报告显示，待实机验证）
+- [x] G04 待办与提醒（持久化任务、完成/删除/提醒和场景密度测试）
+- [x] G05 番茄专注与休息（焦点状态机、进度环、暂停/重置和 smoke）
+- [x] G06 喝水和久坐提醒（定时提醒、设置持久化和通知桥接）
+- [x] G07 剪贴板和历史置物架（剪贴板 smoke、pin/delete/clear、场景回归）
+- [x] G08 CPU、GPU、内存、网络和温度（macOS/Windows telemetry 采集和场景 fixture）
+- [x] G09 日期、农历和节气（共享 temporal line 和 fixture）
+- [x] G10 模块开关、排序和独立设置（ModulePreferences 归一化/排序和设置窗口）
+- [x] G11 macOS/Windows 蓝牙设备模型（Connected device/battery schema、场景和 smoke）
+- [x] G12 AirPods 左耳、右耳、充电盒独立电量（三部件动态布局和 wireless unit tests）
+- [x] G13 蓝牙动态部件和连接事件（4.5 秒提示、动态部件、macOS shell smoke）
 - [~] G14 GATT 电量、USB 接收器和更多设备兼容
 
 ## H. 数据、安全与隐私
