@@ -11,6 +11,7 @@ QIYU_MAIL_CREDENTIAL_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/
 pid=$!
 for _ in {1..100}; do
   if rg -q 'QIYU_MAIL_CREDENTIAL_SMOKE_OK' /tmp/qiyu-mail-credential-smoke.log; then
+    wait "$pid" || true
     echo 'QIYU_MAIL_CREDENTIAL_SMOKE_OK'
     exit 0
   fi

@@ -12,6 +12,7 @@ QIYU_PRODUCTIVITY_SMOKE=1 QIYU_FOCUS_WORK_SECONDS=1 QIYU_FOCUS_BREAK_SECONDS=1 \
 pid=$!
 for _ in {1..100}; do
   if grep -q 'QIYU_PRODUCTIVITY_SMOKE_OK' /tmp/qiyu-productivity-smoke.log; then
+    wait "$pid" || true
     echo 'QIYU_PRODUCTIVITY_SMOKE_OK'
     exit 0
   fi

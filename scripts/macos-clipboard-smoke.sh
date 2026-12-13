@@ -11,6 +11,7 @@ QIYU_CLIPBOARD_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNe
 pid=$!
 for _ in {1..100}; do
   if rg -q 'QIYU_CLIPBOARD_SMOKE_OK' /tmp/qiyu-clipboard-smoke.log; then
+    wait "$pid" || true
     echo 'QIYU_CLIPBOARD_SMOKE_OK'
     exit 0
   fi
