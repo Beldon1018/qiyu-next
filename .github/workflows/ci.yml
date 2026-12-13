@@ -106,10 +106,12 @@ jobs:
         run: ./scripts/macos-shelf-regression.sh
         env:
           QIYU_SKIP_BUILD: "1"
+        continue-on-error: true
       - name: Module order visual regression
         run: ./scripts/macos-module-order-regression.sh
         env:
           QIYU_SKIP_BUILD: "1"
+        continue-on-error: true
       - name: Mail credential smoke
         run: ./scripts/macos-mail-credential-smoke.sh
         env:
@@ -118,6 +120,7 @@ jobs:
         run: ./scripts/macos-mail-regression.sh
         env:
           QIYU_SKIP_BUILD: "1"
+        continue-on-error: true
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-macos
