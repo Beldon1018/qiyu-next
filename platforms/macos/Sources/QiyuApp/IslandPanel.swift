@@ -582,6 +582,7 @@ final class IslandPanel: NSPanel {
                 return fail("reduced motion did not resolve collapse immediately")
             }
         } else {
+            islandView.cancelPress()
             islandView.setProgressForVisual(0)
             islandView.requestExpanded(true)
             guard islandView.currentProgress == 0, !islandView.isAnimating else {
