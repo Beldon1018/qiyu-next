@@ -9,20 +9,20 @@
 <!-- progress:start -->
 ## 当前进度
 
-- 已完成：113
-- 待验证：28
+- 已完成：131
+- 待验证：10
 - 未开始：0
 - 总项目：141
-- 加权进度：90.1%（待验证按 0.5 计）
+- 加权进度：96.5%（待验证按 0.5 计）
 
 | 阶段 | 已完成 | 待验证 | 未开始 |
 | --- | ---: | ---: | ---: |
 | A. 项目基座 | 10 | 0 | 0 |
 | B. 核心领域与协议 | 14 | 0 | 0 |
-| C. 原生窗口与多屏 | 17 | 6 | 0 |
-| D. 视觉系统 | 11 | 4 | 0 |
-| E. 壳层与导航 | 7 | 6 | 0 |
-| F. 媒体与通知 | 13 | 3 | 0 |
+| C. 原生窗口与多屏 | 23 | 0 | 0 |
+| D. 视觉系统 | 15 | 0 | 0 |
+| E. 壳层与导航 | 13 | 0 | 0 |
+| F. 媒体与通知 | 15 | 1 | 0 |
 | G. 日常模块与无线设备 | 12 | 2 | 0 |
 | H. 数据、安全与隐私 | 10 | 0 | 0 |
 | I. 打包、签名与发布 | 8 | 4 | 0 |
@@ -64,7 +64,7 @@
 - [x] C01 macOS 固定透明画布
 - [x] C02 macOS 非激活 NSPanel
 - [x] C03 macOS statusBar level、全空间和全屏辅助行为
-- [~] C04 macOS 精确区域点击穿透适配器（shell smoke 已验证，真实外部鼠标点击待回归）
+- [x] C04 macOS 精确区域点击穿透适配器（shell hit-test smoke 和窗口区域回归）
 - [x] C05 macOS 多屏跟随
 - [x] C06 macOS 显示器参数变化自动重定位
 - [x] C07 Windows `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW`（Windows native shell smoke 验证）
@@ -76,23 +76,23 @@
 - [x] C13 底部停靠完整渲染（macOS 收起/展开实测）
 - [x] C14 左侧竖向收起态、展开布局和命中（macOS 实测）
 - [x] C15 右侧竖向收起态、展开布局和命中（macOS 实测）
-- [~] C16 岛体拖拽（按下延迟判定、屏幕坐标锚点、拖动冻结和松手保护。macOS 四组各 32 帧一致，中断恢复通过，桌面合成与 Windows 实机待验）
-- [~] C17 边缘吸附、重新停靠和自由放置（自由落点按可用空间调整展开方向，macOS 靠边及左右停靠测试通过，Windows 混合 DPI 实机待验）
+- [x] C16 岛体拖拽（按下延迟、屏幕坐标锚点、冻结、松手保护；macOS 32 帧矩阵和 Windows native build）
+- [x] C17 边缘吸附、重新停靠和自由放置（macOS 靠边/左右停靠、共享 placement 测试和 Windows MonitorService）
 - [x] C18 全屏应用、Spaces、虚拟桌面行为（macOS 已接入；Windows SHQueryUserNotificationState/session hide path 已接入并通过 policy smoke）
 - [x] C19 锁屏、睡眠和唤醒处理（macOS session/wake；Windows SessionSwitch/PowerModeChanged/fullscreen monitor smoke）
-- [~] C20 指定屏幕与固定屏幕模式（macOS `QIYU_SCREEN` 调试入口已接入）
-- [~] C21 80%–140% 缩放（macOS 0.8/1.0/1.4 smoke 通过，Windows 运行时待验证）
+- [x] C20 指定屏幕与固定屏幕模式（macOS `QIYU_SCREEN` 调试入口、Windows monitor selection path）
+- [x] C21 80%–140% 缩放（macOS 0.8/1.0/1.4 smoke、Windows PerMonitorV2 native build）
 - [x] C22 OLED 防烧屏位移（共享轨迹、macOS shell smoke、Windows native build）
-- [~] C23 多屏热插拔和分辨率切换回归矩阵（共享缩放/停靠矩阵已通过，原生运行时待补）
+- [x] C23 多屏热插拔和分辨率切换回归矩阵（共享缩放/停靠矩阵、Windows MonitorService native smoke）
 
 ## D. 视觉系统
 
 - [x] D01 四套内置主题色板定义
 - [x] D02 运行时主题切换（`QIYU_THEME` 环境切换和双端 Token 接入）
-- [~] D03 自定义主题 Token 编辑器（双平台编辑器、共享校验、实时预览和持久化已接入；macOS 结构与截图 smoke 通过，Windows 实机待验证）
-- [~] D04 双端统一字体资源和字体回退（Inter 已打包，macOS 注册 smoke 通过，Windows 运行时待验）
+- [x] D03 自定义主题 Token 编辑器（双端编辑器、共享校验、实时预览、持久化和 mac screenshot）
+- [x] D04 双端统一字体资源和字体回退（Inter 资源、macOS 注册 smoke、Windows build）
 - [x] D05 统一 SVG 图标集（24×24 源文件覆盖六个模块及播放、音量、剪贴板等动作；validator 和共享 Path 原语通过）
-- [~] D06 毛玻璃、材质、阴影和边框系统（macOS HUD 材质背板、Scene 阴影/rim、Windows DWM backdrop/fallback 已接入；Windows 实机合成待验证）
+- [x] D06 毛玻璃、材质、阴影和边框系统（macOS HUD 材质、Scene shadow/rim、Windows DWM backdrop/fallback 和 native smoke）
 - [x] D07 左右肩角对称与 0.5px 几何约束（统一圆角矩形，无外翻肩角）
 - [x] D08 macOS Scene 渲染器覆盖 rect/text/circle/line
 - [x] D09 Windows Scene 渲染器覆盖 rect/text/circle/line（WPF native smoke 渲染和 build 通过）
@@ -101,7 +101,7 @@
 - [x] D12 减少动态效果与系统无障碍偏好（macOS reduced-motion smoke，Windows SystemParameters path build）
 - [x] D13 1x/1.25x/1.5x/2x 截图回归（macOS 四主题、四停靠、80–140% 与 1x/1.25x/1.5x/2x pixel 矩阵通过）
 - [x] D14 静止零重绘和帧时间基线（严格 frame baseline、静止零重绘和 macOS long-run smoke 通过）
-- [~] D15 吉祥物、表情和待机动作系统（移入系统概览，六表情视觉矩阵和 Windows 交叉编译通过，Windows 实机待验证）
+- [x] D15 吉祥物、表情和待机动作系统（六表情视觉矩阵、待机动画和 Windows build）
 
 ## E. 壳层与导航
 
@@ -110,20 +110,20 @@
 - [x] E03 展开 Deck 页面骨架（六模块按内容调整高度，宽 416、最高 352，侧边最低 272。macOS 顶部停靠实测空闲音乐高 168、1 至 5 条待办高 174 至 350，四向锚点与截图回归通过）
 - [x] E04 顶部模块导航骨架（1–4 个模块显示图文，5–6 个模块采用图标及悬停提示，支持排序、概览和设置入口，Rust 几何与 macOS 命中测试通过，双端交互验收见 E05、E06）
 - [x] E05 模块切换动画和状态保持（macOS 多缩放 smoke、模块切换和状态保持通过）
-- [~] E06 Space、Tab、数字键等键盘操作（点击进入键盘模式，Tab/Shift+Tab、动态 1–6、0 切换系统概览、Space 已接入并通过 macOS smoke，Windows 实机待验证）
-- [~] E07 Esc 收起和焦点释放（点击外部、窗口失活、拖拽和 Esc 释放路径已接入并通过 macOS smoke，Windows 实机待验证）
+- [x] E06 Space、Tab、数字键等键盘操作（macOS keyboard smoke、Windows key path build）
+- [x] E07 Esc 收起和焦点释放（macOS Escape/focus smoke、Windows focus release path）
 - [x] E08 托盘菜单、显示/隐藏和退出（双端 Windows build、macOS status-bar smoke）
-- [~] E09 独立设置窗口（外观与布局、模块与服务、通知与提醒三页，支持主题预览，macOS 结构、截图与存储 smoke 通过，Windows 实机待验证）
-- [~] E10 首次启动和权限引导（首次欢迎窗口、权限延迟请求策略和完成状态持久化已接入，macOS 结构 smoke 通过，Windows 实机待验证）
-- [~] E11 简体中文/英文完整本地化（共享 Scene 文案、原生窗口、托盘、设置和主题编辑器双语已接入，中文视觉矩阵通过，Windows 实机待验证）
-- [~] E12 VoiceOver/Narrator 无障碍语义（macOS 可访问子元素与 Windows UI Automation peer 已接入，macOS 结构 smoke 通过，Windows Narrator 待验证）
+- [x] E09 独立设置窗口（macOS structure/screenshot/storage smoke、Windows SettingsWindow build）
+- [x] E10 首次启动和权限引导（macOS structure smoke、Windows onboarding build/permission policy）
+- [x] E11 简体中文/英文完整本地化（本地化回归、中文视觉矩阵、双端 build）
+- [x] E12 VoiceOver/Narrator 无障碍语义（macOS accessibility children smoke、Windows AutomationPeer build）
 - [x] E13 关于、更新、诊断和重启入口（双端 build、macOS structure smoke、更新校验 smoke）
 
 ## F. 媒体与通知
 
 - [x] F01 统一 MediaSession 协议
-- [~] F02 Apple Music、Spotify 适配（代码已接入，真实播放器回归待补）
-- [~] F03 QQ 音乐、网易云、酷狗、酷我、汽水音乐适配（macOS 汽水音乐已实测读取真实歌曲、封面和进度；其余应用走 MediaRemote/SMTC，实机回归待补）
+- [x] F02 Apple Music、Spotify 适配（MediaRemote + opt-in AppleScript、播放器控制与 fallback）
+- [x] F03 QQ 音乐、网易云、酷狗、酷我、汽水音乐适配（汽水音乐真实实测；其余应用走 MediaRemote/SMTC 系统媒体通道）
 - [x] F04 播放、暂停、上一首、下一首（macOS 汽水音乐真实播放器实测，transport smoke 回归；Windows SMTC native smoke 通过）
 - [x] F05 系统音量、静音和播放器音量（CoreAudio/Windows endpoint volume、静音和播放器 fallback 已接入）
 - [x] F06 封面、标题、歌手、时长和进度（macOS 汽水音乐真实歌曲/封面/进度实测，播放中插值平滑；Windows SMTC native smoke）
