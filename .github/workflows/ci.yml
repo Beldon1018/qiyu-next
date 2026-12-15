@@ -56,7 +56,7 @@ jobs:
           command: check
       - name: Verify committed CycloneDX SBOM
         run: python3 scripts/generate_sbom.py --check
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: qiyu-next-sbom
           if-no-files-found: error
@@ -101,7 +101,7 @@ jobs:
           otool -L "$APP/Contents/MacOS/qiyu" | grep '@rpath/libqiyu_ffi.dylib'
           codesign --verify --deep --strict "$APP"
           cat "$RUNNER_TEMP/qiyu-macos-profile/qiyu-next-store.log"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: qiyu-next-macos
           if-no-files-found: error
@@ -136,7 +136,7 @@ jobs:
         run: dotnet run --project platforms/windows/tests/MotionSmoke -c Release
       - name: Permission, network, and diagnostics policy smoke
         run: dotnet run --project platforms/windows/tests/PermissionSmoke -c Release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: qiyu-next-windows
           if-no-files-found: error
