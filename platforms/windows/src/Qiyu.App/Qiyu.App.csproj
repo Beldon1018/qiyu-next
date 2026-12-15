@@ -18,7 +18,7 @@
     <FileVersion>0.1.0.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
     <Resource Include="Assets\Fonts\InterVariable.ttf" />
     <Resource Include="Assets\Pet\*.png" />
     <Content Include="Assets\Icons\*.svg">
