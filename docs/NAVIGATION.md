@@ -13,15 +13,15 @@ The shared core owns six module scenes:
 
 Each module fills the shared content area and can expose a primary action.
 The state is retained when switching away and back. Module geometry and copy
-remain in `qiyu-core`; native shells only request the selected module scene and
-composite it.
+originate in `qiyu-core`. Windows adapts the scene for its compact icon strip,
+player and horizontal focus timer before drawing, hit testing and accessibility.
 
 Modules can be enabled, disabled, and reordered from **Settings → Modules & Services → Manage Modules…**.
 The shared core receives the complete order and filters disabled modules before
 drawing the top tab strip. Each tab has a hit region that includes its icon.
-With up to four modules the strip shows icons and labels. With five or six it
-shows icons with tooltips and accessible names. The sliders button opens
-Settings. At least one module stays enabled.
+Windows always shows icons with tooltips and accessible names; its gear opens
+Settings. macOS shows labels for up to four modules and uses the sliders button
+for Settings. At least one module stays enabled.
 
 Click the clock to show **System & devices**. It displays the date, mascot,
 performance and Bluetooth battery levels together. Click the clock again to

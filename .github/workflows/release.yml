@@ -15,41 +15,44 @@ concurrency:
 
 jobs:
   macos-package:
-    name: macOS Universal DMG
+    name: macOS Universal DMG (unified egui shell)
     runs-on: macos-15
+    env:
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - name: Build universal app and DMG
-        run: ./platforms/macos/scripts/build-dmg.sh
+      - name: Build unified shell app, DMG and ZIP
+        run: |
+          VERSION="$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)"
+          zsh scripts/package-macos-shell.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-macos-release
           if-no-files-found: error
           path: |
-            outputs/release/**/*.dmg
-            outputs/release/**/*.dmg.sha256
+            outputs/release/**/*macos-universal.dmg
+            outputs/release/**/*macos-universal.zip
+            outputs/release/**/SHA256SUMS-macos.txt
             outputs/release/**/qiyu-next.cdx.json
 
   windows-package:
-    name: Windows x64 Portable ZIP
+    name: Windows x64 Portable ZIP (unified egui shell)
     runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: "8.0.x"
-      - name: Build portable ZIP
+      - name: Build unified shell portable ZIP
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' -AllMatches).Matches[0].Groups[1].Value
-          ./platforms/windows/scripts/package-portable.ps1 -Version $version
-          ./platforms/windows/installer/msix/build-msix.ps1 -Version $version
+          ./scripts/package-windows-shell.ps1 -Version $version -Build
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-windows-release
@@ -57,8 +60,6 @@ jobs:
           path: |
             outputs/release/**/*windows-x64.zip
             outputs/release/**/*windows-x64.zip.sha256
-            outputs/release/**/*windows-x64.msix
-            outputs/release/**/*windows-x64.msix.sha256
             outputs/release/**/qiyu-next.cdx.json
 
   draft-release:

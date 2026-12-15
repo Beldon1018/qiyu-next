@@ -17,12 +17,11 @@ internal sealed class ModuleSettingsWindow : Window
         _onChange = onChange;
         Title = L10n.T("Modules");
         Width = 540;
-        Height = 600;
+        Height = Math.Min(540, SystemParameters.WorkArea.Height);
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        Topmost = true;
-        FontFamily = QiyuFonts.Family;
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
         Rebuild();
     }
 
@@ -44,10 +43,18 @@ internal sealed class ModuleSettingsWindow : Window
             Margin = new Thickness(0, 0, 0, 18)
         });
 
+        var rows = new StackPanel();
         foreach (var preference in _preferences.Modules)
         {
-            root.Children.Add(Row(preference));
+            if (rows.Children.Count > 0)
+                rows.Children.Add(new Border { Height = 1, Background = (Brush)FindResource("Qiyu.Border") });
+            rows.Children.Add(Row(preference));
         }
+        root.Children.Add(new Border
+        {
+            Background = (Brush)FindResource("Qiyu.Surface"), Child = rows,
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 3, 16, 3)
+        });
 
         var actions = new StackPanel
         {
@@ -77,23 +84,26 @@ internal sealed class ModuleSettingsWindow : Window
         actions.Children.Add(reset);
         actions.Children.Add(close);
         root.Children.Add(actions);
-        Content = root;
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     private UIElement Row(QiyuModulePreference preference)
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        var row = new Grid { MinHeight = 46 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var enabled = new CheckBox
         {
-            Content = preference.Module.Title(),
             IsChecked = preference.Enabled,
             VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 14
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 0, 16, 0)
         };
+        var title = preference.Module.Title();
+        System.Windows.Automation.AutomationProperties.SetName(enabled, title);
+        row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
         enabled.Checked += (_, _) => SetEnabled(preference.Module, true);
         enabled.Unchecked += (_, _) => SetEnabled(preference.Module, false);
         Grid.SetColumn(enabled, 0);
@@ -103,11 +113,14 @@ internal sealed class ModuleSettingsWindow : Window
         {
             Content = "↑",
             Width = 34,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(0),
             ToolTip = L10n.T("Move Up"),
             IsEnabled = _preferences.Modules[0].Module != preference.Module,
             Margin = new Thickness(0, 0, 6, 0)
         };
         up.Click += (_, _) => Move(preference.Module, -1);
+        System.Windows.Automation.AutomationProperties.SetName(up, $"{up.ToolTip}: {title}");
         Grid.SetColumn(up, 1);
         row.Children.Add(up);
 
@@ -115,10 +128,13 @@ internal sealed class ModuleSettingsWindow : Window
         {
             Content = "↓",
             Width = 34,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(0),
             ToolTip = L10n.T("Move Down"),
             IsEnabled = _preferences.Modules[^1].Module != preference.Module
         };
         down.Click += (_, _) => Move(preference.Module, 1);
+        System.Windows.Automation.AutomationProperties.SetName(down, $"{down.ToolTip}: {title}");
         Grid.SetColumn(down, 2);
         row.Children.Add(down);
         return row;

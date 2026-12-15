@@ -109,6 +109,26 @@ fn mac_and_windows_preferences_converge_with_safe_defaults() {
 }
 
 #[test]
+fn display_preferences_default_and_clamp_without_losing_refresh_sync() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let defaults = save(root, "settings", 0, json!({}));
+    assert_eq!(defaults["value"]["frameRateLimit"], 60);
+    assert_eq!(defaults["value"]["notch"], false);
+    for (revision, (rate, expected)) in [(0, 0), (10, 15), (144, 144), (480, 240)]
+        .into_iter()
+        .enumerate()
+    {
+        let value = json!({"FrameRateLimit":rate,"Notch":true});
+        let saved = save(root, "settings", revision as i64 + 1, value);
+        let result = load(root, "settings");
+        assert_eq!(saved["revision"], result["revision"]);
+        assert_eq!(result["value"]["frameRateLimit"], expected);
+        assert_eq!(result["value"]["notch"], true);
+    }
+}
+
+#[test]
 fn rejects_credentials_unknown_documents_and_ambiguous_keys() {
     let dir = tempdir().unwrap();
     let root = dir.path();

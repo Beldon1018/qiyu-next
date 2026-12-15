@@ -1,5 +1,9 @@
 namespace Qiyu.Next;
 
+internal enum IslandShape { Capsule, Notch, Minimal }
+
+internal sealed record IslandPosition(string Display = "", bool Floating = false, double X = .5, double Y = .5);
+
 internal sealed record QiyuSettingsData(
     string Dock,
     double Scale,
@@ -19,4 +23,8 @@ internal sealed record QiyuSettingsData(
     string MailHost = "",
     ushort MailPort = 993,
     string MailUsername = "",
-    string MailMailbox = "INBOX");
+    string MailMailbox = "INBOX",
+    int FrameRateLimit = 60,
+    bool Notch = false,
+    bool MinimalNotch = false,
+    IslandPosition? Placement = null);

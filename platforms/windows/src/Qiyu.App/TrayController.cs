@@ -7,7 +7,6 @@ internal sealed class TrayController : IDisposable
 {
     private readonly Forms.NotifyIcon _notifyIcon;
     private readonly Forms.ToolStripMenuItem _visibilityItem;
-    private readonly Action _onToggleVisibility;
 
     public TrayController(
         Action onToggleVisibility,
@@ -17,7 +16,6 @@ internal sealed class TrayController : IDisposable
         Action onAbout,
         Action onExit)
     {
-        _onToggleVisibility = onToggleVisibility;
         var menu = new Forms.ContextMenuStrip();
         _visibilityItem = new Forms.ToolStripMenuItem(
             L10n.T("Hide Island"),
@@ -51,7 +49,10 @@ internal sealed class TrayController : IDisposable
             ContextMenuStrip = menu,
             Visible = true
         };
-        _notifyIcon.DoubleClick += (_, _) => _onToggleVisibility();
+        _notifyIcon.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == Forms.MouseButtons.Left) onSettings();
+        };
     }
 
     public void UpdateVisibility(bool visible)

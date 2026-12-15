@@ -26,10 +26,7 @@ internal sealed class PermissionCenterWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        Topmost = true;
-        Background = SystemColors.ControlBrush;
-        FontFamily = QiyuFonts.Family;
-        FontSize = 13;
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
         BuildInterface();
         Loaded += async (_, _) => await RefreshAsync();
     }
@@ -129,7 +126,7 @@ internal sealed class PermissionCenterWindow : Window
         var action = new Button
         {
             Content = ButtonTitle(row),
-            Width = 156,
+            MinWidth = 156,
             VerticalAlignment = VerticalAlignment.Center,
             IsEnabled = ButtonEnabled(row)
         };
@@ -150,8 +147,8 @@ internal sealed class PermissionCenterWindow : Window
             Child = grid,
             Padding = new Thickness(14, 12, 14, 12),
             Margin = new Thickness(0, 0, 0, 9),
-            CornerRadius = new CornerRadius(14),
-            Background = SystemColors.WindowBrush
+            CornerRadius = new CornerRadius(8),
+            Background = (Brush)FindResource("Qiyu.Surface")
         };
     }
 

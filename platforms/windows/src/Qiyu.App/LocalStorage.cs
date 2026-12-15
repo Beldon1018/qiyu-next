@@ -24,8 +24,9 @@ internal static class LocalStorage
         if (changed) StatusChanged?.Invoke();
     }
 
-    internal static readonly string Root = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QiyuNext");
+    internal static readonly string Root = Environment.GetEnvironmentVariable("QIYU_SMOKE") == "1"
+        ? Directory.CreateTempSubdirectory("qiyu-smoke-").FullName
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QiyuNext");
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

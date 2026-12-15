@@ -61,6 +61,8 @@ internal sealed record QiyuActiveTheme(
     QiyuThemeDefinition? Definition,
     bool IsCustom)
 {
+    public string DisplayName => IsCustom ? Name : L10n.T(Name);
+
     public QiyuThemeDefinition EditorDefinition =>
         Definition ?? new QiyuThemeDefinition(Name, Palette.ThemeHexColors());
 }

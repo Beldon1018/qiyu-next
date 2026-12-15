@@ -27,12 +27,10 @@ internal static class MotionBridge
     public static double Value(
         double start,
         double target,
-        DateTime startedAt,
+        double elapsedMs,
         double durationMs,
-        uint easing,
-        bool reduceMotion)
+        uint easing)
     {
-        var elapsedMs = (DateTime.UtcNow - startedAt).TotalMilliseconds;
         return qiyu_motion_value(
             (float)start,
             (float)target,
@@ -40,7 +38,7 @@ internal static class MotionBridge
             durationMs,
             easing,
             (float)QiyuTokens.SpringStiffness,
-            reduceMotion ? 1u : 0u);
+            0);
     }
 
     public static double RetargetDuration(double baseMs, double current, double target)

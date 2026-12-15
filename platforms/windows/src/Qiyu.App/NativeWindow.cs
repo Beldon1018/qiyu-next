@@ -15,6 +15,14 @@ internal static class NativeWindow
     public const int HtClient = 1;
     public const int HtTransparent = -1;
 
+    private const int DwmwaNcRenderingPolicy = 2;
+    private const int DwmNcrpDisabled = 1;
+    private const int DwmwaWindowCornerPreference = 33;
+    private const int DwmWcpDoNotRound = 1;
+    private const int DwmwaSystemBackdropType = 38;
+    private const uint WdaNone = 0x00000000;
+    private const uint WdaExcludeFromCapture = 0x00000011;
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 
@@ -37,107 +45,68 @@ internal static class NativeWindow
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
     private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
-    private const int DwmwaSystemBackdropType = 38;
-    private const int DwmSystemBackdropTransientWindow = 3;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct AccentPolicy
-    {
-        public int AccentState;
-        public int AccentFlags;
-        public int GradientColor;
-        public int AnimationId;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WindowCompositionAttributeData
-    {
-        public int Attribute;
-        public IntPtr Data;
-        public int SizeOfData;
-    }
-
-    [DllImport("dwmapi.dll", SetLastError = true)]
-    private static extern int DwmSetWindowAttribute(
-        IntPtr hwnd,
-        int attribute,
-        ref int value,
-        int valueSize);
-
-    [DllImport("user32.dll")]
-    private static extern int SetWindowCompositionAttribute(
-        IntPtr hwnd,
-        ref WindowCompositionAttributeData data);
 
     public static void MoveInPixels(IntPtr hwnd, double x, double y) =>
         SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0,
             SwpNoActivate | SwpNoSize | SwpNoZOrder);
+
+    public static void DisableWindowShadow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            var policy = DwmNcrpDisabled;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaNcRenderingPolicy, ref policy, sizeof(int));
+            var corner = DwmWcpDoNotRound;
+            _ = DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corner, sizeof(int));
+        }
+        catch
+        {
+            // Older Windows versions without DWM corner attribute.
+        }
+    }
 
     public static void ApplyNonActivatingStyle(IntPtr hwnd)
     {
         var style = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
         style |= WsExToolWindow | WsExNoActivate;
         SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(style));
+        DisableWindowShadow(hwnd);
         SetWindowPos(hwnd, HwndTopmost, 0, 0, 0, 0, SwpNoActivate | SwpNoSize | SwpNoMove);
     }
 
-    public static void ApplyBackdrop(IntPtr hwnd)
+    public static void SetHideFromCapture(IntPtr hwnd, bool hide)
     {
+        if (hwnd == IntPtr.Zero) return;
         try
         {
-            var backdrop = DwmSystemBackdropTransientWindow;
-            if (DwmSetWindowAttribute(
-                    hwnd,
-                    DwmwaSystemBackdropType,
-                    ref backdrop,
-                    sizeof(int)) == 0)
-            {
-                return;
-            }
+            SetWindowDisplayAffinity(hwnd, hide ? WdaExcludeFromCapture : WdaNone);
         }
-        catch (DllNotFoundException)
+        catch
         {
-            // Windows 10 without the Windows 11 DWM attribute falls through.
-        }
-        catch (EntryPointNotFoundException)
-        {
-        }
-
-        var policy = new AccentPolicy
-        {
-            AccentState = 3, // ACCENT_ENABLE_BLURBEHIND
-            AccentFlags = 2,
-            GradientColor = unchecked((int)0xCC110F12)
-        };
-        var size = Marshal.SizeOf<AccentPolicy>();
-        var pointer = Marshal.AllocHGlobal(size);
-        try
-        {
-            Marshal.StructureToPtr(policy, pointer, false);
-            var data = new WindowCompositionAttributeData
-            {
-                Attribute = 19, // WCA_ACCENT_POLICY
-                Data = pointer,
-                SizeOfData = size
-            };
-            try
-            {
-                SetWindowCompositionAttribute(hwnd, ref data);
-            }
-            catch (EntryPointNotFoundException)
-            {
-            }
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(pointer);
+            // Requires Windows 10 2004+.
         }
     }
+
+    // Only used by the native smoke test. Older Windows builds do not expose this attribute.
+    public static bool HasNoSystemBackdrop(IntPtr hwnd) =>
+        !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) ||
+        (DwmGetWindowAttribute(hwnd, DwmwaSystemBackdropType, out var type, sizeof(int)) == 0 &&
+            type is 0 or 1); // DWMSBT_AUTO or DWMSBT_NONE
 
     public static void ApplyKeyboardFocusStyle(IntPtr hwnd)
     {
@@ -160,10 +129,14 @@ internal static class NativeWindow
         if (hwnd != IntPtr.Zero) SetForegroundWindow(hwnd);
     }
 
-    public static int HitTestScreenPoint(IntPtr lParam, Func<int, int, bool> contains)
+    public static void BringToFront(System.Windows.Window window)
     {
-        var x = unchecked((short)(lParam.ToInt64() & 0xffff));
-        var y = unchecked((short)((lParam.ToInt64() >> 16) & 0xffff));
-        return contains(x, y) ? HtClient : HtTransparent;
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        var wasTopmost = window.Topmost;
+        if (!wasTopmost) window.Topmost = true;
+        if (handle != IntPtr.Zero) SetForegroundWindow(handle);
+        window.Activate();
+        window.Focus();
+        if (!wasTopmost) window.Topmost = false;
     }
 }

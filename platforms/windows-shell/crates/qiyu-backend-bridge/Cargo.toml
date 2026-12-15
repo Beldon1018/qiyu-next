@@ -1,0 +1,9 @@
+[package]
+name = "qiyu-backend-bridge"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Talks to the qiyu-next backend through its stable C ABI (qiyu_ffi.dll)"
+
+[dependencies]
+serde_json = "1"

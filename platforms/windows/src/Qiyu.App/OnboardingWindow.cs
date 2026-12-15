@@ -24,8 +24,7 @@ internal sealed class OnboardingWindow : Window
         Height = 500;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Topmost = true;
-        FontFamily = QiyuFonts.Family;
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
         BuildInterface();
         Closed += (_, _) => Finish();
     }
@@ -79,7 +78,7 @@ internal sealed class OnboardingWindow : Window
         var permissions = new Button
         {
             Content = L10n.T("Review Permissions…"),
-            Width = 150,
+            MinWidth = 150,
             Margin = new Thickness(0, 0, 10, 0)
         };
         permissions.Click += (_, _) => _onOpenPermissions();
@@ -106,7 +105,7 @@ internal sealed class OnboardingWindow : Window
         buttons.Children.Add(settings);
         buttons.Children.Add(continueButton);
         AddBlock(root, buttons);
-        Content = root;
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     private static void AddBlock(Panel panel, UIElement child)

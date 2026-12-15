@@ -1,0 +1,73 @@
+# 栖屿消息提醒统一协议
+
+## 目标
+
+Windows、macOS 和聊天应用桥接器使用同一套提醒事件、过滤、去重和岛上 UI。
+平台适配器只负责发现事件和打开应用，不再各自维护一份通知页。
+
+## 数据流
+
+```text
+Windows 通知中心 ─┐
+macOS 通知中心对象 ─┼→ NotificationEvent → NotificationHub → AlertSource / 岛上通知
+后续平台适配器 ───┘
+```
+
+`NotificationHub` 统一完成：
+
+- 应用开关和提醒总开关
+- 正文预览策略
+- 重复事件去重（6 秒同身份窗口）
+- 字段长度、控制字符和点击目标清理
+- 点击动作：打开应用 / 打开会话
+
+## 事件字段
+
+定义在 `crates/qiyu-platform/src/notification.rs`：
+
+```json
+{
+  "source_id": "macos.usernoted",
+  "app_id": "QQ",
+  "app_name": "QQ",
+  "kind": "Chat",
+  "title": "张三",
+  "body": "下午三点开会",
+  "received_at_ms": 1765000000000,
+  "process_id": null,
+  "target": null,
+  "badge": "Unread",
+  "dedupe_key": "qq:message:42",
+  "open_app_on_click": true,
+  "open_conversation_on_click": false,
+  "preview_available": true
+}
+```
+
+`preview_available=false` 时即便设置了显示正文，也会显示“收到新通知 · 内容已隐藏”。
+
+## macOS 第一阶段
+
+macOS 没有公开的个人聊天消息读取 API。当前只实现：
+
+- 读取 macOS 通知中心中微信、QQ、企业微信的真实通知对象
+- 从通知对象读取群名、发送人、正文、会话标识和点击目标
+- 不需要辅助功能权限，不扫描聊天窗口，不猜测控件
+- 点击“查看”打开对应应用（暂不承诺跳到具体会话）
+
+## Windows 第一阶段
+
+- 保留 Windows 通知中心读取
+- 保留任务栏闪动适配
+- 后续逐步把任务栏/Toast 事件转换成同一 `NotificationEvent`
+- 不再把 Windows 通知中心作为所有平台的唯一入口
+
+## 后续适配器
+
+每个聊天适配器实现同样的入口：
+
+1. 官方 Webhook / 事件订阅
+2. `NotificationEvent` → `NotificationHub`
+3. 设置页显示真实状态和权限要求
+
+不在 UI 层直接调用具体聊天软件，也不在平台层复制通知过滤逻辑。

@@ -17,3 +17,9 @@
 
 /work/
 /outputs/
+
+# Rust egui shell build output
+platforms/windows-shell/target/
+/platforms/windows-shell/crates/qiyu-backend-bridge/native/*.dll
+/platforms/windows-shell/crates/qiyu-backend-bridge/native/*.lib
+/platforms/windows-shell/crates/qiyu-backend-bridge/native/*.dylib

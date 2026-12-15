@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["platforms/windows-shell"]
 members = [
     "crates/qiyu-core",
     "crates/qiyu-ffi",

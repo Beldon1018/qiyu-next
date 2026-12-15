@@ -77,8 +77,14 @@ session. Errors carry one code in `error` from `invalid`, `unavailable`, `busy`,
 
 ## Backup and restore
 
-Settings → Modules & Services provides **Export Backup…** and **Import Backup…**
-on both native shells. A backup is a UTF-8 JSON file of at most 16 MiB with a
+On Windows, **Settings → Privacy & Data** provides **Export Backup…** and
+**Import Backup…**. On macOS these remain in **Modules & Services**.
+The settings document includes `frameRateLimit` (0 for display sync, otherwise
+15–240, default 60) and `notch` (default false). Earlier settings receive the
+defaults when read. Builds from before these fields were added can reject
+updated settings because the document validator disallows unknown fields.
+
+A backup is a UTF-8 JSON file of at most 16 MiB with a
 stable envelope:
 
 ```json

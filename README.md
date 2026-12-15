@@ -8,12 +8,41 @@ It is intentionally not a refactor of the old Qiyu/Jarvis repository. The old
 project remains the shipping baseline while this repository establishes a new
 core, new native shells, new design tokens, and a new release pipeline.
 
+## Unified desktop UI shell (Windows + macOS)
+
+Both macOS and Windows now use the owner's **jarvis-desktop** Rust + egui shell
+(MIT), imported as `platforms/windows-shell/`. It provides the exact same UI
+on both platforms: pixel-sampled theme colors, glass materials, notch and
+capsule shapes, peeking-cat pet animations, all pages and settings.
+
+The shell talks to this repository's backend through the stable C ABI of
+`qiyu_ffi.dll` on Windows and `libqiyu_ffi.dylib` on macOS (`crates/qiyu-ffi`
+→ `qiyu-storage` / `qiyu-core` / `qiyu-mail`). On startup it runs a real
+SQLite probe against the new storage layer and logs `qiyu-next storage backend:
+linked via FFI` into the config directory. See [`docs/UI-SHELL.md`](docs/UI-SHELL.md)
+for the build steps and the staged backend migration plan.
+
+Shared preferences (dock, scale, shape, language, pet, notifications, health
+reminders) mirror into the qiyu-next SQLite store, and the shell ships data
+commands: `--next-backup`, `--next-restore`, `--next-selftest` and
+`--next-sync-test`. Mail uses the shared `qiyu-mail` TLS/IMAP session and
+verification-code policy; Windows AccessKit covers the island and the separate
+Settings window; update metadata/downloads are checked against the shared
+SHA-256 manifest contract. Build helpers live in
+`scripts/prepare-windows-shell-backend.ps1`, `scripts/package-windows-shell.ps1`,
+`scripts/prepare-macos-shell-backend.sh` and `scripts/package-macos-shell.sh`;
+see `docs/UI-SHELL.md` for details and remaining parity work.
+
+The previous WPF shell (`platforms/windows/src/Qiyu.App`) and Swift/AppKit macOS
+shell (`platforms/macos`) remain as reference implementations until migration
+parity checks complete.
+
 ## Goals
 
 - Pixel-consistent island and HUD design on macOS and Windows
 - Native window behavior: click-through, non-activating, always-on-top
 - Shared Rust domain and layout engine
-- Swift/AppKit macOS shell and WPF/Win32 Windows shell
+- One shared Rust + egui shell on both macOS and Windows, backed by qiyu-next
 - Open-source, contribution-friendly architecture
 - No AI agent page and no plugin marketplace in the core product
 
@@ -85,27 +114,33 @@ the progress block. CI verifies that the block is current.
 crates/qiyu-core       Pure domain and layout
 crates/qiyu-ffi        C ABI for native shells
 design/                Shared colors, geometry, spacing, motion
-platforms/macos/       Swift + AppKit
-platforms/windows/     C# + WPF + Win32
+platforms/windows-shell/  Shared Rust + egui desktop UI (Windows + macOS)
+platforms/macos/       Legacy Swift + AppKit reference
+platforms/windows/     Legacy C# + WPF + Win32 reference
 docs/                  Architecture and contribution specs
 tests/visual/          Visual parity fixtures (planned)
 ```
 
 ## Release packaging
 
+Unified shell (recommended):
+
 ```bash
-./platforms/macos/scripts/build-universal-app.sh
-./platforms/macos/scripts/build-dmg.sh
+# macOS Universal (.app + DMG + ZIP + SHA-256, backend libqiyu_ffi.dylib bundled)
+zsh scripts/package-macos-shell.sh 0.1.0-shell3
 ```
 
 On Windows:
 
 ```powershell
-./platforms/windows/scripts/package-portable.ps1 -Version 0.1.0
+./scripts/package-windows-shell.ps1 -Version 0.1.0-shell3 -Build -FastRelease
 ```
 
-Every push to `main` produces downloadable DMG/ZIP workflow artifacts. Matching
-`v*` tags create a draft GitHub Release with SHA-256 sidecars and SBOM. See
+Legacy reference shells still build with `platforms/macos/scripts/build-dmg.sh`
+and `platforms/windows/scripts/package-portable.ps1`.
+
+Every push to `main` produces downloadable workflow artifacts. Matching `v*`
+tags create a draft GitHub Release with SHA-256 sidecars and SBOM. See
 [`docs/RELEASING.md`](docs/RELEASING.md). Current packages are unsigned/ad-hoc
 signed development builds until Developer ID, notarization and Windows
 Authenticode credentials are configured.
@@ -132,23 +167,31 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ### macOS
 
-Requires macOS 13+ and Swift 6 command-line tools.
+Requires macOS 13+, Rust stable with both `x86_64-apple-darwin` and
+`aarch64-apple-darwin` targets. The unified shell renders the same UI as Windows.
 
 ```bash
-platforms/macos/scripts/build-app.sh
-open platforms/macos/.build/QiyuNext.app
+zsh scripts/prepare-macos-shell-backend.sh --universal
+cd platforms/windows-shell
+cargo build --release --locked --bin qiyu
 ```
+
+Build the Universal `.app`/DMG/ZIP with `zsh scripts/package-macos-shell.sh`.
+The legacy Swift shell still requires Swift 6 (`platforms/macos/scripts/build-app.sh`)
+but is no longer the default macOS UI.
 
 ### Windows
 
-Requires Windows 10/11, Rust MSVC, and .NET 8 SDK.
+Requires Windows 10/11 and Rust MSVC. The shipping Windows UI is the unified
+Rust + egui shell, not the legacy WPF shell.
 
 ```powershell
-platforms\windows\scripts\build-app.ps1
+./scripts/prepare-windows-shell-backend.ps1 -Release
+./scripts/package-windows-shell.ps1 -Version 0.1.0-shell3 -Build -FastRelease
 ```
 
-Cross-platform source validation can use the Windows targeting mode, but WPF
-runtime validation must still happen on Windows.
+The legacy WPF shell still requires .NET 8 SDK and builds with
+`platforms\windows\scripts\build-app.ps1`.
 
 ## Dock smoke test
 

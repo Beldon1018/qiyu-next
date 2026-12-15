@@ -1,73 +1,44 @@
 # Packaging and releases
 
-## macOS Universal app
+## Unified desktop shell (Windows + macOS)
 
-Build both Rust targets and combine the static libraries with `lipo`, then build
-the Swift release executable for both architectures:
+The default shipping UI on both platforms is the shared Rust + egui shell in
+`platforms/windows-shell/`.
 
-```bash
-./platforms/macos/scripts/build-universal-app.sh
-```
+### macOS Universal app / DMG / ZIP
 
-The output is `outputs/release/<version>/macos-universal/QiyuNext.app`. The
-script verifies:
-
-- Mach-O architectures `x86_64` and `arm64`
-- minimum macOS version `13.0`
-- application bundle signature
-- bundled font resources
-
-The current community build is ad-hoc signed. Developer ID signing and
-notarization remain I02/I03 and require repository credentials.
-
-## macOS DMG
+Requires macOS 13+, Rust stable with `x86_64-apple-darwin` and
+`aarch64-apple-darwin`, and Xcode command-line tools:
 
 ```bash
-./platforms/macos/scripts/build-dmg.sh
+zsh scripts/package-macos-shell.sh 0.1.0-shell3
 ```
 
-The compressed UDIF disk image is written to:
+The script builds the universal `qiyu-ffi` dynamic library, builds both shell
+architectures, and writes under `outputs/release/<version>/macos-universal/`:
 
-```text
-outputs/release/<version>/QiyuNext-<version>-macos-universal.dmg
-```
+- `QiyuNext.app` (contains `Contents/Frameworks/libqiyu_ffi.dylib`)
+- `QiyuNext-<version>-macos-universal.dmg`
+- `QiyuNext-<version>-macos-universal.zip`
+- `SHA256SUMS-macos.txt` and the ZIP `.sha256` sidecar
 
-It contains `Qiyu Next.app` and an Applications shortcut. The script verifies
-the image and generates a SHA-256 sidecar. The image is ad-hoc signed until the
-Developer ID/notarization work is completed.
+It verifies the Universal architectures, `@rpath/libqiyu_ffi.dylib` linkage,
+and the ad-hoc/delegated code signature. Developer ID signing and notarization
+still require repository credentials. The legacy Swift app under
+`platforms/macos` is kept for reference only.
 
-## Windows portable ZIP
+### Windows portable ZIP
 
 On Windows:
 
 ```powershell
-./platforms/windows/scripts/package-portable.ps1 -Version 0.1.0
+./scripts/package-windows-shell.ps1 -Version 0.1.0-shell3 -Build -FastRelease
 ```
 
-The script builds the Rust DLL, publishes a self-contained `win-x64` WPF app,
-and creates:
-
-```text
-outputs/release/<version>/QiyuNext-<version>-windows-x64.zip
-outputs/release/<version>/QiyuNext-<version>-windows-x64.zip.sha256
-```
-
-The ZIP includes the executable, .NET runtime, `qiyu_ffi.dll`, licenses, SBOM and
-portable launch notes. It does not require a separate .NET installation. Current
-builds are unsigned until I08 code signing is available.
-
-## Windows MSIX
-
-On a Windows machine with the Windows SDK:
-
-```powershell
-./platforms/windows/installer/msix/build-msix.ps1 -Version 0.1.0
-```
-
-The script stages the portable output, writes a full-trust desktop manifest,
-packs the MSIX with `MakeAppx.exe`, and writes a SHA-256 sidecar. The development
-publisher string is not a production signing identity; installation requires a
-certificate trusted by the target device.
+This produces `outputs/release/<version>/windows-x64/publish/` and
+`QiyuNext-<version>-windows-x64.zip` with `qiyu.exe`, `qiyu_ffi.dll`, licenses,
+SBOM and portable notes. The legacy WPF/MSIX flow remains in
+`platforms/windows` as reference.
 
 ## GitHub Actions
 

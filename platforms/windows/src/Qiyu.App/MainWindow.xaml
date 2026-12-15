@@ -13,7 +13,5 @@
         ShowActivated="False"
         Topmost="True"
         WindowStartupLocation="Manual">
-    <Grid Background="Transparent">
-        <local:IslandCanvas x:Name="Island" />
-    </Grid>
+    <local:IslandCanvas x:Name="Island" />
 </Window>

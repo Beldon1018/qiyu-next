@@ -21,7 +21,10 @@ try
     Check(first.IsPersistent && first.Value is { Dock: "bottom", Language: "simplifiedChinese",
         CalendarEnabled: true, Scale: 1, MailPort: 993, WeatherCity: "杭州", NotificationPreview: "titleOnly" }, "import");
     var stale = Open();
-    Check(first.Save(first.Value with { Dock = "right", ModuleOrder = ["today", "tasks"] }), "save");
+    Check(first.Value is { FrameRateLimit: 60, Notch: false }, "legacy display defaults");
+    var placement = new IslandPosition("DISPLAY2", true, .125, .78);
+    Check(first.Save(first.Value with { Dock = "right", ModuleOrder = ["today", "tasks"], FrameRateLimit = 144,
+        Notch = true, MinimalNotch = true, Placement = placement }), "save");
     Check(!stale.Save(defaults) && LocalStorage.HasFailures, "stale writer");
     Check(Open().Value is { Dock: "right", ModuleOrder: ["today", "tasks"] }, "reopen");
     Check(File.ReadAllText(file) == legacy, "preserve original");
@@ -45,7 +48,12 @@ try
     Check(!backupText.Contains("mailPassword", StringComparison.Ordinal)
         && !backupText.Contains("verificationCode", StringComparison.Ordinal)
         && !backupText.Contains("credential", StringComparison.Ordinal), "backup privacy");
+    var change = Open();
+    Check(change.Save(change.Value with { FrameRateLimit = 0, Notch = false, MinimalNotch = false, Placement = null }), "select match display");
+    Check(Open().Value is { FrameRateLimit: 0, Notch: false }, "reopen display sync");
     LocalStorage.ImportBackupData(backup, root);
+    Check(Open().Value is { FrameRateLimit: 144, Notch: true }, "display preferences backup");
+    Check(Open().Value is { MinimalNotch: true } restored && restored.Placement == placement, "island position restore");
     Check(Directory.GetFiles(Path.Combine(root, "backups"), "*.json").Length > 0, "recovery backup");
     backupNode["schemaVersion"] = 2;
     var future = JsonSerializer.SerializeToUtf8Bytes(backupNode);

@@ -14,7 +14,7 @@ internal readonly record struct PixelRect(int Left, int Top, int Right, int Bott
         Height / scale);
 }
 
-internal readonly record struct MonitorSnapshot(PixelRect Monitor, PixelRect Work, uint Dpi);
+internal readonly record struct MonitorSnapshot(string Device, PixelRect Monitor, PixelRect Work, uint Dpi);
 
 internal static class MonitorService
 {
@@ -43,6 +43,7 @@ internal static class MonitorService
         public NativeRect Monitor;
         public NativeRect Work;
         public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
     }
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -50,9 +51,6 @@ internal static class MonitorService
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
 
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
@@ -76,13 +74,18 @@ internal static class MonitorService
         return (point.X, point.Y);
     }
 
-    public static MonitorSnapshot Current(IntPtr hwnd)
+    public static MonitorSnapshot Selected(IntPtr hwnd, string device)
     {
-        var point = new NativePoint();
-        var hasCursor = GetCursorPos(out point);
-        var monitor = hasCursor
-            ? MonitorFromPoint(point, MonitorDefaultToNearest)
-            : MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+        var display = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(screen =>
+            string.Equals(screen.DeviceName, device, StringComparison.OrdinalIgnoreCase))
+            ?? System.Windows.Forms.Screen.PrimaryScreen;
+        var bounds = display?.Bounds ?? default;
+        return At(hwnd, (bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2));
+    }
+
+    public static MonitorSnapshot At(IntPtr hwnd, (int X, int Y) pixels)
+    {
+        var monitor = MonitorFromPoint(new NativePoint { X = pixels.X, Y = pixels.Y }, MonitorDefaultToNearest);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         if (!GetMonitorInfo(monitor, ref info))
         {
@@ -118,6 +121,7 @@ internal static class MonitorService
         }
 
         return new MonitorSnapshot(
+            info.Device,
             new PixelRect(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom),
             new PixelRect(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom),
             dpi == 0 ? 96u : dpi);

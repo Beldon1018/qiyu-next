@@ -63,69 +63,49 @@ jobs:
           path: sbom/qiyu-next.cdx.json
 
   macos:
-    name: macOS shell
+    name: macOS shell (unified egui)
     runs-on: macos-15
+    env:
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install ripgrep
-        run: command -v rg >/dev/null || brew install ripgrep
-      - name: Build app bundle
-        run: ./platforms/macos/scripts/build-app.sh
-      - name: Verify signature
-        run: codesign --verify --deep --strict --verbose=2 platforms/macos/.build/QiyuNext.app
-      - name: Isolated SQLite migration smoke
-        run: QIYU_STORAGE_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
-      - name: Launch recovery marker smoke
-        run: QIYU_LAUNCH_RECOVERY_SMOKE=1 platforms/macos/.build/QiyuNext.app/Contents/MacOS/QiyuNext
-      - name: Shared network policy smoke
-        run: ./scripts/macos-network-smoke.sh
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - name: Prepare qiyu-next backend bridge (universal debug)
+        run: zsh scripts/prepare-macos-shell-backend.sh --universal --debug
+      - name: Check unified shell
+        working-directory: platforms/windows-shell
+        run: cargo check --locked --bin qiyu --config profile.dev.codegen-units=16
+      - name: Backend, mail and update tests
+        working-directory: platforms/windows-shell
+        shell: bash
         env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Diagnostics redaction and log rotation smoke
-        run: ./scripts/macos-diagnostics-smoke.sh
+          QIYU_NEXT_SYNC: "0"
+        run: |
+          cargo test --locked --lib --config profile.test.codegen-units=16 -- --test-threads=1 next_sync:: updates:: mail:: otp::
+      - name: Build universal app bundle and validate dynamic backend
         env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Permission policy and window smoke
-        run: ./scripts/macos-permission-smoke.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Long-run memory growth smoke
-        run: ./scripts/macos-long-run-smoke.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Productivity smoke
-        run: ./scripts/macos-productivity-smoke.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Clipboard smoke
-        run: ./scripts/macos-clipboard-smoke.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Shelf visual regression
-        run: ./scripts/macos-shelf-regression.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-        continue-on-error: true
-      - name: Module order visual regression
-        run: ./scripts/macos-module-order-regression.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-        continue-on-error: true
-      - name: Mail credential smoke
-        run: ./scripts/macos-mail-credential-smoke.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-      - name: Mail visual regression
-        run: ./scripts/macos-mail-regression.sh
-        env:
-          QIYU_SKIP_BUILD: "1"
-        continue-on-error: true
+          QIYU_VERSION: "0.1.0"
+          QIYU_OUTPUT_ROOT: ${{ github.workspace }}/outputs/release/ci
+          QIYU_PROFILE: debug
+          QIYU_BACKEND_PROFILE: debug
+        run: zsh scripts/package-macos-shell.sh
+      - name: Run packaged backend self-test
+        run: |
+          APP="outputs/release/ci/QiyuNext.app"
+          mkdir -p "$RUNNER_TEMP/qiyu-macos-profile" "$RUNNER_TEMP/qiyu-macos-next" "$RUNNER_TEMP/qiyu-macos-selftest"
+          QIYU_DATA_DIR="$RUNNER_TEMP/qiyu-macos-profile" QIYU_NEXT_DATA_DIR="$RUNNER_TEMP/qiyu-macos-next" QIYU_NEXT_SYNC=1 \
+            "$APP/Contents/MacOS/qiyu" --next-selftest "$RUNNER_TEMP/qiyu-macos-selftest"
+          test -f "$APP/Contents/Frameworks/libqiyu_ffi.dylib"
+          otool -L "$APP/Contents/MacOS/qiyu" | grep '@rpath/libqiyu_ffi.dylib'
+          codesign --verify --deep --strict "$APP"
+          cat "$RUNNER_TEMP/qiyu-macos-profile/qiyu-next-store.log"
       - uses: actions/upload-artifact@v4
         with:
           name: qiyu-next-macos
           if-no-files-found: error
-          path: platforms/macos/.build/QiyuNext.app
+          path: outputs/release/ci/QiyuNext.app
 
   windows:
     name: Windows shell
@@ -152,6 +132,8 @@ jobs:
           if ((Get-Content $smoke -Raw) -ne "QIYU_WINDOWS_SMOKE_OK") { throw "Windows shell smoke failed" }
       - name: SQLite bridge and migration smoke
         run: dotnet run --project platforms/windows/tests/StorageSmoke -c Release
+      - name: Animation timing and frame limits
+        run: dotnet run --project platforms/windows/tests/MotionSmoke -c Release
       - name: Permission, network, and diagnostics policy smoke
         run: dotnet run --project platforms/windows/tests/PermissionSmoke -c Release
       - uses: actions/upload-artifact@v4
@@ -159,3 +141,48 @@ jobs:
           name: qiyu-next-windows
           if-no-files-found: error
           path: platforms/windows/src/Qiyu.App/bin/**
+
+  windows-shell:
+    name: Windows egui shell
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Prepare qiyu-next backend bridge
+        shell: pwsh
+        run: ./scripts/prepare-windows-shell-backend.ps1 -Release
+      - name: Check shell build
+        working-directory: platforms/windows-shell
+        run: cargo check --locked --bin qiyu --config profile.dev.codegen-units=16
+      - name: Backend, mail, accessibility and update tests
+        working-directory: platforms/windows-shell
+        shell: pwsh
+        env:
+          QIYU_NEXT_SYNC: "0"
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          $env:PATH = "$PWD\crates\qiyu-backend-bridge\native;$env:PATH"
+          cargo test --locked --lib --config profile.test.codegen-units=16 -- next_sync:: updates:: ui_tests::accessibility:: mail:: otp::
+      - name: Build debug shell and verify portable package layout
+        shell: pwsh
+        run: |
+          cargo build --locked --manifest-path platforms/windows-shell/Cargo.toml --bin qiyu --config profile.dev.codegen-units=16
+          if ($LASTEXITCODE -ne 0) { throw 'Shell build failed' }
+          ./scripts/package-windows-shell.ps1 -Version "ci-$env:GITHUB_SHA" -Executable "platforms/windows-shell/target/debug/qiyu.exe" -Dll "platforms/windows-shell/crates/qiyu-backend-bridge/native/qiyu_ffi.dll"
+          $publish = "outputs/release/ci-$env:GITHUB_SHA/windows-x64/publish"
+          foreach ($name in @('qiyu.exe', 'qiyu_ffi.dll', 'LICENSE', 'THIRD_PARTY_NOTICES.txt')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $publish $name))) { throw "Missing packaged file: $name" }
+          }
+      - name: PowerShell syntax
+        shell: pwsh
+        run: |
+          Get-ChildItem scripts,installer,platforms/windows-shell/scripts,platforms/windows-shell/installer -Filter *.ps1 -Recurse | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { throw ($errors | Out-String) }
+          }

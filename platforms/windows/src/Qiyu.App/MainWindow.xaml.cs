@@ -9,13 +9,12 @@ public partial class MainWindow : Window
     private HwndSource? _source;
     private IntPtr _handle;
     private System.Windows.Threading.DispatcherTimer? _monitorTimer;
-    private PixelRect? _lastMonitor;
-    private readonly double _scale = QiyuScale.Value;
+    private IslandPosition _position = QiyuSettingsStore.Position;
+    private double _scale = QiyuScale.Value;
     private uint _dock = DockSelection.Value;
     private bool _dragArmed;
     private bool _dragging;
     private bool _mediaSeeking;
-    private bool _freePlacement;
     private (int X, int Y) _dragCursor;
     private Point _grabOffset;
     private bool _pressedExpanded;
@@ -49,6 +48,8 @@ public partial class MainWindow : Window
         WindowsLaunchRecovery.Begin();
         InitializeComponent();
         _dock = Island.Dock;
+        if (Environment.GetEnvironmentVariable("QIYU_DOCK") != null)
+            _position = _position with { Floating = false };
         Island.SetPalette(_activeTheme.Palette);
         Loaded += OnLoaded;
         Island.SettingsRequested += OpenSettings;
@@ -96,6 +97,7 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(new Action(() => Island.ApplyTelemetrySnapshot(snapshot)));
         };
+        Island.OverviewVisibilityChanged += _telemetryManager.SetOverviewVisible;
         _telemetryManager.Start();
         _dailyManager = new WindowsDailyBriefingManager();
         _dailyManager.Changed += snapshot =>
@@ -154,8 +156,7 @@ public partial class MainWindow : Window
         };
         _monitorTimer.Tick += (_, _) =>
         {
-            if (_dragArmed) return;
-            RefreshMonitorIfNeeded();
+            if (_dragArmed || !IsVisible) return;
             RefreshOled();
             Island.RefreshClock();
         };
@@ -164,14 +165,14 @@ public partial class MainWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        PlaceOnCurrentMonitor();
+        RestorePlacement();
         _tray ??= new TrayController(
-            () => SetIslandVisible(!_userVisible),
-            OpenSettings,
-            OpenThemeEditor,
-            () => OpenAbout(true),
-            () => OpenAbout(),
-            () => Application.Current.Shutdown());
+            () => Dispatcher.BeginInvoke(new Action(() => SetIslandVisible(!_userVisible))),
+            () => Dispatcher.BeginInvoke(new Action(OpenSettings)),
+            () => Dispatcher.BeginInvoke(new Action(OpenThemeEditor)),
+            () => Dispatcher.BeginInvoke(new Action(() => OpenAbout(true))),
+            () => Dispatcher.BeginInvoke(new Action(() => OpenAbout())),
+            () => Dispatcher.BeginInvoke(new Action(() => Application.Current.Shutdown())));
         _tray.UpdateVisibility(_userVisible);
         _sessionMonitor?.Start();
         _productivityManager?.Start();
@@ -179,7 +180,7 @@ public partial class MainWindow : Window
             QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Shelf));
         _mailManager?.SetModuleEnabled(
             QiyuSettingsStore.ModulePreferences.IsEnabled(QiyuModule.Mail));
-        if (!QiyuSettingsStore.OnboardingCompleted)
+        if (!QiyuSettingsStore.OnboardingCompleted && Environment.GetEnvironmentVariable("QIYU_SMOKE") != "1")
         {
             Dispatcher.BeginInvoke(new Action(ShowOnboarding));
         }
@@ -189,20 +190,22 @@ public partial class MainWindow : Window
             {
                 var monitor = _handle == IntPtr.Zero
                     ? default
-                    : MonitorService.Current(_handle);
-                var lParam = new IntPtr((100 << 16) | 100);
+                    : MonitorService.Selected(_handle, _position.Display);
+                var bounds = Island.CurrentIslandRect;
+                var center = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
                 var ok = _handle != IntPtr.Zero
                     && NativeWindow.HasNonActivatingStyle(_handle)
+                    && AllowsTransparency && _source?.CompositionTarget?.BackgroundColor.A == 0
+                    && NativeWindow.HasNoSystemBackdrop(_handle)
                     && WindowsSessionMonitor.SmokeTest()
                     && monitor.Work.Width > 0
                     && monitor.Dpi >= 96
-                    && NativeWindow.HitTestScreenPoint(lParam, (_, _) => true)
-                        == NativeWindow.HtClient
-                    && NativeWindow.HitTestScreenPoint(lParam, (_, _) => false)
-                        == NativeWindow.HtTransparent
-                    && Island.Dock == DockSelection.Value
+                    && HitTestIsland(center) == NativeWindow.HtClient
+                    && HitTestIsland(new Point(1, 1)) == NativeWindow.HtTransparent
+                    && Island.Dock == _dock
                     && Island.CurrentIslandRect.Width > 0
-                    && Island.VisibleModules.Count > 0;
+                    && Island.VisibleModules.Count > 0
+                    && SmokeSettings();
                 var path = System.IO.Path.Combine(
                     System.IO.Path.GetTempPath(),
                     "qiyu-windows-smoke.txt");
@@ -216,7 +219,7 @@ public partial class MainWindow : Window
                 {
                     // The exit code remains the authoritative smoke result.
                 }
-                Application.Current.Shutdown();
+                Application.Current.Shutdown(ok ? 0 : 1);
             }));
         }
     }
@@ -226,11 +229,16 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         _handle = new WindowInteropHelper(this).Handle;
         NativeWindow.ApplyNonActivatingStyle(_handle);
-        NativeWindow.ApplyBackdrop(_handle);
+        NativeWindow.SetHideFromCapture(_handle, IslandUiPrefsStore.HideFromCapture);
+        // The HWND covers the entire animation canvas. Only IslandCanvas paints its surface;
+        // a system backdrop would fill the transparent area around the capsule as well.
         _source = HwndSource.FromHwnd(_handle);
         _source?.AddHook(WndProc);
-        PlaceOnCurrentMonitor();
+        RestorePlacement();
     }
+
+    private int HitTestIsland(Point point) => _dragging || Island.ContainsPoint(point)
+        ? NativeWindow.HtClient : NativeWindow.HtTransparent;
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -240,16 +248,16 @@ public partial class MainWindow : Window
                 unchecked((short)(lParam.ToInt64() & 0xffff)),
                 unchecked((short)((lParam.ToInt64() >> 16) & 0xffff))));
             handled = true;
-            return new IntPtr(_dragging || Island.ContainsPoint(point)
-                ? NativeWindow.HtClient
-                : NativeWindow.HtTransparent);
+            return new IntPtr(HitTestIsland(point));
         }
 
-        if (msg == NativeWindow.WmDisplayChange || msg == NativeWindow.WmDpiChanged)
+        if (msg == NativeWindow.WmDisplayChange || msg == NativeWindow.WmDpiChanged ||
+            (msg == NativeWindow.WmSettingChange && wParam.ToInt32() == 47)) // SPI_SETWORKAREA
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (!_dragArmed && !_freePlacement) PlaceOnCurrentMonitor();
+                if (!_dragArmed && IsVisible) RestorePlacement();
+                if (msg == NativeWindow.WmDisplayChange) _settingsWindow?.RefreshDisplays();
             }));
         }
         else if (msg == NativeWindow.WmSettingChange)
@@ -288,7 +296,7 @@ public partial class MainWindow : Window
             ReleaseKeyboardFocus(collapse: false);
             if (!_dragArmed) return;
         }
-        var monitor = MonitorService.Current(_handle);
+        var monitor = MonitorService.At(_handle, cursor);
         var dpi = monitor.Dpi / 96.0;
         var work = monitor.Work;
         var compact = Island.CompactRect;
@@ -310,8 +318,8 @@ public partial class MainWindow : Window
         if (_dragging)
         {
             _dragging = false;
-            if (IsVisible && _handle != IntPtr.Zero) PlaceFloating(MonitorService.Current(_handle));
             Island.FinishCompactDrag(Island.MainIslandContainsPoint(e.GetPosition(Island)));
+            if (IsVisible && _handle != IntPtr.Zero) RestorePlacement();
         }
         else Island.SetExpanded(_keyboardEngaged);
     }
@@ -335,8 +343,15 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Island.ShowingOverview || Island.CurrentModule != QiyuModule.Music || e.Delta == 0) return;
-        _mediaManager?.AdjustSystemVolume(e.Delta > 0 ? 0.04 : -0.04);
+        if (e.Delta == 0) return;
+        if (!Island.ShowingOverview && Island.CurrentModule == QiyuModule.Music)
+        {
+            _mediaManager?.AdjustSystemVolume(e.Delta > 0 ? 0.04 : -0.04);
+        }
+        else
+        {
+            Island.CycleModule(e.Delta < 0);
+        }
         e.Handled = true;
     }
 
@@ -361,7 +376,7 @@ public partial class MainWindow : Window
         _dragArmed = true;
         _dragging = false;
         _dragCursor = MonitorService.CursorPixels();
-        _dragThreshold = 4 * MonitorService.Current(_handle).Dpi / 96.0;
+        _dragThreshold = 4 * MonitorService.At(_handle, _dragCursor).Dpi / 96.0;
         var capsule = Island.CompactRect;
         _grabOffset = capsule.Contains(point)
             ? new Point(point.X - capsule.X, point.Y - capsule.Y)
@@ -385,14 +400,15 @@ public partial class MainWindow : Window
         Keyboard.Focus(Island);
     }
 
-    private void ReleaseKeyboardFocus(bool collapse = true)
+    private void ReleaseKeyboardFocus(bool collapse = true, bool restoreForeground = true)
     {
         if (!_keyboardEngaged) return;
         _keyboardEngaged = false;
         if (collapse) Island.SetExpanded(false);
         if (_handle != IntPtr.Zero) NativeWindow.ApplyNonActivatingStyle(_handle);
+        NativeWindow.SetHideFromCapture(_handle, IslandUiPrefsStore.HideFromCapture);
         Keyboard.ClearFocus();
-        if (_previousForeground != _handle)
+        if (restoreForeground && _previousForeground != _handle)
         {
             NativeWindow.RestoreForegroundWindow(_previousForeground);
         }
@@ -402,6 +418,12 @@ public partial class MainWindow : Window
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (!_keyboardEngaged) return;
+        if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            OpenSettings();
+            return;
+        }
         var handled = true;
         switch (e.Key)
         {
@@ -457,7 +479,8 @@ public partial class MainWindow : Window
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
-        if (_keyboardEngaged) ReleaseKeyboardFocus();
+        // The newly activated window (including Settings) already owns the foreground.
+        if (_keyboardEngaged) ReleaseKeyboardFocus(restoreForeground: false);
     }
 
     private void OnIslandMouseUp(object sender, MouseButtonEventArgs e)
@@ -465,6 +488,7 @@ public partial class MainWindow : Window
         if (_mediaSeeking)
         {
             _mediaSeeking = false;
+            Island.UpdateMediaSeek(e.GetPosition(Island));
             Island.ReleaseMouseCapture();
             var position = Island.CommitMediaSeek();
             if (position is double milliseconds)
@@ -489,39 +513,17 @@ public partial class MainWindow : Window
         Island.ReleaseMouseCapture();
         if (dragged)
         {
-            var monitor = MonitorService.Current(_handle);
-            var scale = monitor.Dpi / 96.0;
-            var work = monitor.Work.ToDip(scale);
-            var nearest = PanelBridge.NearestDock(
-                work.X,
-                work.Y,
-                work.Width,
-                work.Height,
-                cursor.X / scale,
-                cursor.Y / scale);
-            if (nearest is uint dock)
-            {
-                _freePlacement = false;
-                _dock = dock;
-                QiyuSettingsStore.Dock = dock switch
-                {
-                    1 => "bottom",
-                    2 => "left",
-                    3 => "right",
-                    _ => "top"
-                };
-                Island.SetDock(dock);
-                PlaceOnCurrentMonitor();
-            }
-            else
-            {
-                PlaceFloating(monitor);
-            }
+            DropIsland(cursor);
             Island.FinishCompactDrag(Island.MainIslandContainsPoint(e.GetPosition(Island)));
         }
         else
         {
             var local = e.GetPosition(Island);
+            if (_pressedExpanded && Island.SettingsContainsPoint(local))
+            {
+                OpenSettings();
+                return;
+            }
             EngageKeyboardFocus();
             Island.SetExpanded(true);
             if (_pressedExpanded) Island.HandleNonDragClick(local);
@@ -536,7 +538,7 @@ public partial class MainWindow : Window
     {
         if (!Island.ContainsPoint(e.GetPosition(Island))) return;
         e.Handled = true;
-        OpenThemeEditor();
+        OpenSettings();
     }
 
     private void OpenThemeEditor()
@@ -557,6 +559,7 @@ public partial class MainWindow : Window
             {
                 _activeTheme = theme;
                 Island.SetPalette(theme.Palette);
+                _settingsWindow?.SyncTheme(theme);
             },
             theme =>
             {
@@ -647,14 +650,44 @@ public partial class MainWindow : Window
         Clipboard.SetText(_mailManager.CurrentCode);
     }
 
+    private bool SmokeSettings()
+    {
+        OpenSettings();
+        var settings = _settingsWindow;
+        if (settings is not { IsVisible: true }) return false;
+        settings.WindowState = WindowState.Minimized;
+        OpenSettings();
+        return _settingsWindow == settings && settings.WindowState == WindowState.Normal && settings.SmokeTest();
+    }
+
     private void OpenSettings()
     {
-        if (_settingsWindow is not null)
+        ReleaseKeyboardFocus(restoreForeground: false);
+        if (_settingsWindow is null)
         {
-            _settingsWindow.Activate();
-            return;
+            var settings = CreateSettingsWindow();
+            if (Environment.GetEnvironmentVariable("QIYU_SMOKE") == "1")
+            {
+                settings.ShowActivated = false;
+                settings.ShowInTaskbar = false;
+                settings.Opacity = 0;
+            }
+            settings.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow = settings;
         }
-        var settings = new SettingsWindow(
+        var window = _settingsWindow;
+        if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+        if (!window.IsVisible) window.Show();
+        if (window.WindowState == WindowState.Normal) CenterSettings(window);
+        if (window.ShowActivated)
+        {
+            NativeWindow.BringToFront(window);
+        }
+    }
+
+    private SettingsWindow CreateSettingsWindow()
+    {
+        return new SettingsWindow(
             _activeTheme,
             _dock,
             QiyuSettingsStore.Scale,
@@ -672,14 +705,8 @@ public partial class MainWindow : Window
                 _activeTheme = theme;
                 Island.SetPalette(theme.Palette);
             },
-            dock =>
-            {
-                _freePlacement = false;
-                _dock = dock;
-                Island.SetDock(dock);
-                PlaceOnCurrentMonitor();
-            },
-            _ => { },
+            PositionChanged,
+            ApplyScale,
             _ => Island.RefreshMotionPreference(),
             preference => Island.ApplyMascotPreference(preference),
             _ => { },
@@ -699,10 +726,26 @@ public partial class MainWindow : Window
             OpenPermissions,
             SetIslandVisible,
             OpenThemeEditor,
-            () => OpenAbout());
-        settings.Closed += (_, _) => _settingsWindow = null;
-        _settingsWindow = settings;
-        settings.Show();
+            () => OpenAbout(),
+            Island.SetFrameRateLimit,
+            shape =>
+            {
+                Island.SetShape(shape);
+                RestorePlacement();
+            },
+            skin => Island.SetSkin(skin),
+            lyrics =>
+            {
+                Island.SetIslandLyrics(lyrics);
+                RestorePlacement();
+            });
+    }
+
+    private void ApplyScale(double scale)
+    {
+        _scale = scale;
+        Island.SetScale(scale);
+        RestorePlacement();
     }
 
     private void OpenPermissions()
@@ -805,6 +848,7 @@ public partial class MainWindow : Window
 
     private void SetSystemAvailable(bool available)
     {
+        if (_systemAvailable == available) return;
         _systemAvailable = available;
         UpdateEffectiveVisibility();
     }
@@ -815,8 +859,10 @@ public partial class MainWindow : Window
         if (visible)
         {
             Show();
+            Island.RefreshClock();
+            RefreshOled();
             Island.ResumeMascotAnimation();
-            if (!_freePlacement) PlaceOnCurrentMonitor();
+            RestorePlacement();
         }
         else
         {
@@ -844,7 +890,7 @@ public partial class MainWindow : Window
 
     private void RefreshOled()
     {
-        if (Environment.GetEnvironmentVariable("QIYU_OLED_SHIFT") == "0")
+        if (Environment.GetEnvironmentVariable("QIYU_OLED_SHIFT") != "1")
         {
             Island.SetOledOffset(new QiyuOffset(0, 0));
             return;
@@ -893,6 +939,7 @@ public partial class MainWindow : Window
         _notificationManager = null;
         _bluetoothManager?.Dispose();
         _bluetoothManager = null;
+        if (_telemetryManager != null) Island.OverviewVisibilityChanged -= _telemetryManager.SetOverviewVisible;
         _telemetryManager?.Dispose();
         _telemetryManager = null;
         _dailyManager?.Dispose();
@@ -907,40 +954,5 @@ public partial class MainWindow : Window
         _mailManager = null;
     }
 
-    private void RefreshMonitorIfNeeded()
-    {
-        if (_handle == IntPtr.Zero || _dragging || _dragArmed || _freePlacement) return;
-        var monitor = MonitorService.Current(_handle).Monitor;
-        if (_lastMonitor != monitor)
-        {
-            PlaceOnCurrentMonitor();
-        }
-    }
 
-    private void PlaceFloating(MonitorSnapshot monitor)
-    {
-        var dpi = monitor.Dpi / 96.0;
-        var work = monitor.Work.ToDip(dpi);
-        var anchor = Island.PointToScreen(Island.CompactRect.TopLeft);
-        var fit = PanelBridge.Floating(work, anchor.X / dpi, anchor.Y / dpi, _dock, _scale);
-        _freePlacement = true;
-        _dock = fit.Dock switch { "bottom" => 1u, "left" => 2u, "right" => 3u, _ => 0u };
-        Island.SetDock(_dock);
-        Island.SetFloatingShift(fit.ShiftX, fit.ShiftY);
-        NativeWindow.MoveInPixels(_handle, fit.Window.X * dpi, fit.Window.Y * dpi);
-    }
-
-    private void PlaceOnCurrentMonitor()
-    {
-        if (_handle == IntPtr.Zero) return;
-        var monitor = MonitorService.Current(_handle);
-        _lastMonitor = monitor.Monitor;
-        Island.SetFloatingShift(0, 0);
-        var scale = monitor.Dpi / 96.0;
-        var work = monitor.Work.ToDip(scale);
-        var placement = PanelBridge.Load(work.X, work.Y, work.Width, work.Height, _dock, 0, _scale);
-        Width = QiyuTokens.CanvasWidth * _scale;
-        Height = QiyuTokens.CanvasHeight * _scale;
-        NativeWindow.MoveInPixels(_handle, placement.Window.X * scale, placement.Window.Y * scale);
-    }
 }

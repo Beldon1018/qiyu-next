@@ -1,17 +1,18 @@
 # Installers
 
-## macOS
+## Unified shell (Windows + macOS)
 
-`platforms/macos/scripts/build-dmg.sh` builds a universal UDZO disk image with
-an Applications link, checksum sidecar, and ad-hoc development signature.
-Developer ID signing and notarization require credentials that are intentionally
-not stored in the repository.
+The shipping UI on both platforms is the shared Rust + egui shell in
+`platforms/windows-shell/`.
 
-## Windows portable ZIP
+- macOS: `zsh scripts/package-macos-shell.sh 0.1.0-shell3` builds a Universal
+  `.app` (with `Contents/Frameworks/libqiyu_ffi.dylib`), DMG, ZIP and checksums.
+- Windows: `./scripts/package-windows-shell.ps1 -Version 0.1.0-shell3 -Build -FastRelease`
+  builds `qiyu.exe` + `qiyu_ffi.dll` and a portable ZIP plus SHA-256 sidecar.
 
-`platforms/windows/scripts/package-portable.ps1` publishes a self-contained
-win-x64 build and writes a ZIP plus SHA-256 sidecar. It is the lowest-friction
-development artifact and does not require an installer runtime.
+Developer ID signing/notarization and Authenticode credentials are intentionally
+not stored in the repository. The legacy Swift and WPF/MSIX flows below remain
+as reference implementations.
 
 ## Windows MSIX
 

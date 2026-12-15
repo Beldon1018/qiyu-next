@@ -19,6 +19,16 @@ enum QiyuSettingsStore {
     struct Settings: Codable {
         var dock: String?
         var scale: Double?
+        var frameRateLimit: Int?
+        var notch: Bool?
+        var minimalNotch: Bool?
+        struct Placement: Codable {
+            var display: String
+            var floating: Bool
+            var x: Double
+            var y: Double
+        }
+        var placement: Placement?
         var reduceMotion: String?
         var mascot: String?
         var language: String?

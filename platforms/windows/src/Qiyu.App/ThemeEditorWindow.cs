@@ -36,12 +36,11 @@ internal sealed class ThemeEditorWindow : Window
 
         Title = L10n.T("Theme Editor…");
         Width = 620;
-        Height = 700;
+        Height = Math.Min(740, SystemParameters.WorkArea.Height);
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        Topmost = true;
-        FontFamily = QiyuFonts.Family;
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
         BuildInterface();
         _loading = true;
         var builtInIndex = ThemeStore.BuiltIns
@@ -62,7 +61,7 @@ internal sealed class ThemeEditorWindow : Window
         var root = new StackPanel { Margin = new Thickness(28) };
         AddBlock(root, new TextBlock
         {
-            Text = L10n.T("Theme Tokens"),
+            Text = L10n.T("Theme Editor"),
             FontSize = 24,
             FontWeight = FontWeights.SemiBold
         });
@@ -87,9 +86,9 @@ internal sealed class ThemeEditorWindow : Window
         AddBlock(root, FormRow(L10n.T("Name"), _nameBox));
 
         var colors = new Grid();
-        colors.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
+        colors.ColumnDefinitions.Add(new ColumnDefinition());
         colors.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-        colors.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) });
+        colors.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         for (var index = 0; index < QiyuThemeRoles.All.Length; index++)
         {
             var role = QiyuThemeRoles.All[index];
@@ -107,7 +106,8 @@ internal sealed class ThemeEditorWindow : Window
                 BorderBrush = Brushes.DimGray,
                 BorderThickness = new Thickness(1)
             };
-            var box = new TextBox { Width = 130, Text = string.Empty };
+            var box = new TextBox { Width = 130, Margin = new Thickness(0, 2, 0, 2) };
+            System.Windows.Automation.AutomationProperties.SetName(box, role.Label());
             box.TextChanged += (_, _) => ColorTextChanged(role);
             Grid.SetRow(label, index);
             Grid.SetColumn(label, 0);
@@ -121,7 +121,11 @@ internal sealed class ThemeEditorWindow : Window
             _swatches[role] = swatch;
             _colorBoxes[role] = box;
         }
-        AddBlock(root, colors);
+        AddBlock(root, new Border
+        {
+            Child = colors, Background = (Brush)FindResource("Qiyu.Surface"),
+            Padding = new Thickness(16, 10, 16, 10), CornerRadius = new CornerRadius(8)
+        });
 
         _status.TextWrapping = TextWrapping.Wrap;
         _status.MinHeight = 42;
@@ -154,7 +158,7 @@ internal sealed class ThemeEditorWindow : Window
         buttons.Children.Add(cancel);
         buttons.Children.Add(_saveButton);
         AddBlock(root, buttons);
-        Content = new ScrollViewer { Content = root };
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     private static void AddBlock(Panel panel, UIElement child)

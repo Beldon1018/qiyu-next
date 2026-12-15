@@ -15,7 +15,8 @@ internal enum QiyuMascotPreference
     Curious,
     Sleepy,
     Alert,
-    Focus
+    Focus,
+    Hidden
 }
 
 internal static class QiyuSettingsStore
@@ -25,7 +26,7 @@ internal static class QiyuSettingsStore
 
     private static QiyuSettingsData Defaults =>
         new("top", 1.0, "automatic", "adaptive", "system", false, false, "full", false, "上海", false, false, false,
-            null, null, "", 993, "", "INBOX");
+            null, null, "", 993, "", "INBOX", 60, true, true, null);
 
     public static string Dock
     {
@@ -38,6 +39,26 @@ internal static class QiyuSettingsStore
         get => Math.Clamp(Data.Scale, 0.8, 1.4);
         set => Save(Data with { Scale = Math.Clamp(value, 0.8, 1.4) });
     }
+
+    public static int FrameRateLimit
+    {
+        get => Data.FrameRateLimit;
+        set => Save(Data with { FrameRateLimit = value == 0 ? 0 : Math.Clamp(value, 15, 240) });
+    }
+
+    public static IslandShape Shape
+    {
+        get => Data.MinimalNotch ? IslandShape.Minimal : Data.Notch ? IslandShape.Notch : IslandShape.Capsule;
+        set => Save(Data with { Notch = value != IslandShape.Capsule, MinimalNotch = value == IslandShape.Minimal });
+    }
+
+    public static IslandPosition Position => Data.Placement ?? new();
+
+    public static void SavePosition(uint dock, IslandPosition position) => Save(Data with
+    {
+        Dock = dock switch { 1 => "bottom", 2 => "left", 3 => "right", _ => "top" },
+        Placement = position
+    });
 
     public static QiyuReduceMotionMode ReduceMotionMode
     {
@@ -198,5 +219,8 @@ internal static class QiyuSettingsStore
         }
     }
 
-    private static void Save(QiyuSettingsData data) => Store.Save(data);
+    private static void Save(QiyuSettingsData data)
+    {
+        if (data != Data || LocalStorage.HasFailures) Store.Save(data);
+    }
 }

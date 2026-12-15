@@ -68,7 +68,7 @@
 - [x] C05 macOS 多屏跟随
 - [x] C06 macOS 显示器参数变化自动重定位
 - [x] C07 Windows `WS_EX_NOACTIVATE` / `WS_EX_TOOLWINDOW`（Windows native shell smoke 验证）
-- [x] C08 Windows 透明窗口和分层合成（WPF transparent window、DWM backdrop 和 native smoke 已通过）
+- [x] C08 Windows 透明窗口和分层合成（WPF 逐像素透明，原生烟测检查系统背景和胶囊内外命中）
 - [x] C09 Windows `WM_NCHITTEST` 岛体命中（native smoke 验证 island hit/transparent hit 返回值）
 - [x] C10 Windows 多屏跟随（MonitorFromPoint + 定时检测已接入，native smoke 验证 monitor/work/DPI）
 - [x] C11 Windows 每屏 DPI 与物理像素/DIP 转换（native smoke 验证 DPI/work area，PerMonitorV2 manifest 已构建）
@@ -92,7 +92,7 @@
 - [x] D03 自定义主题 Token 编辑器（双端编辑器、共享校验、实时预览、持久化和 mac screenshot）
 - [x] D04 双端统一字体资源和字体回退（Inter 资源、macOS 注册 smoke、Windows build）
 - [x] D05 统一 SVG 图标集（24×24 源文件覆盖六个模块及播放、音量、剪贴板等动作；validator 和共享 Path 原语通过）
-- [x] D06 毛玻璃、材质、阴影和边框系统（macOS HUD 材质、Scene shadow/rim、Windows DWM backdrop/fallback 和 native smoke）
+- [x] D06 毛玻璃、材质、阴影和边框系统（macOS HUD 材质、Scene shadow/rim、Windows 仅在灵动岛轮廓内绘制半透明表面）
 - [x] D07 左右肩角对称与 0.5px 几何约束（统一圆角矩形，无外翻肩角）
 - [x] D08 macOS Scene 渲染器覆盖 rect/text/circle/line
 - [x] D09 Windows Scene 渲染器覆盖 rect/text/circle/line（WPF native smoke 渲染和 build 通过）

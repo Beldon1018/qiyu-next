@@ -9,9 +9,9 @@ and new data paths.
 ## Layers
 
 ```text
-native UI shells
-    macOS: Swift + AppKit
-    Windows: C# + WPF/Win32
+desktop UI shell (shared)
+    macOS + Windows: Rust + egui (platforms/windows-shell)
+    legacy reference: Swift + AppKit / C# + WPF
         │
         │ JSON scene, storage and connector ABI
         ▼

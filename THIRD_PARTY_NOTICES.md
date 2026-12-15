@@ -27,3 +27,22 @@ into the platform-independent `qiyu-core` domain crate.
 
 `qiyu-storage` uses the system SQLite library on macOS and Linux. The Windows
 build links SQLite into the native Rust library.
+
+## Pet sprite artwork
+
+The animated pet sprite sheets under `platforms/windows/src/Qiyu.App/Assets/Pet/`
+come from the MIT-licensed xiaotang-daozai project and the owner's jarvis-desktop
+repository. Copyright belongs to its original authors; the MIT license terms
+continue to apply.
+
+
+## Windows UI shell and AccessKit
+
+- `platforms/windows-shell/` is imported from the owner's MIT-licensed
+  `jarvis-desktop` repository; its original `THIRD_PARTY_NOTICES.txt` and
+  `LICENSE` are retained inside that directory and shipped in the portable ZIP.
+- Windows accessibility uses AccessKit (`accesskit`, `accesskit_winit`,
+  `accesskit_windows`, MIT/Apache-2.0; see `platforms/windows-shell/Cargo.lock`).
+- The vendored `platforms/windows-shell/vendor/eframe` carries a small patch to
+  register an AccessKit adapter for immediate/secondary viewports (notably the
+  settings window). Upstream eframe is MIT/Apache-2.0.

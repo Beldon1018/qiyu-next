@@ -1,5 +1,7 @@
 # macOS Shell
 
+> 旧版说明：本目录的 Swift + AppKit 壳已作为参考保留。自 `0.1.0-shell3` 起，macOS 与 Windows 使用同一套 Rust + egui 界面壳（`platforms/windows-shell/`），并共用 qiyu-next 后端；构建和打包请见仓库根目录 `docs/UI-SHELL.md` 或运行 `zsh scripts/package-macos-shell.sh 0.1.0-shell3`。
+
 This is a Swift Package executable using AppKit. It intentionally avoids an
 Xcode project in the foundation so it can be built with command-line tools.
 

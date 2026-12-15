@@ -29,6 +29,16 @@ impl Document {
                 normalize_keys(&mut value)?;
                 let mut settings: Settings = serde_json::from_value(value)?;
                 settings.scale = settings.scale.clamp(0.8, 1.4);
+                if let Some(placement) = &mut settings.placement {
+                    placement.x = placement.x.clamp(0., 1.);
+                    placement.y = placement.y.clamp(0., 1.);
+                    if placement.display.len() > 64 {
+                        return Err(Error::Invalid);
+                    }
+                }
+                if settings.frame_rate_limit != 0 {
+                    settings.frame_rate_limit = settings.frame_rate_limit.clamp(15, 240);
+                }
                 if settings.mail_port == 0 {
                     settings.mail_port = 993;
                 }
@@ -106,10 +116,23 @@ fn normalize_keys(value: &mut Value) -> Result<(), Error> {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Placement {
+    display: String,
+    floating: bool,
+    x: f64,
+    y: f64,
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 struct Settings {
     dock: String,
     scale: f64,
+    frame_rate_limit: i32,
+    notch: bool,
+    minimal_notch: bool,
+    placement: Option<Placement>,
     reduce_motion: String,
     mascot: String,
     language: String,
@@ -134,6 +157,10 @@ impl Default for Settings {
         Self {
             dock: "top".into(),
             scale: 1.0,
+            frame_rate_limit: 60,
+            notch: false,
+            minimal_notch: false,
+            placement: None,
             reduce_motion: "automatic".into(),
             mascot: "adaptive".into(),
             language: "system".into(),

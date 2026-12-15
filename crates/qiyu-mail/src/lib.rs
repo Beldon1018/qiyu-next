@@ -1,3 +1,8 @@
+mod session;
+pub use session::{
+    needs_client_id, open_session, validate_endpoint, Auth, MailStream, SessionError,
+};
+
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
@@ -60,36 +65,14 @@ pub fn fetch_mail(config: &MailFetchConfig) -> MailFetchResponse {
 fn fetch_mail_inner(config: &MailFetchConfig) -> Result<MailFetchResult, String> {
     validate(config)?;
     let tcp = connect_tcp(&config.host, config.port)?;
-    tcp.set_read_timeout(Some(Duration::from_secs(15)))
-        .map_err(|error| format!("Unable to set IMAP read timeout: {error}"))?;
-    tcp.set_write_timeout(Some(Duration::from_secs(15)))
-        .map_err(|error| format!("Unable to set IMAP write timeout: {error}"))?;
-    let tls = native_tls::TlsConnector::builder()
-        .min_protocol_version(Some(native_tls::Protocol::Tlsv12))
-        .danger_accept_invalid_certs(false)
-        .danger_accept_invalid_hostnames(false)
-        .build()
-        .map_err(|error| format!("Unable to initialise TLS: {error}"))?;
-    let stream = tls
-        .connect(&config.host, tcp)
-        .map_err(|error| format!("TLS connection failed: {error}"))?;
-    let mut client = imap::Client::new(stream);
-    client
-        .read_greeting()
-        .map_err(|error| format!("IMAP greeting failed: {error}"))?;
-    let mut session = if config.oauth_access_token.is_empty() {
-        client
-            .login(&config.username, &config.password)
-            .map_err(|error| format!("IMAP login failed: {}", error.0))?
-    } else {
-        let auth = XOAuth2 {
-            user: config.username.clone(),
-            access_token: config.oauth_access_token.clone(),
-        };
-        client
-            .authenticate("XOAUTH2", &auth)
-            .map_err(|error| format!("IMAP OAuth login failed: {}", error.0))?
-    };
+    let mut session = open_session(
+        tcp,
+        &config.host,
+        config.port,
+        &config.username,
+        auth(config),
+    )
+    .map_err(|error| error.to_string())?;
     session
         .select(&config.mailbox)
         .map_err(|error| format!("Unable to select mailbox: {error}"))?;
@@ -167,24 +150,19 @@ fn parse_fetch(message: &imap::types::Fetch) -> Option<MailMessage> {
     })
 }
 
+fn auth(config: &MailFetchConfig) -> Auth<'_> {
+    if config.oauth_access_token.is_empty() {
+        Auth::Password(&config.password)
+    } else {
+        Auth::OAuth(&config.oauth_access_token)
+    }
+}
+
 fn validate(config: &MailFetchConfig) -> Result<(), String> {
-    let host = config.host.trim();
-    if host.is_empty() {
-        return Err("IMAP host is required".into());
-    }
-    if !valid_imap_hostname(host) {
-        return Err("IMAP host must be a DNS hostname without a URL scheme or port".into());
-    }
-    if config.port == 0 {
-        return Err("IMAP port is invalid".into());
-    }
-    if config.username.trim().is_empty() {
-        return Err("IMAP username is required".into());
-    }
-    if config.password.is_empty() && config.oauth_access_token.is_empty() {
-        return Err("IMAP password or OAuth access token is required".into());
-    }
-    if config.mailbox.trim().is_empty() {
+    validate_endpoint(&config.host, config.port, &config.username)
+        .and_then(|()| auth(config).validate())
+        .map_err(|error| error.to_string())?;
+    if config.mailbox.trim().is_empty() || config.mailbox.chars().any(char::is_control) {
         return Err("IMAP mailbox is required".into());
     }
     Ok(())
@@ -193,7 +171,10 @@ fn validate(config: &MailFetchConfig) -> Result<(), String> {
 fn valid_imap_hostname(host: &str) -> bool {
     if host.is_empty()
         || host.len() > 253
-        || host.parse::<std::net::IpAddr>().is_ok()
+        || !host
+            .rsplit('.')
+            .next()
+            .is_some_and(|label| label.bytes().any(|b| b.is_ascii_alphabetic()))
         || !host.contains('.')
         || host.starts_with('.')
         || host.ends_with('.')
@@ -265,22 +246,6 @@ fn sanitize_error(error: &str, password: &str, oauth_access_token: &str) -> Stri
         }
     }
     value
-}
-
-struct XOAuth2 {
-    user: String,
-    access_token: String,
-}
-
-impl imap::Authenticator for XOAuth2 {
-    type Response = String;
-
-    fn process(&self, _data: &[u8]) -> Self::Response {
-        format!(
-            "user={}\x01auth=Bearer {}\x01\x01",
-            self.user, self.access_token
-        )
-    }
 }
 
 const fn default_port() -> u16 {

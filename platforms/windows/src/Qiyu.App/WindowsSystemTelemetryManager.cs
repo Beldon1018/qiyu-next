@@ -30,6 +30,7 @@ internal sealed class WindowsSystemTelemetryManager : IDisposable
 {
     private System.Threading.Timer? _timer;
     private int _refreshing;
+    private volatile bool _overviewVisible;
     private ulong _lastIdle;
     private ulong _lastKernel;
     private ulong _lastUser;
@@ -49,7 +50,14 @@ internal sealed class WindowsSystemTelemetryManager : IDisposable
             _ => _ = RefreshAsync(),
             null,
             TimeSpan.Zero,
-            TimeSpan.FromSeconds(2));
+            TimeSpan.FromMinutes(1));
+    }
+
+    public void SetOverviewVisible(bool visible)
+    {
+        _overviewVisible = visible;
+        _timer?.Change(visible ? TimeSpan.Zero : TimeSpan.FromMinutes(1),
+            visible ? TimeSpan.FromSeconds(2) : TimeSpan.FromMinutes(1));
     }
 
     private async Task RefreshAsync()
@@ -58,6 +66,14 @@ internal sealed class WindowsSystemTelemetryManager : IDisposable
         try
         {
             var now = DateTime.Now;
+            var labels = TemporalLabels(now);
+            if (!_overviewVisible)
+            {
+                if (_lastPublished?.DateLabel != labels.date)
+                    Publish(new QiyuTelemetrySnapshot(null, null, 0, 0, 0, 0, null,
+                        labels.date, labels.lunar, labels.solarTerm));
+                return;
+            }
             var cpu = CpuPercent();
             var memory = Memory();
             var network = NetworkRates(now);
@@ -66,7 +82,6 @@ internal sealed class WindowsSystemTelemetryManager : IDisposable
                 _lastGpuRead = now;
                 (_cachedGpu, _cachedTemperature) = await Task.Run(GpuAndTemperature);
             }
-            var labels = TemporalLabels(now);
             var snapshot = new QiyuTelemetrySnapshot(
                 cpu,
                 _cachedGpu,
@@ -78,11 +93,7 @@ internal sealed class WindowsSystemTelemetryManager : IDisposable
                 labels.date,
                 labels.lunar,
                 labels.solarTerm);
-            if (!Equals(snapshot, _lastPublished))
-            {
-                _lastPublished = snapshot;
-                Changed?.Invoke(snapshot);
-            }
+            Publish(snapshot);
         }
         catch
         {
@@ -92,6 +103,13 @@ internal sealed class WindowsSystemTelemetryManager : IDisposable
         {
             Volatile.Write(ref _refreshing, 0);
         }
+    }
+
+    private void Publish(QiyuTelemetrySnapshot snapshot)
+    {
+        if (snapshot == _lastPublished) return;
+        _lastPublished = snapshot;
+        Changed?.Invoke(snapshot);
     }
 
     private double? CpuPercent()

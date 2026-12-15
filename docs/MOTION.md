@@ -2,7 +2,7 @@
 
 ## Source of truth
 
-`design/tokens.json` owns every motion value:
+`design/tokens.json` owns the shared motion defaults:
 
 - hover intent delay
 - expand and collapse durations
@@ -12,8 +12,8 @@
 - easing identifiers
 - critically damped spring stiffness
 
-The generated Swift and C# token files expose those values. Native shells do not
-implement their own easing equations.
+The generated Swift and C# token files expose those values. Windows applies a
+local frame limit and a velocity-preserving spring to the expanding outline.
 
 ## Curves
 
@@ -24,9 +24,18 @@ implement their own easing equations.
 - `emphasized` cubic Bézier `(0.2, 0, 0, 1)`
 - critically damped spring
 
-The macOS and Windows shells sample `qiyu_motion_value` through the C ABI with
+The macOS shell and Windows module and activity transitions sample `qiyu_motion_value` through the C ABI with
 the current value, target, elapsed time, duration, curve, spring stiffness, and
 reduced-motion flag.
+
+On Windows, **Settings → Motion & FPS** selects either the WPF display cadence
+(`frameRateLimit = 0`) or a manual 15–240 FPS animation ceiling (default 60).
+Frame slots are measured against the compositor timeline, not rounded to a
+whole number of refresh cycles. Size transitions carry velocity across reversals
+and resolve in elapsed time even when display frames are skipped. The slider
+applies during dragging and persists on release. Hidden or static islands do
+not keep a rendering subscription. A seek gesture coalesces pointer updates
+until the next frame, while release always uses the latest pointer position.
 
 ## Hover and interruptions
 

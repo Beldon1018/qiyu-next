@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 
 namespace Qiyu.Next;
 
@@ -19,19 +18,18 @@ internal sealed class TaskEntryWindow : Window
         Owner = owner;
         Title = L10n.T("New task");
         Width = 430;
-        Height = 235;
+        SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
         Topmost = true;
-        FontFamily = QiyuFonts.Family;
-        Background = new SolidColorBrush(Color.FromRgb(24, 27, 33));
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
 
         var root = new StackPanel { Margin = new Thickness(24) };
         root.Children.Add(new TextBlock
         {
             Text = L10n.T("Add a task and choose when Qiyu should remind you."),
-            Foreground = Brushes.White,
+            TextWrapping = TextWrapping.Wrap,
             FontSize = 15,
             Margin = new Thickness(0, 0, 0, 14)
         });

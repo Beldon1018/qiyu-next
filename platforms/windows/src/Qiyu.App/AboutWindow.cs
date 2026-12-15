@@ -31,8 +31,7 @@ internal sealed class AboutWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        Topmost = true;
-        FontFamily = QiyuFonts.Family;
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
         BuildInterface();
     }
 
@@ -128,7 +127,7 @@ internal sealed class AboutWindow : Window
             Clipboard.SetText(_diagnostics());
             _status.Text = L10n.T("Diagnostics copied");
         };
-        var save = new Button { Content = L10n.T("Save Diagnostic Bundle…"), Width = 174 };
+        var save = new Button { Content = L10n.T("Save Diagnostic Bundle…"), MinWidth = 174 };
         save.Margin = new Thickness(10, 0, 0, 0);
         save.Click += (_, _) => SaveDiagnostics();
         var restart = new Button { Content = L10n.T("Restart"), Width = 96 };
@@ -143,7 +142,7 @@ internal sealed class AboutWindow : Window
         restart.Margin = new Thickness(10, 0, 0, 0);
         buttons.Children.Add(restart);
         AddBlock(root, buttons);
-        Content = root;
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     private async Task InstallUpdateAsync()

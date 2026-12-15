@@ -48,8 +48,7 @@ internal sealed class MailAccountWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
-        Topmost = true;
-        FontFamily = QiyuFonts.Family;
+        SetResourceReference(StyleProperty, "Qiyu.Dialog");
         BuildInterface(hasStoredPassword);
     }
 
@@ -141,7 +140,7 @@ internal sealed class MailAccountWindow : Window
         actions.Children.Add(cancel);
         actions.Children.Add(save);
         root.Children.Add(actions);
-        Content = root;
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     private static void AddRow(Panel panel, string label, UIElement control)
